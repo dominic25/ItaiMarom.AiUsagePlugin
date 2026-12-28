@@ -143,7 +143,7 @@ whether each point holds.
   in descriptor names, descriptions and README, built from published API docs, provider CLI tooling or
   observed requests (and, for Z.AI / the local adapters, the usage endpoints those tools call), and must
   not be advertised as live-verified until someone records a live test. Two adapters have a publisher
-  live check with the publisher's real local setup on 2026-12-28, recorded in HANDOFF: Antigravity CLI
+  live check with the publisher's real local setup on 2026-12-28, recorded in VERIFICATION.md: Antigravity CLI
   (`agy`, Gemini weekly remaining bucket) and GitHub Copilot (`gh` CLI token, plan `individual`, chat
   and completions remaining quotas). Both stay labelled experimental until verified across plans.
 - Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) are
