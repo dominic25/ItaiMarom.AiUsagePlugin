@@ -613,12 +613,14 @@ public sealed class UsageBoardWidgetTests
 		using var view = new UiView(surface, controller.Root);
 
 		var root = UiNodeFind.ById(view.Tree.Root, "root")!;
+		var firstRow = UiNodeFind.ById(view.Tree.Root, "row-0")!;
 		var firstValue = UiNodeFind.ById(view.Tree.Root, "row-0-value")!;
 		var bar = UiNodeFind.ById(view.Tree.Root, "row-0-bar")!;
 		Assert.Multiple(() =>
 		{
 			Assert.That(root.Properties.ContainsKey("padding"), Is.True);
 			Assert.That(root.Properties.ContainsKey("background"), Is.False);
+			Assert.That(firstRow.Properties["fill"].GetBoolean(), Is.True, "rows share the board's height");
 			Assert.That(firstValue.Properties.ContainsKey("color"), Is.False, "normal values follow the theme text role");
 			Assert.That(bar.Properties["end"].GetDouble(), Is.EqualTo(0.3));
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-1-bar"), Is.Null, "no bar without a percentage");

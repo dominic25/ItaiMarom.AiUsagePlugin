@@ -662,7 +662,9 @@ internal sealed class UsageBoardController : IDisposable
 			return new UiStack
 			{
 				Key = $"row-{Index}",
+				Fill = UiValue.Of(true),
 				Direction = UiValue.Of(UiComponentDirections.Vertical),
+				Justify = UiValue.Of(UiComponentJustify.Center),
 				Gap = UiSize.FromBasis(0.012),
 				Children =
 				[

@@ -35,6 +35,8 @@ src/ItaiMarom.AiUsagePlugin/
   Pages/                     hub page, quick-links modal, export modal, link-aware session
   Localization/Strings.resx  every user-facing string
   Assets/icon.svg            hand-drawn icon the manifest declares
+store/                       Store screenshots, listing copy and their build scripts
+  src/img/                   real Macro Deck captures used by the HTML slides
 tests/ItaiMarom.AiUsagePlugin.Tests/  unit tests, provider fixtures and the harness integration tests
 ```
 
@@ -288,6 +290,10 @@ whether each point holds.
   the countdown stays useful; metric/status variables use the connection interval.
 - In tests, static localized text appears as `{"$localized": ...}`; dynamic text states are plain
   strings resolved through `LocalizedTexts`.
+- Store slides live in `store/` (HTML/CSS in `store/src`, built with `store/build.ps1` and checked with
+  `store/validate.ps1`: 1920x1080, 16:9, at most 1 MB). Every UI panel must be a real capture from
+  Macro Deck with the plugin installed, and slide claims must stay within [README.md](README.md).
+  Recapture the deck after a visible widget change; never draw fake plugin UI into a slide.
 
 ## Verifying a change
 
@@ -303,8 +309,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.1.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

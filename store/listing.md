@@ -1,0 +1,102 @@
+# Store listing copy
+
+Ready to paste into the Creator Portal.
+
+## Name
+
+AI Usage Hub
+
+## Short description
+
+Track quotas, credits and rate limits from 25 AI providers on your Macro Deck with Tile, Board, Meter and Gauges widgets.
+
+## Long description
+
+Put every AI limit on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 25 AI
+provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
+page with recorded history.
+
+**Four widgets, named for the plugin**
+
+Every widget starts with **AI Usage Hub ·** in the picker, with a short description and a sample
+preview in the plugin page:
+
+- **AI Usage Hub · Tile** - one metric in a ring gauge with its value, qualifier, reset countdown and
+  an alert marker, in compact or wide layouts.
+- **AI Usage Hub · Board** - up to eight metric rows across connections with slim bars, reset
+  countdowns, alert icons and an optional computed total.
+- **AI Usage Hub · Meter** - one metric as a dashboard card with a big value, slim bar, reset
+  countdown and a wide side-by-side layout on big tiles.
+- **AI Usage Hub · Gauges** - up to four metrics as compact rings in one tile, each with its value,
+  qualifier, label and countdown.
+
+Rings and bars are drawn only when the provider supplies a percentage or a used value with a limit.
+Numbers that are not supplied show "Not supplied" instead of zero.
+
+**Only what the provider actually reports**
+
+- No estimates, no burn rate, no pace or runway, no currency conversion and no plan allowances
+  guessed from tier names.
+- Countdowns are clock differences to the provider's reset time.
+- Amber from 80% used; red at 100% or when the provider reports the limit reached.
+- A transient failure keeps the last successful values only with a clear **Stale** marker and their
+  timestamp. A hard error never shows an old number.
+- The Board total row appears only when fresh amounts share unit, currency, window, scope and
+  direction. Percentages are never added or averaged, and provider buckets are never summed into a
+  total the provider did not return.
+
+**Providers**
+
+- **OpenCode Go** (live-tested) and the **Generic HTTP/JSON** connector (tested against a local mock
+  server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping, preview,
+  optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a local
+  endpoint.
+- **23 experimental adapters**, clearly labelled "(experimental)" in the picker and listing until
+  they are verified: OpenAI, Anthropic, Mistral AI, xAI, Moonshot Kimi, Vercel AI Gateway, MiniMax
+  M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, Z.AI BigModel
+  China, plus no-API-key sign-in adapters for Claude Code, Codex, Gemini CLI, Antigravity CLI, GitHub
+  Copilot, Claude web, ChatGPT web and Cursor.
+- Setup picks the provider first, then the sign-in method: API key, a local CLI sign-in already on
+  your computer, or a pasted browser session cookie. Single-method providers skip the second step.
+
+**Variables, events and the hub**
+
+- Eager variables for every configured connection and documented metric, plus a browsable variable
+  catalog for live-only metrics.
+- Events for usage thresholds, quota reached, limit reset, approaching credit or key expiry,
+  authentication failure, stale data and provider status changes.
+- Actions: refresh usage, export recorded history, open quick links and show the hub.
+- The hub page shows connection status, usage, provider status, model inventory, quick links,
+  read-only credential details and recorded history with JSON export.
+
+**Requirements**
+
+- Macro Deck 3.0 or newer.
+- No third-party runtime, helper process or account login beyond the providers you choose to connect.
+- Local sign-in adapters need the matching provider CLI or app installed and signed in on the
+  computer running Macro Deck.
+
+**Network and privacy**
+
+The plugin connects only to the provider hosts you configure and, for local sign-in adapters, runs
+the provider's own read-only CLI command or reads its local credential file without modifying it.
+API keys and pasted session cookies are stored in Macro Deck's secret store. The plugin never makes
+inference requests, never reads conversation logs or browser cookie databases, and sends no
+telemetry.
+
+## Screenshots
+
+`01-hero.png`, `02-widgets.png`, `03-board-gauges.png`, `04-names.png` in the `store/` folder, in that
+order. Each one is 1920x1080 and under the 1 MB upload limit. Captures are from Macro Deck 3.1.2 with
+the plugin installed on the publisher's OpenCode Go connection.
+
+## Tags
+
+ai usage, quota, token usage, api usage, opencode, openai, anthropic, claude, gemini, copilot, cursor,
+deepseek, groq, mistral, openrouter, rate limit, credits, dashboard, monitoring, macro deck
+
+## Links
+
+- Repository: https://github.com/dominic25/ItaiMarom.AiUsagePlugin
+- Support: https://github.com/dominic25/ItaiMarom.AiUsagePlugin/issues
+- Store: https://macro-deck.app/store/com.itaimarom.ai-usage-hub

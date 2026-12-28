@@ -1,4 +1,6 @@
-﻿# AI Usage Hub for Macro Deck
+﻿<img width="1920" height="1080" alt="AI Usage Hub for Macro Deck 3" src="store/01-hero.png">
+
+# AI Usage Hub for Macro Deck
 
 Track AI service usage across providers in one Macro Deck 3 plugin: widgets for the deck, a hub page
 for the details, variables, alerts and events for automations, model lists, quick links and recorded
@@ -12,9 +14,9 @@ history. One plugin, one integration, as many saved connections as you need.
 </a>
 
 > **Store status:** this repository is preparing for its first Store release. The icon in
-> `Assets/icon.svg` is an original hand-drawn asset. Screenshots and the Store listing are captured from
-> a real Macro Deck session before the first release. The hub is read-only: it never runs prompts,
-> inference or generation, and it never changes a provider account.
+> `Assets/icon.svg` is an original hand-drawn asset. The screenshots and the Store listing copy in
+> `store/` were captured from a real Macro Deck session running the plugin's demo profile. The hub is
+> read-only: it never runs prompts, inference or generation, and it never changes a provider account.
 
 ## What it does
 
@@ -73,6 +75,18 @@ plugins' widgets:
 - A transient failure (network, rate limit, provider error) keeps the last successful values only with
   an explicit **Stale** marker and their timestamp. Authentication, entitlement, endpoint and other hard
   errors show the error state instead of an old number.
+
+## Screenshots
+
+These are real captures from Macro Deck 3.1.2 with version 1.8.1 installed, composed into Store
+slides (sources and rebuild scripts live in [`store/`](store/README.md)). The deck is the **AI Usage
+Hub Demo** profile on its default **AI Usage** folder, reading the publisher's live OpenCode Go
+connection (5% rolling, 9% weekly and 45% monthly at capture time).
+
+| | |
+| --- | --- |
+| ![The Tile and Meter widgets up close](store/02-widgets.png) | ![The Board and Gauges widgets up close](store/03-board-gauges.png) |
+| ![The four AI Usage Hub widgets listed on the integration page](store/04-names.png) | ![The 5 by 4 demo deck at a glance](store/01-hero.png) |
 
 ## Providers
 
@@ -520,8 +534,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.1.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.
