@@ -1,0 +1,27 @@
+# Build output
+bin/
+obj/
+artifacts/
+artifacts-test/
+*.user
+*.suo
+*.nupkg
+
+# IDE
+.vs/
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/
+*.DotSettings.user
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local secrets and scratch
+.env
+*.local.json

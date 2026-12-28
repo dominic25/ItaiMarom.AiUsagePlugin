@@ -1,0 +1,274 @@
+# AI Usage Hub for Macro Deck
+
+Track AI service usage across providers in one Macro Deck 3 plugin: widgets for the deck, a hub page
+for the details, variables, alerts and events for automations, model lists, quick links and recorded
+history. One plugin, one integration, as many saved connections as you need.
+
+<a href="https://macro-deck.app/store/com.itaimarom.ai-usage-hub">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://assets.macro-deck.app/branding/Open%20in%20the%20Macro%20Deck%20Store%20Badge%20Dark.png">
+    <img alt="Open in the Macro Deck Store" src="https://assets.macro-deck.app/branding/Open%20in%20the%20Macro%20Deck%20Store%20Badge%20Light.png" height="56">
+  </picture>
+</a>
+
+> **Store status:** this repository is preparing for its first Store release. The icon in
+> `Assets/icon.svg` is an original hand-drawn asset. Screenshots and the Store listing are captured from
+> a real Macro Deck session before the first release. The hub is read-only: it never runs prompts,
+> inference or generation, and it never changes a provider account.
+
+## What it does
+
+- **Usage Tile** (`usage-tile`) - one metric from one connection, 1x1 friendly. The bar is drawn only
+  when the provider supplies a percentage or a used value with a limit.
+- **Usage Board** (`usage-board`) - up to eight metric rows across connections, plus an optional
+  "Selected total (computed)" row that appears only when every selected row is a fresh supplied amount
+  in the same unit, currency, window, scope and direction. Percentages are never added or averaged.
+- **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
+  read-only credential inventory and recorded history with a JSON export window.
+- **Variables** - a catalog of numeric and text variables per connection and metric, bound by resource
+  id (`<connectionGuid>/<metricId>`, `.../text`, `<connectionGuid>/status`).
+- **Alerts and events** - usage threshold, quota reached, limit window reset, credit/key expiry
+  approaching, authentication/entitlement failure, stale data and provider status changed. Events can
+  publish to Macro Deck automations and optionally raise a Macro Deck notification.
+- **Actions** - refresh usage (the default short-press action of both widgets), export recorded history,
+  open quick links and show the hub. There are no prompt, inference, chat or generation actions.
+- **History** - bounded samples of extracted values with fetch timestamps, stored through Macro Deck's
+  integration storage and clearly labelled as plugin-recorded, not provider-reported, history.
+
+### Truthfulness rules
+
+- Only provider-supplied values are shown. The only arithmetic allowed is a percentage derived from a
+  supplied used value and a supplied limit; a percentage supplied by the provider is always preferred.
+- Plan allowances are never inferred from tier names or prices, tokens are never counted locally and
+  local logs are never read. No billable inference request is ever made to obtain rate-limit data.
+- Provider units, currency, window, scope and direction (`used` vs `remaining`) are preserved as
+  supplied. Currency is never converted.
+- A missing metric is shown as **"Not supplied"**, never as `0`, an empty bar or a made-up percentage.
+  A metric removed from a successful response stops being shown.
+- A transient failure (network, rate limit, provider error) keeps the last successful values only with
+  an explicit **Stale** marker and their timestamp. Authentication, entitlement, endpoint and other hard
+  errors show the error state instead of an old number.
+
+## Providers
+
+| Provider | Layer | Status |
+| --- | --- | --- |
+| **OpenCode Go** | Official documented usage and models endpoints | Reference adapter. Built from the official documentation; run the live smoke test below with your key before relying on it. |
+| **Generic HTTP/JSON** | Any provider's own endpoint or dashboard request | Configurable read-only request with a JSON mapping, tested against a local mock HTTP server. |
+| **OpenRouter** | Official key and models endpoints | **Experimental.** Built from published API docs; not yet live-verified by the publisher against a real account. |
+| **DeepSeek** | Official balance and models endpoints | **Experimental.** Built from published API docs; not yet live-verified by the publisher against a real account. |
+
+Experimental providers are labelled "(experimental)" in the picker and on the hub page. They are
+provided as best-effort adapters from published documentation; anything they cannot read is reported as
+an error or "Not supplied", never guessed. Until a live verification is recorded for one, treat it as
+unsupported by the Store listing's tested scope. The generic connector covers other providers today.
+
+### OpenCode Go
+
+1. Create a key in the OpenCode Console (personal API key or service account key; on Go Teams any
+   member's personal key).
+2. In Macro Deck open the **AI Usage Hub** integration setup, choose **OpenCode Go**, enter a
+   connection name and paste the key into the API key field. It is stored encrypted by Macro Deck.
+3. The setup flow validates the key with one read-only call to
+   `https://opencode.ai/inference/go/v1/usage`. A rejected key stays on the form with the provider's
+   reason; a temporary network failure still lets you save, and the connection retries later.
+
+The adapter reads the three documented meters (`rolling` 5-hour window, `weekly`, `monthly`), their
+`status` (`ok` or `rate-limited`), supplied `percent` (0-100) and `resetsAt`, and the model list from
+`https://opencode.ai/inference/go/v1/models` including context/output limits, prices per 1M tokens and
+Go/Go Plus/Go Teams monthly usage numbers when supplied.
+
+**Live smoke test for the publisher:** after entering your key in a real Macro Deck session, the tile
+for `rolling`, `weekly` and `monthly` should show the same percentages as the OpenCode Console's Go
+subscription page, the hub page's model list should list Go models, and the provider status section
+should say "Unknown" (OpenCode publishes no status feed this plugin reads).
+
+### Generic HTTP/JSON connector
+
+Use it for any provider that exposes usage, balance or quota through an HTTP request - including
+dashboard requests that use a session cookie or bearer token instead of an API key.
+
+1. **Import from cURL (optional).** In the provider's own dashboard open the developer tools, copy the
+   request that loads usage (for example "Copy as cURL"), and paste it into the setup flow. The paste is
+   parsed in memory only: URL, method, headers, cookies and body are extracted, and credentials are
+   moved into the encrypted secret fields. The raw paste is never stored or logged.
+2. **Request.** Review the URL, method and authentication:
+   - **Authentication:** none, bearer token, API key header (default `X-API-Key`), API key query
+     parameter, basic auth, cookie header or a custom header value. All credentials are stored in
+     encrypted secret fields. Additional credential-like headers or query parameters found in a cURL
+     paste are kept in encrypted fields too (`extraSecretHeaders`, `extraQueryParams`).
+   - **URL rules:** HTTPS is required, except plain HTTP for `localhost`/loopback or when "Allow plain
+     HTTP" is explicitly enabled for a self-hosted provider on a trusted network. Credentials in the
+     URL (`user:pass@host`) are rejected. Redirects are never followed; a redirect is reported as
+     "Endpoint changed".
+   - **Extra headers / body:** optional JSON object of plain headers (credential headers are rejected
+     here) and an optional body for POST (stored as plain configuration - do not put secrets in it).
+   - Optional advanced settings: quick links (label to HTTP(S) URL JSON), a Statuspage-compatible
+     `status.json` URL for provider status, and the refresh interval.
+3. **Metrics mapping.** Map JSON paths from the response to metrics. The guided fields define the first
+   metric; add more with the JSON array field. Example mapping document:
+
+```json
+{
+  "version": 1,
+  "metrics": [
+    {
+      "id": "monthly_spend",
+      "label": "Monthly spend",
+      "path": "$.data.usage_monthly",
+      "aggregate": "first",
+      "unit": "USD",
+      "currency": "USD",
+      "direction": "used",
+      "limitPath": "$.data.limit",
+      "percentPath": "$.data.used_percent",
+      "window": "Monthly",
+      "scope": "API key",
+      "resetsAtPath": "$.data.resets_at",
+      "expiresAtPath": "$.data.expires_at",
+      "statusPath": "$.data.status",
+      "limitReachedPath": "$.data.exhausted"
+    }
+  ],
+  "models": {
+    "path": "$.data.models",
+    "id": "id",
+    "name": "name",
+    "contextLimit": "context_length",
+    "outputLimit": "max_output_tokens",
+    "inputPrice": "pricing.prompt",
+    "outputPrice": "pricing.completion",
+    "currency": "USD"
+  }
+}
+```
+
+   - **JSON path subset:** `$`, dotted properties (`$.data.usage`), quoted bracket properties
+     (`$['odd-key']`), numeric indexes (`$.items[0]`), wildcard (`$.items[*].cost`, `$.*`) and `[]`
+     to flatten an array. It is a selector, not a query language.
+   - **Aggregates:** `first`, `sum`, `count`, `min`, `max`. `sum` sums numeric values; `count` counts
+     resolved items. A path that does not resolve omits the metric ("Not supplied"); it is never `0`.
+     A provider-supplied `0` is kept.
+   - **Percentages:** `percentPath` is preferred. Without it, a percentage is derived only for a
+     `used` metric that has both a value and a limit. A metric whose unit is `%` treats its value as a
+     supplied percentage. `remaining` metrics never gain a derived percentage.
+   - **Limit reached:** a truthy `limitReachedPath`, or a percentage of 100 or more.
+   - **Timestamps:** ISO 8601 strings or Unix epoch numbers (seconds or milliseconds).
+   - **Models mapping:** optional; relative dotted fields inside each item. Only fields the response
+     actually supplies are shown.
+4. **Preview.** The flow performs the read-only request once and shows the extracted metrics before
+   saving. A hard failure (authentication, entitlement, unexpected response) returns to the request
+   step with the reason and keeps your draft; a temporary failure lets you save anyway so the
+   connection can retry.
+
+### Experimental adapters
+
+- **OpenRouter (experimental):** reads `GET https://openrouter.ai/api/v1/key` with a normal API key and
+  maps UTC day/week/month/all-time spend, the key's remaining cap, free-model daily requests and the
+  enforced budget; read-only inventory lists the key label, organization, workspace and budgets the
+  response exposes. Models come from `GET https://openrouter.ai/api/v1/models` with prices shown as the
+  supplied per-token values.
+- **DeepSeek (experimental):** reads `GET https://api.deepseek.com/user/balance` and maps total,
+  granted and topped-up balances per supplied currency as `remaining` values with no derived
+  percentage; `is_available: false` marks the balance as limit reached. Models come from
+  `GET https://api.deepseek.com/models`.
+
+## Using the widgets
+
+Both widgets use Macro Deck's standard appearance properties (background, label, label color, font,
+accent color) and expose flows. Their default short-press action is **Refresh AI usage**.
+
+- **Usage Tile:** choose a connection and a metric. Values render as "30% used", "25 USD" with
+  "used of 100 USD", or "74.5 USD" with "remaining of 100 USD". The footer shows the reset time (or the
+  window/scope). A stale value keeps its number with a **Stale** pill and "Last updated ...". A hard
+  error replaces the number with the failure title (for example "Sign-in failed") and detail.
+- **Usage Board:** configure up to eight rows of connection + metric and toggle **Show selected total**.
+  The total row is labelled "Selected total (computed)" with "Computed sum of N selected rows" and
+  appears only when at least two rows are selected and every selected row is a fresh supplied amount
+  (not percent-only) with the same unit, currency, window, scope and direction. Rows that are stale,
+  failed or missing hide the total.
+
+Picker samples and previews are static and read nothing live.
+
+## Hub page and actions
+
+The integration page **AI Usage Hub** lists every connection and shows its status, meters, provider
+status (from a configured status feed; "Unknown" otherwise), models, quick links, read-only credential
+inventory and recorded history. History export opens a window with the JSON ready to copy.
+
+| Action | What it does |
+| --- | --- |
+| **Refresh AI usage** | Default short-press action. Refreshes all connections or one chosen connection; coalesces with an in-flight fetch and throttles repeated presses. |
+| **Export recorded history** | Opens the history export window for one connection or all connections. |
+| **Open quick links** | Opens the quick links window for a connection: console, usage dashboard, API-key page, status page and custom URLs. |
+| **Show AI usage hub** | Opens the hub page as a modal from a button. |
+
+There are no actions that send prompts, run inference or modify provider accounts.
+
+## Variables
+
+The variable catalog **AI Usage** contains one container per connection:
+
+- `<connectionGuid>/<metricId>` - numeric value in provider units (percent for percent-only meters),
+  declared with its unit and the percentage semantic kind when applicable.
+- `<connectionGuid>/<metricId>/text` - the formatted value text.
+- `<connectionGuid>/status` - connection state text.
+
+A bound metric reads **Unavailable** while the connection is in error, waiting for its first fetch or
+showing stale data (stale values are only shown on widgets with an explicit stale marker).
+
+## Events
+
+| Event | Fires when |
+| --- | --- |
+| Usage threshold crossed | A supplied metric value crosses a user-defined threshold after an optional dwell, with optional hysteresis. |
+| Quota or limit reached | The provider reports a metric's limit as reached. |
+| Limit window reset | The provider moves a metric's reset time to a later window. |
+| Credit or key expiry approaching | A supplied expiry time enters the configured number of days. |
+| Authentication or entitlement failure | A connection is in error with HTTP 401/403 (invalid credential or not covered). |
+| Data is stale | A connection's last successful fetch is older than the configured minutes. |
+| Provider status changed | An official status feed reports an incident or change. |
+
+Every event can publish to Macro Deck and optionally show a notification while active.
+
+## Issues and diagnosis
+
+A failing connection appears in Macro Deck's issue list with a **Retry now** button. Failures are
+diagnosed as authentication, entitlement, endpoint changed (404/410/redirect), network, rate limited
+(with `Retry-After` respected), provider error, rejected request, unexpected response or configuration
+problem. A transient failure on data that was previously fetched is a warning-level stale issue.
+
+## Privacy and security
+
+See [PRIVACY.md](PRIVACY.md). In short: the plugin talks only to the provider endpoints you configure,
+has no backend and no telemetry, keeps credentials only in Macro Deck's encrypted config secret fields,
+never logs secrets or response bodies, never follows redirects, caps response size and time, and
+persists only extracted values and bounded history through Macro Deck's integration storage.
+
+## Requirements
+
+- Macro Deck 3 (3.0.0 or newer).
+- .NET 10 runtime (supplied by Macro Deck).
+- No separate helper process, browser extension or CLI.
+
+## Building and testing
+
+```powershell
+dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
+dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
+macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
+```
+
+Package and validate before a release:
+
+```powershell
+macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
+```
+
+The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

@@ -1,0 +1,59 @@
+# Privacy
+
+AI Usage Hub runs entirely on your machine inside Macro Deck. There is no backend, no analytics, no
+telemetry and no crash reporting.
+
+## What leaves your machine
+
+The plugin sends HTTP requests only to endpoints you configure or that belong to the provider of a
+connection you added:
+
+- **OpenCode Go:** `https://opencode.ai/inference/go/v1/usage` and
+  `https://opencode.ai/inference/go/v1/models`, with your key in the `Authorization` header.
+- **Generic HTTP/JSON:** the URL you entered in the connection's setup flow, with the authentication you
+  selected.
+- **OpenRouter (experimental):** `https://openrouter.ai/api/v1/key` and
+  `https://openrouter.ai/api/v1/models`.
+- **DeepSeek (experimental):** `https://api.deepseek.com/user/balance` and
+  `https://api.deepseek.com/models`.
+- **Status feed (optional):** the Statuspage-compatible URL you entered for the generic connector.
+- **Quick links:** opened in your browser only when you press a link or run the quick-link action.
+
+Requests carry a `User-Agent: AI-Usage-Hub/1.0` header. The plugin never makes inference requests and
+never follows HTTP redirects with credentials attached.
+
+## Credentials
+
+- API keys, tokens, cookies, basic-auth passwords and credentials extracted from a pasted cURL command
+  are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for key-based
+  providers; `secret`, `extraSecretHeaders` and `extraQueryParams` for the generic connector).
+- Credentials are read into memory only for the duration of a request. They are never written to logs,
+  widget data, variables, history, events or issues.
+- The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
+- Plain configuration fields (URL, method, header names, mapping JSON, request body, extra plain
+  headers, quick links, status feed URL) are visible to anyone who can read Macro Deck's configuration.
+  Do not put secrets in the request body, plain headers or URL; the setup flow rejects credential
+  headers and URL credentials.
+
+## What is stored locally
+
+- **Configuration** (through Macro Deck): provider id, connection name, refresh interval, plain request
+  and mapping settings, quick links, status feed URL and the encrypted secrets above.
+- **Integration storage** (through Macro Deck's integration storage only): for each connection, a
+  bounded history of extracted values with fetch timestamps (up to 120 samples per metric and 600 per
+  connection). Entries contain only the metric id, label, unit, supplied value/limit/percentage and
+  whether the provider reported the limit as reached. Raw responses are never stored.
+
+## What is never stored or shown
+
+- Raw provider responses.
+- Request headers, cookies or credentials in logs, errors or issues.
+- Inferred, estimated or interpolated values. Missing metrics are shown as "Not supplied"; stale values
+  are shown only with an explicit stale marker and timestamp; hard errors show the error state instead
+  of an old number.
+
+## Removing your data
+
+Removing a connection in Macro Deck's integration settings deletes its stored history key and stops
+all polling for it. Removing the plugin from Macro Deck removes its configuration; Macro Deck clears
+plugin storage according to its own uninstall behaviour. No data exists anywhere else.

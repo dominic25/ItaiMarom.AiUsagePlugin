@@ -1,0 +1,580 @@
+﻿using System.Globalization;
+using System.Text.Json;
+using ItaiMarom.AiUsagePlugin.Domain;
+using ItaiMarom.AiUsagePlugin.Services;
+using MacroDeck.Localization;
+using MacroDeck.Sdk.Ui;
+using MacroDeck.Sdk.Widgets;
+using MacroDeck.Ui.Components;
+using MacroDeck.Ui.Config;
+using MacroDeck.Ui.Config.Options;
+using MacroDeck.Ui.Dsl;
+using MacroDeck.Ui.Model.Nodes;
+using MacroDeck.Ui.Model.Surfaces;
+using MacroDeck.Ui.Runtime;
+using MacroDeck.Ui.Widgets;
+
+namespace ItaiMarom.AiUsagePlugin.Widgets;
+
+/// <summary>
+/// Usage Board: an arbitrary list of metric rows across connections. The optional selected-total row is
+/// shown only when every selected row is a fresh supplied amount in the same unit, currency, window,
+/// scope and direction; it is labelled as a computed sum of the selected rows, and percentages are never
+/// added or averaged.
+/// </summary>
+internal static class UsageBoardWidget
+{
+	public const string TypeId = "usage-board";
+	public const string ShowTotalKey = "showTotal";
+	public const int MaxRows = 8;
+
+	private const string DataSchema = """
+		{
+		  "type": "object",
+		  "properties": {
+		    "row1Connection": { "type": "string" }, "row1Metric": { "type": "string" },
+		    "row2Connection": { "type": "string" }, "row2Metric": { "type": "string" },
+		    "row3Connection": { "type": "string" }, "row3Metric": { "type": "string" },
+		    "row4Connection": { "type": "string" }, "row4Metric": { "type": "string" },
+		    "row5Connection": { "type": "string" }, "row5Metric": { "type": "string" },
+		    "row6Connection": { "type": "string" }, "row6Metric": { "type": "string" },
+		    "row7Connection": { "type": "string" }, "row7Metric": { "type": "string" },
+		    "row8Connection": { "type": "string" }, "row8Metric": { "type": "string" },
+		    "showTotal": { "type": "boolean" },
+		    "flows": { "type": "array" },
+		    "backgroundColor": { "type": "string" },
+		    "label": { "type": "string" },
+		    "labelColor": { "type": "string" },
+		    "fontFaceId": { "type": "string" },
+		    "fontSize": { "type": "number" },
+		    "textAlign": { "type": "string" },
+		    "labelPosition": { "type": "string" },
+		    "accentColor": { "type": "string" },
+		    "border": { "type": "object" }
+		  }
+		}
+		""";
+
+	public static string ConnectionKey(int row) => $"row{row}Connection";
+
+	public static string MetricKey(int row) => $"row{row}Metric";
+
+	public static WidgetTypeDescriptor Descriptor()
+	{
+		return new WidgetTypeDescriptor(
+			TypeId,
+			Strings.Widgets.Board.Name(),
+			Strings.Widgets.Board.Description(),
+			DefaultData: $$"""{"{{ShowTotalKey}}":true}""",
+			DataSchema: DataSchema,
+			HasConfiguration: true)
+		{
+			SupportsFlows = true,
+			DefaultShortPressAction = new WidgetDefaultAction(Actions.RefreshUsageAction.ActionId),
+			AppearanceProperties =
+			[
+				WidgetAppearanceProperty.BackgroundColor,
+				WidgetAppearanceProperty.Label,
+				WidgetAppearanceProperty.LabelColor,
+				WidgetAppearanceProperty.Font,
+				WidgetAppearanceProperty.AccentColor
+			]
+		};
+	}
+
+	public static UiElement BuildConfiguration(
+		UiSurface surface,
+		IReadOnlyList<ProviderConnection> connections)
+	{
+		var data = UiWidgetSurface.Data(surface);
+		var showTotal = new UiState<bool>(
+			data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(ShowTotalKey, out var storedTotal) || storedTotal.ValueKind != JsonValueKind.False);
+		var flows = new UiState<JsonElement>(WidgetData.Flows(data));
+
+		var children = new List<UiElement>
+		{
+			new UiHeading
+			{
+				Key = "heading-rows",
+				Text = Strings.Widgets.Board.Config.RowsHeading()
+			}
+		};
+
+		for (var row = 1; row <= MaxRows; row++)
+		{
+			var connectionKey = ConnectionKey(row);
+			var metricKey = MetricKey(row);
+			var connection = new UiState<string>(WidgetData.ReadString(data, connectionKey) ?? string.Empty);
+			var metric = new UiState<string>(WidgetData.ReadString(data, metricKey) ?? string.Empty);
+			UiOptionsState? metricOptions = null;
+
+			var connectionPicker = WidgetPickers.Connection(
+				connectionKey,
+				Strings.Widgets.Board.Config.RowConnection(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
+				Strings.Widgets.Board.Config.RowConnectionDescription(),
+				connection,
+				connections,
+				() => metricOptions?.Reload(),
+				Strings.Widgets.Tile.Config.NoConnections());
+
+			var metricPicker = WidgetPickers.Metric(
+				metricKey,
+				Strings.Widgets.Board.Config.RowMetric(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
+				Strings.Widgets.Board.Config.RowMetricDescription(),
+				connection,
+				metric,
+				connections);
+			metricOptions = metricPicker.OptionsState;
+
+			children.Add(connectionPicker);
+			children.Add(metricPicker);
+		}
+
+		children.Add(new UiBooleanInput
+		{
+			Key = ShowTotalKey,
+			Label = Strings.Widgets.Board.Config.ShowTotal(),
+			Description = Strings.Widgets.Board.Config.ShowTotalDescription(),
+			Binding = Bind.To(showTotal)
+		});
+		children.Add(UiWidgetAppearance.Section(data, UiWidgetAppearanceFields.All));
+
+		return new UiWidgetConfiguration
+		{
+			Key = "root",
+			Properties = new UiWidgetProperties
+			{
+				Key = "properties",
+				Children = children
+			},
+			Editor = new UiWidgetEditor
+			{
+				Key = "editor",
+				Children =
+				[
+					new UiActionsListEditor
+					{
+						Key = "flows",
+						Binding = Bind.To(flows),
+						CanRun = true
+					}
+				]
+			}
+		};
+	}
+
+	public static UsageBoardController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots)
+	{
+		var data = UiWidgetSurface.Data(surface);
+		var appearance = UiWidgetAppearance.Read(data);
+		if (UiWidgetSurface.IsSampleRequested(surface))
+		{
+			return UsageBoardController.Sample(appearance);
+		}
+
+		var rows = new List<RowSelection>();
+		for (var row = 1; row <= MaxRows; row++)
+		{
+			var connectionId = WidgetData.ReadGuid(data, ConnectionKey(row));
+			var metricId = WidgetData.ReadString(data, MetricKey(row));
+			if (connectionId is not null && !string.IsNullOrEmpty(metricId))
+			{
+				rows.Add(new RowSelection(connectionId.Value, metricId));
+			}
+		}
+
+		var showTotal = data.ValueKind != JsonValueKind.Object ||
+			!data.TryGetProperty(ShowTotalKey, out var stored) ||
+			stored.ValueKind != JsonValueKind.False;
+
+		var controller = new UsageBoardController(appearance, rows, showTotal, snapshots);
+		controller.Update();
+		return controller;
+	}
+}
+
+internal sealed record RowSelection(Guid ConnectionId, string MetricId);
+
+/// <summary>The board's rows, the computed total row and their reactive states.</summary>
+internal sealed class UsageBoardController : IDisposable
+{
+	private readonly UiWidgetAppearanceValues _appearance;
+	private readonly IReadOnlyList<RowSelection> _selections;
+	private readonly bool _showTotal;
+	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
+	private readonly List<RowState> _rows = [];
+	private readonly UiState<bool> _totalVisible = new(false);
+	private readonly UiState<string> _totalLabel = new(string.Empty);
+	private readonly UiState<string> _totalSub = new(string.Empty);
+	private readonly UiState<string> _totalValue = new(string.Empty);
+
+	public UsageBoardController(
+		UiWidgetAppearanceValues appearance,
+		IReadOnlyList<RowSelection> selections,
+		bool showTotal,
+		Func<Guid, ConnectionSnapshot?> snapshots)
+	{
+		_appearance = appearance;
+		_selections = selections;
+		_showTotal = showTotal;
+		_snapshots = snapshots;
+		Root = BuildRoot();
+	}
+
+	private UsageBoardController(UiWidgetAppearanceValues appearance, IReadOnlyList<RowState> sampleRows)
+	{
+		_appearance = appearance;
+		_selections = [];
+		_showTotal = false;
+		_snapshots = null;
+		_rows.AddRange(sampleRows);
+		Root = BuildRoot();
+	}
+
+	public UiElement Root { get; }
+
+	public static UsageBoardController Sample(UiWidgetAppearanceValues appearance)
+	{
+		var rows = new List<RowState>
+		{
+			new(0),
+			new(1),
+			new(2)
+		};
+		rows[0].Set("Sample: rolling limit", "Example connection · 5-hour window", "42% used", WidgetChrome.DefaultValueColor);
+		rows[1].Set("Sample: weekly limit", "Example connection · Weekly", "18% used", WidgetChrome.DefaultValueColor);
+		rows[2].Set("Sample: monthly spend", "Example connection · API key", "12.5 of 100 USD used", WidgetChrome.DefaultValueColor);
+		return new UsageBoardController(appearance, rows);
+	}
+
+	public void Update()
+	{
+		if (_snapshots is null)
+		{
+			return;
+		}
+
+		for (var index = 0; index < _selections.Count; index++)
+		{
+			var selection = _selections[index];
+			var row = _rows[index];
+			UpdateRow(row, selection, _snapshots(selection.ConnectionId));
+		}
+
+		UpdateTotal();
+	}
+
+	public void Dispose()
+	{
+	}
+
+	private static void UpdateRow(RowState row, RowSelection selection, ConnectionSnapshot? snapshot)
+	{
+		if (snapshot is null)
+		{
+			row.Set(selection.MetricId, selection.ConnectionId.ToString("N")[..8], LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfigured()), WidgetChrome.DefaultSecondaryColor);
+			return;
+		}
+
+		if (snapshot.Status == ConnectionStatus.NeverFetched)
+		{
+			row.Set(selection.MetricId, snapshot.ConnectionName, LocalizedTexts.Resolve(Strings.Widgets.Tile.Waiting()), WidgetChrome.DefaultSecondaryColor);
+			return;
+		}
+
+		if (snapshot.Status == ConnectionStatus.Error)
+		{
+			var failure = UsageText.FailureTitle(snapshot.Failure);
+			var detail = string.IsNullOrEmpty(snapshot.FailureMessage)
+				? snapshot.ConnectionName
+				: $"{snapshot.ConnectionName} · {snapshot.FailureMessage}";
+			row.Set(failure, detail, failure, WidgetChrome.ErrorColor);
+			return;
+		}
+
+		var stale = snapshot.Status == ConnectionStatus.Stale;
+		var metric = snapshot.FindMetric(selection.MetricId);
+		if (metric is null)
+		{
+			var sub = stale
+				? $"{snapshot.ConnectionName} · {LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())}"
+				: snapshot.ConnectionName;
+			row.Set(selection.MetricId, sub, LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()), WidgetChrome.DefaultSecondaryColor);
+			return;
+		}
+
+		var context = UsageText.ContextLine(metric);
+		var left = string.IsNullOrEmpty(context) ? snapshot.ConnectionName : $"{snapshot.ConnectionName} · {context}";
+		if (stale)
+		{
+			var updated = snapshot.FetchedAt is { } at
+				? LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(at))))
+				: LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale());
+			left = $"{snapshot.ConnectionName} · {LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())} · {updated}";
+		}
+
+		var value = UsageText.ValueText(metric);
+		var color = stale
+			? WidgetChrome.WarningColor
+			: metric.LimitReached ? WidgetChrome.ErrorColor : WidgetChrome.DefaultValueColor;
+		row.Set(metric.Label, left, value, color);
+	}
+
+	private void UpdateTotal()
+	{
+		if (!_showTotal || _selections.Count < 2)
+		{
+			_totalVisible.Set(false);
+			return;
+		}
+
+		var contributions = new List<MetricSnapshot>(_selections.Count);
+		foreach (var selection in _selections)
+		{
+			var snapshot = _snapshots!(selection.ConnectionId);
+			if (snapshot is not { Status: ConnectionStatus.Ok } ||
+				snapshot.FindMetric(selection.MetricId) is not { } metric ||
+				metric.Value is null ||
+				metric.IsPercentOnly)
+			{
+				_totalVisible.Set(false);
+				return;
+			}
+
+			contributions.Add(metric);
+		}
+
+		var first = contributions[0];
+		foreach (var metric in contributions.Skip(1))
+		{
+			if (!string.Equals(metric.Unit, first.Unit, StringComparison.Ordinal) ||
+				!string.Equals(metric.Currency ?? string.Empty, first.Currency ?? string.Empty, StringComparison.Ordinal) ||
+				!string.Equals(metric.WindowLabel ?? string.Empty, first.WindowLabel ?? string.Empty, StringComparison.Ordinal) ||
+				!string.Equals(metric.Scope ?? string.Empty, first.Scope ?? string.Empty, StringComparison.Ordinal) ||
+				metric.Direction != first.Direction)
+			{
+				_totalVisible.Set(false);
+				return;
+			}
+		}
+
+		var sum = contributions.Aggregate(0m, (total, metric) => total + metric.Value!.Value);
+		var unit = UsageText.UnitOf(first);
+		var unitText = unit.Length > 0 ? $" {unit}" : string.Empty;
+		var valueText = first.Direction == MetricDirection.Remaining
+			? LocalizedTexts.Resolve(Strings.Widgets.Usage.TotalRemaining(LocalizedText.FromLiteral(UsageText.Number(sum)), LocalizedText.FromLiteral(unitText)))
+			: LocalizedTexts.Resolve(Strings.Widgets.Usage.TotalUsed(LocalizedText.FromLiteral(UsageText.Number(sum)), LocalizedText.FromLiteral(unitText)));
+
+		_totalLabel.Set(LocalizedTexts.Resolve(Strings.Widgets.Board.TotalLabel()));
+		_totalSub.Set(LocalizedTexts.Resolve(Strings.Widgets.Board.TotalSub(LocalizedText.FromLiteral(contributions.Count.ToString(CultureInfo.InvariantCulture)))));
+		_totalValue.Set(valueText);
+		_totalVisible.Set(true);
+	}
+
+	private UiElement BuildRoot()
+	{
+		if (_rows.Count == 0 && _selections.Count == 0)
+		{
+			return new UiStack
+			{
+				Key = "root",
+				Fill = UiValue.Of(true),
+				Background = UiValue.Of(WidgetChrome.Background(_appearance)),
+				Justify = UiValue.Of(UiComponentJustify.Center),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Padding = 0.06,
+				Children =
+				[
+					new UiTextRun
+					{
+						Key = "empty",
+						Text = Strings.Widgets.Board.Empty(),
+						Size = 0.075,
+						MinSize = 0.045,
+						Role = UiValue.Of(UiComponentTextRoles.Secondary),
+						Align = UiValue.Of(UiComponentAlignments.Center),
+						Wrap = UiValue.Of(true),
+						MaxLines = 3
+					}
+				]
+			};
+		}
+
+		while (_rows.Count < _selections.Count)
+		{
+			_rows.Add(new RowState(_rows.Count));
+		}
+
+		var rowElements = new List<UiElement>();
+		for (var index = 0; index < _rows.Count; index++)
+		{
+			rowElements.Add(_rows[index].Build());
+		}
+
+		var content = new List<UiElement>(rowElements);
+		content.Add(new UiWhen
+		{
+			Key = "total-wrap",
+			Condition = () => _totalVisible.Value,
+			Content = () => new UiStack
+			{
+				Key = "total",
+				Direction = UiValue.Of(UiComponentDirections.Horizontal),
+				Justify = UiValue.Of(UiComponentJustify.SpaceBetween),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Gap = 0.02,
+				Padding = 0.02,
+				Background = UiValue.Of("#2638bdf8"),
+				Children =
+				[
+					new UiStack
+					{
+						Key = "total-left",
+						Fill = UiValue.Of(true),
+						Gap = 0.005,
+						Children =
+						[
+							new UiTextRun
+							{
+								Key = "total-label",
+								Text = UiText.From(() => _totalLabel.Value),
+								Size = 0.06,
+								MinSize = 0.036,
+								Weight = UiValue.Of(UiComponentTextWeights.Bold),
+								Color = UiValue.Of(WidgetChrome.DefaultValueColor),
+								MaxLines = 1,
+								Wrap = UiValue.Of(false)
+							},
+							new UiTextRun
+							{
+								Key = "total-sub",
+								Text = UiText.From(() => _totalSub.Value),
+								Size = 0.045,
+								MinSize = 0.028,
+								Role = UiValue.Of(UiComponentTextRoles.Secondary),
+								MaxLines = 1,
+								Wrap = UiValue.Of(false)
+							}
+						]
+					},
+					new UiTextRun
+					{
+						Key = "total-value",
+						Text = UiText.From(() => _totalValue.Value),
+						Size = 0.066,
+						MinSize = 0.038,
+						Weight = UiValue.Of(UiComponentTextWeights.Bold),
+						Color = UiValue.Of(WidgetChrome.DefaultValueColor),
+						Align = UiValue.Of(UiComponentAlignments.End),
+						MaxLines = 2,
+						Wrap = UiValue.Of(true)
+					}
+				]
+			}
+		});
+
+		var board = new UiStack
+		{
+			Key = "content",
+			Fill = UiValue.Of(true),
+			Background = UiValue.Of(WidgetChrome.Background(_appearance)),
+			Padding = 0.05,
+			Gap = 0.018,
+			Children = content
+		};
+
+		var layered = new List<UiElement> { board };
+		if (WidgetChrome.BuildLabel(_appearance) is { } label)
+		{
+			layered.Add(label);
+		}
+
+		return new UiLayer
+		{
+			Key = "root",
+			Fill = UiValue.Of(true),
+			Children = layered
+		};
+	}
+
+	private sealed class RowState
+	{
+		private readonly UiState<string> _label = new(string.Empty);
+		private readonly UiState<string> _sub = new(string.Empty);
+		private readonly UiState<string> _value = new(string.Empty);
+		private readonly UiState<string> _valueColor = new(WidgetChrome.DefaultValueColor);
+
+		public RowState(int index)
+		{
+			Index = index;
+		}
+
+		public int Index { get; }
+
+		public void Set(string label, string sub, string value, string valueColor)
+		{
+			_label.Set(label);
+			_sub.Set(sub);
+			_value.Set(value);
+			_valueColor.Set(valueColor);
+		}
+
+		public UiStack Build()
+		{
+			return new UiStack
+			{
+				Key = $"row-{Index}",
+				Direction = UiValue.Of(UiComponentDirections.Horizontal),
+				Justify = UiValue.Of(UiComponentJustify.SpaceBetween),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Gap = 0.025,
+				Fill = UiValue.Of(true),
+				Children =
+				[
+					new UiStack
+					{
+						Key = $"row-{Index}-left",
+						Fill = UiValue.Of(true),
+						Gap = 0.006,
+						Children =
+						[
+							new UiTextRun
+							{
+								Key = $"row-{Index}-label",
+								Text = UiText.From(() => _label.Value),
+								Size = 0.062,
+								MinSize = 0.036,
+								Weight = UiValue.Of(UiComponentTextWeights.Bold),
+								Color = UiValue.Of(WidgetChrome.DefaultValueColor),
+								MaxLines = 1,
+								Wrap = UiValue.Of(false)
+							},
+							new UiTextRun
+							{
+								Key = $"row-{Index}-sub",
+								Text = UiText.From(() => _sub.Value),
+								Size = 0.044,
+								MinSize = 0.028,
+								Role = UiValue.Of(UiComponentTextRoles.Secondary),
+								MaxLines = 1,
+								Wrap = UiValue.Of(false)
+							}
+						]
+					},
+					new UiTextRun
+					{
+						Key = $"row-{Index}-value",
+						Text = UiText.From(() => _value.Value),
+						Size = 0.064,
+						MinSize = 0.036,
+						Weight = UiValue.Of(UiComponentTextWeights.Bold),
+						Color = UiValue.From(() => _valueColor.Value),
+						Align = UiValue.Of(UiComponentAlignments.End),
+						MaxLines = 2,
+						Wrap = UiValue.Of(true)
+					}
+				]
+			};
+		}
+	}
+}

@@ -1,0 +1,466 @@
+﻿using System.Net;
+using ItaiMarom.AiUsagePlugin.ConfigFlow;
+using ItaiMarom.AiUsagePlugin.Providers;
+using MacroDeck.Plugin.Testing;
+using MacroDeck.Sdk.ConfigFlow;
+using MacroDeck.Sdk.Http;
+using NUnit.Framework;
+using Serilog;
+
+namespace ItaiMarom.AiUsagePlugin.Tests;
+
+[TestFixture]
+public sealed class ConfigFlowTests
+{
+	private static readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+
+	private static (UsageConfigFlow Flow, StubHandler Handler) CreateFlow(Func<HttpRequestMessage, HttpResponseMessage> responder)
+	{
+		var handler = new StubHandler(responder);
+		var factory = new FixedHttpClientFactory(handler);
+		var time = new ManualTimeProvider();
+		var registry = ProviderRegistry.CreateDefault(factory, time);
+		return (new UsageConfigFlow(registry, factory, time, _logger), handler);
+	}
+
+	private static Task<ConfigFlowResult> SubmitAsync(UsageConfigFlow flow, string stepId, params (string Key, object? Value)[] input)
+	{
+		var dictionary = new Dictionary<string, object?>(StringComparer.Ordinal);
+		foreach (var (key, value) in input)
+		{
+			dictionary[key] = value;
+		}
+
+		return flow.SubmitAsync(stepId, dictionary, new StubContext(), CancellationToken.None);
+	}
+
+	private static async Task<ConfigFlowResult> StartAsync(UsageConfigFlow flow)
+	{
+		return await flow.StartAsync(new StubContext(), CancellationToken.None);
+	}
+
+	[OneTimeTearDown]
+	public void DisposeLogger()
+	{
+		(_logger as IDisposable)?.Dispose();
+	}
+
+	// ----- provider picker and key-based providers -----
+
+	[Test]
+	public async Task The_first_step_offers_every_provider_with_testable_ones_first()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+
+		var result = await StartAsync(flow);
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Step));
+		Assert.That(result.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.ProviderStep));
+		var provider = result.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
+		var values = provider.Options!.Select(option => option.Value).ToList();
+		Assert.That(values.Take(2), Is.EqualTo(new[] { OpenCodeGoProvider.ProviderId, GenericJsonProvider.ProviderId }));
+		Assert.That(values, Does.Contain(OpenRouterProvider.ProviderId));
+		Assert.That(values, Does.Contain(DeepSeekProvider.ProviderId));
+	}
+
+	[Test]
+	public async Task An_unknown_provider_is_rejected()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, "nope"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(ConnectionKeys.Provider));
+	}
+
+	[Test]
+	public async Task OpenCode_Go_validates_the_key_with_a_read_only_usage_call_and_saves_it_as_a_secret()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+
+		var picker = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "My Go"), ("apiKey", "go-secret"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+		Assert.That(result.EntryTitle, Is.EqualTo("My Go"));
+		Assert.That(result.Values![ConnectionKeys.Provider].Value, Is.EqualTo(OpenCodeGoProvider.ProviderId));
+		Assert.That(result.Values[ConnectionKeys.Provider].IsSecret, Is.False);
+		Assert.That(result.Values[ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("300"));
+		Assert.That(result.Values[ConnectionKeys.ApiKey].Value, Is.EqualTo("go-secret"));
+		Assert.That(result.Values[ConnectionKeys.ApiKey].IsSecret, Is.True);
+		Assert.That(handler.Requests.Single().RequestUri!.AbsolutePath, Is.EqualTo("/inference/go/v1/usage"));
+	}
+
+	[Test]
+	public async Task A_rejected_key_is_a_field_error_on_the_key_and_nothing_is_saved()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.Unauthorized, """{ "error": { "message": "Invalid API key" } }"""));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "My Go"), ("apiKey", "bad"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
+		Assert.That(LocalizedTexts.Resolve(result.FieldErrors![ConnectionKeys.ApiKey]), Does.Contain("Invalid API key"));
+	}
+
+	[Test]
+	public async Task A_transient_failure_while_validating_still_saves_the_connection_for_retry()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.ServiceUnavailable, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "My Go"), ("apiKey", "maybe-good"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+	}
+
+	[Test]
+	public async Task A_name_and_key_are_required()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+
+		var noName = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "  "), ("apiKey", "key"));
+		var noKey = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Go"), ("apiKey", "  "));
+
+		Assert.That(noName.FieldErrors, Does.ContainKey("name"));
+		Assert.That(noKey.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
+	}
+
+	[Test]
+	public async Task A_refresh_interval_below_the_provider_minimum_is_a_field_error()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Go"), ("apiKey", "key"), (ConnectionKeys.RefreshSeconds, 5d));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(ConnectionKeys.RefreshSeconds));
+	}
+
+	[Test]
+	public async Task Editing_without_touching_the_masked_key_saves_without_calling_the_provider()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Go renamed"), ("apiKey", "$masked"), (ConnectionKeys.RefreshSeconds, 120d));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+		Assert.That(result.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
+		Assert.That(result.Values![ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("120"));
+		Assert.That(handler.CallCount, Is.EqualTo(0));
+	}
+
+	// ----- generic connector -----
+
+	private static string[] WorkspaceKeys =>
+	[
+		ConnectionKeys.Provider, ConnectionKeys.RefreshSeconds, GenericKeys.Url, GenericKeys.Method, GenericKeys.Auth,
+		GenericKeys.HeaderName, GenericKeys.QueryParam, GenericKeys.Username, GenericKeys.AllowInsecureHttp,
+		GenericKeys.HeadersJson, GenericKeys.Body, GenericKeys.LinksJson, GenericKeys.StatusFeedUrl,
+		GenericKeys.MetricId, GenericKeys.MetricLabel, GenericKeys.MetricPath, GenericKeys.MetricAggregate,
+		GenericKeys.MetricUnit, GenericKeys.MetricDirection, GenericKeys.MetricLimitPath, GenericKeys.MetricPercentPath,
+		GenericKeys.MetricWindow, GenericKeys.MetricScope, GenericKeys.MetricResetsAtPath, GenericKeys.MetricExpiresAtPath,
+		GenericKeys.MetricStatusPath, GenericKeys.MetricLimitReachedPath, GenericKeys.MoreMetricsJson, GenericKeys.ModelsJson,
+		GenericKeys.MappingJson
+	];
+
+	[Test]
+	public async Task A_curl_paste_prefills_the_request_step_and_the_raw_paste_is_never_stored()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "data": { "balance": 12.5 } }"""));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		const string paste = """
+			curl 'https://api.example.com/usage?key=query-secret&window=month' -H 'authorization: Bearer header-secret' -H 'accept: application/json'
+			""";
+
+		var step = await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", paste));
+
+		Assert.That(step.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericConnectionStep));
+		string Default(string name) => step.NextStep.Fields.Concat(step.NextStep.AdvancedFields ?? []).Single(field => field.Name == name).DefaultValue as string ?? string.Empty;
+		Assert.That(Default(GenericKeys.Url), Is.EqualTo("https://api.example.com/usage?window=month"));
+		Assert.That(Default(GenericKeys.Auth), Is.EqualTo("bearer"));
+		Assert.That(Default(GenericKeys.Method), Is.EqualTo("GET"));
+
+		// The extracted credential lives only in the flow's memory: leaving the secret field empty
+		// reuses it, and the finished values never contain the pasted command.
+		var metricsStep = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Example"),
+			(GenericKeys.Url, Default(GenericKeys.Url)),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "bearer"),
+			(GenericKeys.Secret, ""));
+		Assert.That(metricsStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericMetricsStep));
+
+		var preview = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericMetricsStep,
+			(GenericKeys.MetricId, "balance"),
+			(GenericKeys.MetricLabel, "Balance"),
+			(GenericKeys.MetricPath, "$.data.balance"),
+			(GenericKeys.MetricUnit, "USD"));
+		Assert.That(preview.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericPreviewStep));
+		Assert.That(handler.Requests.Single().Headers.Authorization!.ToString(), Is.EqualTo("Bearer header-secret"));
+		Assert.That(handler.Requests.Single().RequestUri!.Query, Does.Contain("window=month"));
+		Assert.That(handler.Requests.Single().RequestUri!.Query, Does.Contain("key=query-secret"));
+
+		var previewText = string.Join("\n", preview.NextStep.Instructions!.Select(instruction => instruction.Text.Literal));
+		Assert.That(previewText, Does.Contain("Balance: 12.5 USD used"));
+
+		var complete = await SubmitAsync(flow, UsageConfigFlow.GenericPreviewStep, ("confirmSave", true));
+		Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+		Assert.That(complete.EntryTitle, Is.EqualTo("Example"));
+		Assert.That(complete.Values!.Keys, Is.SupersetOf(WorkspaceKeys));
+		Assert.That(complete.Values![GenericKeys.Secret].Value, Is.EqualTo("header-secret"));
+		Assert.That(complete.Values[GenericKeys.Secret].IsSecret, Is.True);
+		Assert.That(complete.Values[GenericKeys.ExtraQueryParams].IsSecret, Is.True);
+		Assert.That(complete.Values[GenericKeys.ExtraQueryParams].Value, Does.Contain("query-secret"));
+		Assert.That(complete.Values[GenericKeys.Url].Value, Is.EqualTo("https://api.example.com/usage?window=month"));
+		Assert.That(complete.Values[GenericKeys.Url].Value, Does.Not.Contain("query-secret"));
+		Assert.That(complete.Values.Values.Any(value => (value.Value ?? string.Empty).Contains("curl ", StringComparison.OrdinalIgnoreCase)), Is.False);
+	}
+
+	[Test]
+	public async Task A_manually_entered_request_is_previewed_and_masked_secrets_skip_the_preview_on_edit()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "usage": 4 }"""));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		var step = await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+		Assert.That(step.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericConnectionStep));
+
+		var metrics = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "http://127.0.0.1:9999/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "header"),
+			(GenericKeys.HeaderName, "X-Api-Key"),
+			(GenericKeys.Secret, "typed-secret"));
+		Assert.That(metrics.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericMetricsStep));
+
+		var preview = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericMetricsStep,
+			(GenericKeys.MetricId, "calls"),
+			(GenericKeys.MetricPath, "$.usage"),
+			(GenericKeys.MetricAggregate, "first"),
+			(GenericKeys.MetricUnit, "requests"),
+			(GenericKeys.MetricDirection, "used"));
+		Assert.That(preview.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericPreviewStep));
+		Assert.That(handler.Requests.Single().Headers.GetValues("X-Api-Key").Single(), Is.EqualTo("typed-secret"));
+
+		// Submitting false returns to the metrics step; submitting true completes.
+		var back = await SubmitAsync(flow, UsageConfigFlow.GenericPreviewStep, ("confirmSave", false));
+		Assert.That(back.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericMetricsStep));
+		Assert.That(back.NextStep.Fields.Single(field => field.Name == GenericKeys.MetricId).DefaultValue, Is.EqualTo("calls"));
+
+		var complete = await SubmitAsync(flow, UsageConfigFlow.GenericPreviewStep, ("confirmSave", true));
+		Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+		Assert.That(complete.Values![GenericKeys.Secret].Value, Is.EqualTo("typed-secret"));
+		Assert.That(complete.Values[GenericKeys.MappingJson].Value, Does.Contain("\"calls\""));
+		Assert.That(complete.Values[GenericKeys.Secret].IsSecret, Is.True);
+	}
+
+	[Test]
+	public async Task Editing_with_a_masked_generic_secret_completes_without_a_preview_request()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "usage": 4 }"""));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+		await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "bearer"),
+			(GenericKeys.Secret, "$masked"));
+
+		var result = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericMetricsStep,
+			(GenericKeys.MetricId, "calls"),
+			(GenericKeys.MetricPath, "$.usage"),
+			(GenericKeys.MetricAggregate, "first"),
+			(GenericKeys.MetricUnit, "requests"),
+			(GenericKeys.MetricDirection, "used"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+		Assert.That(result.Values, Does.Not.ContainKey(GenericKeys.Secret));
+		Assert.That(handler.CallCount, Is.EqualTo(0));
+	}
+
+	[Test]
+	public async Task An_invalid_curl_paste_is_a_field_error_on_the_paste()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", "hello world"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey("curlPaste"));
+	}
+
+	[TestCase("http://api.example.com/usage", "url")]
+	[TestCase("ftp://api.example.com/usage", "url")]
+	[TestCase("not a url", "url")]
+	public async Task Unsafe_or_invalid_urls_are_field_errors(string url, string field)
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+
+		var result = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, url),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "none"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(field));
+	}
+
+	[Test]
+	public async Task Credential_headers_in_plain_headers_are_rejected()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+
+		var result = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "none"),
+			(GenericKeys.HeadersJson, """{ "Authorization": "Bearer leak" }"""));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(GenericKeys.HeadersJson));
+	}
+
+	[Test]
+	public async Task Missing_auth_material_is_a_field_error_on_the_secret()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+
+		var result = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "bearer"),
+			(GenericKeys.Secret, ""));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(GenericKeys.Secret));
+	}
+
+	[Test]
+	public async Task A_mapping_without_a_valid_metric_id_is_a_field_error()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "usage": 4 }"""));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+		await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "none"));
+
+		var badId = await SubmitAsync(flow, UsageConfigFlow.GenericMetricsStep, (GenericKeys.MetricId, "bad id"), (GenericKeys.MetricPath, "$.usage"));
+		var badPath = await SubmitAsync(flow, UsageConfigFlow.GenericMetricsStep, (GenericKeys.MetricId, "calls"), (GenericKeys.MetricPath, "nope nope"));
+
+		Assert.That(badId.FieldErrors, Does.ContainKey(GenericKeys.MetricId));
+		Assert.That(badPath.FieldErrors, Does.ContainKey(GenericKeys.MetricPath));
+	}
+
+	[Test]
+	public async Task A_failed_preview_returns_to_the_request_step_with_the_message_and_keeps_the_draft()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+		await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "bearer"),
+			(GenericKeys.Secret, "bad"));
+
+		var result = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericMetricsStep,
+			(GenericKeys.MetricId, "calls"),
+			(GenericKeys.MetricPath, "$.usage"),
+			(GenericKeys.MetricAggregate, "first"),
+			(GenericKeys.MetricUnit, "requests"),
+			(GenericKeys.MetricDirection, "used"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericConnectionStep));
+		Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Sign-in failed"));
+		Assert.That(result.NextStep.Fields.Single(field => field.Name == GenericKeys.Url).DefaultValue, Is.EqualTo("https://api.example.com/usage"));
+
+		// Fixing the credential and submitting again reuses the drafted mapping and reaches the preview.
+		handler.Requests.Clear();
+		var fixedStep = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "bearer"),
+			(GenericKeys.Secret, "good"));
+		Assert.That(fixedStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericMetricsStep));
+		Assert.That(fixedStep.NextStep.Fields.Single(field => field.Name == GenericKeys.MetricId).DefaultValue, Is.EqualTo("calls"));
+	}
+
+	[Test]
+	public async Task A_transient_preview_failure_still_offers_to_save()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.ServiceUnavailable, "{}"));
+		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+		await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Mock"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "none"));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.GenericMetricsStep, (GenericKeys.MetricId, "calls"), (GenericKeys.MetricPath, "$.usage"));
+
+		Assert.That(result.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericPreviewStep));
+		var complete = await SubmitAsync(flow, UsageConfigFlow.GenericPreviewStep, ("confirmSave", true));
+		Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+	}
+
+	private sealed class StubContext : IConfigFlowContext
+	{
+		public IOAuthSession OAuth => throw new NotSupportedException();
+
+		public IHostHttp Http => DefaultHostHttp.Instance;
+	}
+}

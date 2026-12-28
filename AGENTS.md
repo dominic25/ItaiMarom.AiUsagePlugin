@@ -1,0 +1,204 @@
+# Agent guidance
+
+This file must be kept up to date. When a rule here stops matching reality, or a new rule emerges from
+work in this repository, update this file as part of that change rather than leaving it to drift.
+
+This repository is a **Macro Deck 3 out-of-process plugin** that tracks AI service usage across
+providers: two widget types, a hub page, config flows, variables, events, issues, actions and recorded
+history. The user-facing guide is [README.md](README.md); this file is the rule set for changing the
+code.
+
+## Orientation
+
+```
+src/ItaiMarom.AiUsagePlugin/
+  Program.cs                 builder chain - a few lines and RunAsync
+  Composition.cs             DI wiring for the stores and services
+  manifest.json              identity, icon, per-platform entrypoints, ai declaration
+  macrodeck-build.json       one publish target per declared entrypoint
+  PluginIntegration.cs       lifecycle and every capability opt-in
+  Domain/                    MetricSnapshot, ConnectionSnapshot, models, status, inventory
+  Providers/                 adapter contracts, HTTP, OpenCode Go, generic JSON connector, cURL parser,
+                             experimental OpenRouter and DeepSeek, Statuspage status feed
+  Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
+  ConfigFlow/                provider picker, key-based account flow, generic import/preview flow
+  Widgets/                   Usage Tile and Usage Board views, configuration and session adapter
+  Variables/                 variable catalog provider
+  Events/                    event definitions, dynamic options and transition evaluator
+  Actions/                   refresh, export history, quick links, show hub
+  Pages/                     hub page, quick-links modal, export modal, link-aware session
+  Localization/Strings.resx  every user-facing string
+  Assets/icon.svg            hand-drawn icon the manifest declares
+tests/ItaiMarom.AiUsagePlugin.Tests/  unit tests, provider fixtures and the harness integration tests
+```
+
+## Store gate
+
+A plugin is published through the Macro Deck Store, and the Creator Portal refuses a build that breaks
+its policy. The policy changes over time, so never rely on a copy, on memory or on an earlier fetch in
+the same session. **Fetch every document below again before you start a change and again before you call
+it done.** If one cannot be fetched, say so and stop rather than assuming it still says what it said last
+time.
+
+| What | Where |
+| --- | --- |
+| Creator Guidelines (Markdown) | <https://api.macro-deck.app/api/v1/public/creator-guidelines> |
+| Blocked packages (JSON) | <https://api.macro-deck.app/api/v1/public/dependency-policy/blocked-packages> |
+| Minimum SDK version and allowed Macro Deck packages (JSON) | <https://api.macro-deck.app/api/v1/public/dependency-policy/sdk> |
+
+A change is not done until all six hold:
+
+1. The plugin follows the Creator Guidelines, in full.
+2. No blocked package is in the dependency graph (`dotnet list package --include-transitive`).
+3. The Macro Deck SDK is at least `minimumSdkVersion`.
+4. Every package whose id starts with `MacroDeck.` is in `allowedMacroDeckPackages`.
+5. The manifest names its author, licence and repository. `publisher.name` must match the Creator
+   Portal owner, `license` is an SPDX identifier and `repository` is the GitHub repository the plugin
+   is released from.
+6. `macrodeck-plugin test` passes on every platform in `entrypoints`, with no Required failure.
+
+Report which version of the guidelines was checked (the `X-Creator-Guidelines-Version` header) and
+whether each point holds.
+
+## Versions and dependencies
+
+- Macro Deck packages are pinned to one version in `Directory.Packages.props` (`MacroDeckSdkVersion`,
+  currently 3.0.5). The CLI in `README.md` and the workflows must be the same version. Bump them
+  together, and only to a stable release unless no stable exists.
+- No third-party NuGet package beyond the Macro Deck SDK and the test packages. JSON paths, mapping,
+  cURL parsing and status parsing are implemented in-house on the BCL; do not add a package for them.
+
+## Identity and contracts
+
+- Identity is `manifest.json` only: package id `com.itaimarom.ai-usage-hub`, publisher `ItaiMarom`,
+  Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
+- The manifest `ai` declaration is `interaction: false`, `generatedContent: false`,
+  `generatedAssets: false`: the plugin runs no inference, generates no content and its icon is
+  hand-drawn. Do not generate icon or Store assets with AI.
+- Ids written in source are stored in user data. **Never rename them:**
+  - Widget type ids: `usage-tile`, `usage-board`.
+  - Widget data keys: `connection`, `metric`, `row1Connection`..`row8Connection`,
+    `row1Metric`..`row8Metric`, `showTotal`, `flows` and the standard appearance keys.
+  - Action ids: `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`.
+  - Event ids: `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
+    `stale-data`, `provider-status`.
+  - Variable resource ids: `<connectionGuid:N>`, `<connectionGuid:N>/<metricId>`,
+    `<connectionGuid:N>/<metricId>/text`, `<connectionGuid:N>/status`.
+  - Modal/dialog view ids: `hub`, `quick-links`, `history-export`; page id `hub`.
+  - Config entry keys: `provider`, `refreshSeconds`, `apiKey`; generic keys in `GenericKeys`
+    (`url`, `method`, `auth`, `headerName`, `queryParam`, `username`, `allowInsecureHttp`,
+    `headersJson`, `body`, `mappingJson`, `metricId`.., `moreMetricsJson`, `modelsJson`, `linksJson`,
+    `statusFeedUrl`; secrets `secret`, `extraSecretHeaders`, `extraQueryParams`).
+  - Storage keys: `history-<connectionGuid:N>`.
+- Connection ids are config entry GUIDs, so widgets, variables and history keep pointing at the same
+  account when its settings change.
+
+## Truthfulness rules (non-negotiable)
+
+- Show only provider-supplied values. The only allowed arithmetic is a percentage from a supplied used
+  value and supplied limit (`MetricSnapshot.PercentFrom` / `WithDerivedPercent`), preferring a
+  provider-supplied percentage. Never derive a percentage for a `remaining` metric.
+- Never infer plan allowances from tier names or pricing, never estimate, never read local logs, never
+  count tokens, never convert currency, never make inference requests.
+- Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
+- A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
+  successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
+- Transient failures (`Network`, `RateLimited`, `ProviderError`) may keep the last successful metrics
+  only as `ConnectionStatus.Stale` with `FetchedAt`. Hard failures (`Authentication`, `Entitlement`,
+  `EndpointChanged`, `Rejected`, `InvalidResponse`, `Configuration`) are `ConnectionStatus.Error` with
+  no metrics. Variables read Unavailable unless the snapshot is `Ok`.
+- The Usage Board total appears only for two or more fresh `Ok` amount rows sharing unit, currency,
+  window, scope and direction; percent-only rows never have a total.
+
+## Provider rules
+
+- Only **OpenCode Go** and the **Generic HTTP/JSON** connector are presented as tested. OpenRouter and
+  DeepSeek are **experimental**: labelled in descriptor names, descriptions and README, built from
+  published API docs, and must not be advertised as live-verified until someone records a live test.
+- Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
+  read-only credential inventory (whatever the usage response exposes) and states that no write
+  controls are offered while no verified management API exists.
+- Built-in error messages may surface only a documented, sanitized `error.message` through
+  `ProviderHttp.SafeProviderMessage`; the generic connector never surfaces a response body and reports
+  only `HTTP <status>`.
+- The named HTTP client `ai-usage-provider` has `AllowAutoRedirect = false` and no client timeout;
+  `ProviderHttp` applies a 15 s per-request timeout, a 1 MiB response cap and maps status codes
+  (401 Authentication, 403 Entitlement, 404/410 EndpointChanged, 3xx EndpointChanged, 429 RateLimited
+  with `Retry-After`, 408/5xx ProviderError transient, other 4xx Rejected).
+- Generic connector: HTTPS only, except HTTP for loopback or with explicit `allowInsecureHttp`; URLs
+  with user info are rejected; plain `headersJson` must not contain credential header names; secrets
+  live only in secret fields (`secret`, `extraSecretHeaders`, `extraQueryParams`); POST bodies are
+  capped at 64 KiB. A cURL paste is parsed in memory only and never stored or logged.
+- Do not log credentials, request bodies, response bodies or URLs carrying query secrets. Log messages
+  and exception messages stay English literals.
+
+## Scheduling, storage and lifecycle
+
+- `UsageService` is the one fetch path: one loop per connection, single-flight coalescing, manual
+  refresh throttled to 5 s per connection (`force` skips the throttle for issue retry), global
+  concurrency cap of 4, jittered intervals clamped to the provider minimum, exponential backoff up to
+  30 minutes, and `Retry-After` honoured. Never add a second fetch path from a widget, variable or page.
+- Models refresh at most every 6 hours after a successful usage fetch; status feeds poll every 5 minutes.
+- `InitializeAsync` reads entries through `ConnectionLoader` with `HostCalls` pacing, reconfigures the
+  usage and status services (unchanged connections keep snapshots and loops), attaches the event
+  evaluator and starts the 15 s event tick. `ShutdownAsync` detaches events, stops the tick and the
+  status service; usage loops stay until the service is disposed so a quick reconnect resumes them.
+- Events are evaluated on store changes and timer ticks, never block, and keep transition state per
+  binding and connection so an alert does not repeat every poll.
+- History is bounded (120 samples per metric, 600 per connection, 32 metrics) and persisted only through
+  `IIntegrationStorage`. Never write files anywhere else.
+
+## Async and concurrency
+
+- Forward the cancellation token into everything you await.
+- No blocking calls (`.Result`, `.Wait()`, `Thread.Sleep`, `GetAwaiter().GetResult()`) in SDK contract
+  types or anything reachable from them.
+- No `async void` except event handlers.
+- Raise store events outside locks; views subscribe to store `Changed` events and dispose their
+  subscriptions in the session's `DisposeAsync`.
+
+## Localization and UI
+
+- Every user-facing string is a key in `Localization/Strings.resx`, reached through `Strings.*` (or
+  `LocalizedTexts.Resolve` where plain text is needed). Placeholders are named `{name}` and must not
+  repeat within one template; a key path segment must not equal the method name below it
+  (for example avoid `X.Y.Y`). Log and exception messages stay English literals.
+- The manifest `languages` array is generated by `build`/`pack`; never hand-edit it.
+- Views use the Macro Deck UI DSL (`UiStack`, `UiRangeBar`, `UiWhen`, `UiState`, `UiConfigButton`, ...).
+  A usage bar is drawn only with a `UiRangeBar` whose `End` is the 0..1 percentage fraction and is
+  wrapped in `UiWhen` so it is absent when no percentage exists.
+- In tests, static localized text appears as `{"$localized": ...}`; dynamic text states are plain
+  strings resolved through `LocalizedTexts`.
+
+## Verifying a change
+
+Run, in this order:
+
+```powershell
+dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
+dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
+macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
+```
+
+Before packing a release:
+
+```powershell
+macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
+```
+
+The tests need no network and no real provider account: HTTP is a stub handler and the provider
+fixtures are recorded response shapes. Do not claim a live provider check was done unless it was done
+with a real key entered by the publisher in the encrypted field.
+
+## Workflow
+
+- Work on a branch, not directly on `main`: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/` or
+  `ci/`, with a short kebab-case description.
+- Keep changes focused; no unrelated reformatting.
+- Do not push, tag or create a GitHub release unless asked. Creating a release starts a build upload to
+  the Creator Portal.
+- Do not add AI attribution or co-author trailers.
+- Update `README.md` when behaviour, setup or provider coverage changes. Update this file when a rule
+  stops being true. Update `PRIVACY.md` when what is stored or sent changes.

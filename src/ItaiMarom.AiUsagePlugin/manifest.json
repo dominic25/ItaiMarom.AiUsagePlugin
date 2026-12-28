@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schemas.macro-deck.app/plugin-manifest-v1.schema.json",
+  "manifestVersion": 1,
+  "id": "com.itaimarom.ai-usage-hub",
+  "name": "AI Usage Hub",
+  "version": "1.0.0",
+  "description": "Tracks AI service usage across providers in one Macro Deck plugin: widgets, alerts, events, status, history, model catalogue and quick links. OpenCode Go and a generic HTTP/JSON connector are included; other providers are marked experimental until live-verified.",
+  "icon": "Assets/icon.svg",
+  "entrypoints": {
+    "win-x64": {
+      "executable": "runtimes/win-x64/ItaiMarom.AiUsagePlugin.dll",
+      "runtime": {
+        "kind": "FrameworkDependent",
+        "dotnetVersion": "10.0"
+      }
+    },
+    "osx-arm64": {
+      "executable": "runtimes/osx-arm64/ItaiMarom.AiUsagePlugin.dll",
+      "runtime": {
+        "kind": "FrameworkDependent",
+        "dotnetVersion": "10.0"
+      }
+    },
+    "linux-x64": {
+      "executable": "runtimes/linux-x64/ItaiMarom.AiUsagePlugin.dll",
+      "runtime": {
+        "kind": "FrameworkDependent",
+        "dotnetVersion": "10.0"
+      }
+    }
+  },
+  "publisher": {
+    "name": "ItaiMarom"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/dominic25/ItaiMarom.AiUsagePlugin",
+  "ai": {
+    "interaction": false,
+    "generatedContent": false,
+    "generatedAssets": false
+  },
+  "compatibility": {
+    "macroDeck": ">=3.0.0-0"
+  }
+}
