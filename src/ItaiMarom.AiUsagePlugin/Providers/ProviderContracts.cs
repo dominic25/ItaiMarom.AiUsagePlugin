@@ -97,6 +97,9 @@ internal sealed record ProviderDescriptor
 
 	public required LocalizedText Description { get; init; }
 
+	/// <summary>Short sign-in method label shown on the second setup step when the provider has several methods.</summary>
+	public LocalizedText? SignInLabel { get; init; }
+
 	/// <summary>
 	/// Experimental providers are built from published documentation but have not been live-verified by
 	/// the publisher. They are labelled in the picker and in the Store listing.

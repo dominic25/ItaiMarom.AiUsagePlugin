@@ -10,14 +10,18 @@ using Serilog;
 namespace ItaiMarom.AiUsagePlugin.ConfigFlow;
 
 /// <summary>
-/// Adds or edits one connection. The first step picks the provider; OpenCode Go and the other key-based
-/// providers take a name and an API key that is validated with a read-only usage call before saving;
-/// the generic connector walks through an optional cURL import, the request, the JSON mapping and a
-/// live preview before saving. Editing relies on the host prefilling fields by their stored key names.
+/// Adds or edits one connection. The first step picks the provider (brand/service); the next step picks
+/// how to sign in to it when the provider offers several methods (API key, subscription/CLI sign-in,
+/// browser session cookie), and single-method providers go straight to their form. The account step
+/// validates the credential or local sign-in with one read-only usage call before saving; the generic
+/// connector walks through an optional cURL import, the request, the JSON mapping and a live preview.
+/// Editing relies on the host prefilling fields by their stored key names, so the chosen provider group
+/// is stored as a plain setting too.
 /// </summary>
 internal sealed class UsageConfigFlow : IConfigFlow
 {
 	public const string ProviderStep = "provider";
+	public const string SignInStep = "sign-in";
 	public const string AccountStep = "connection";
 	public const string GenericImportStep = "generic-import";
 	public const string GenericConnectionStep = "generic-connection";
@@ -25,6 +29,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 	public const string GenericPreviewStep = "generic-preview";
 
 	private const string NameKey = "name";
+	private const string ProviderGroupField = ConnectionKeys.ProviderGroup;
 	private const string ProviderKey = ConnectionKeys.Provider;
 	private const string ApiKeyField = ConnectionKeys.ApiKey;
 	private const string RefreshKey = ConnectionKeys.RefreshSeconds;
@@ -78,7 +83,9 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		switch (stepId)
 		{
 			case ProviderStep:
-				return SubmitProvider(input);
+				return SubmitProviderGroup(input);
+			case SignInStep:
+				return SubmitSignIn(input);
 			case AccountStep:
 				return await SubmitAccountAsync(input, cancellationToken).ConfigureAwait(false);
 			case GenericImportStep:
@@ -94,16 +101,42 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		}
 	}
 
-	private ConfigFlowResult SubmitProvider(IReadOnlyDictionary<string, object?> input)
+	private ConfigFlowResult SubmitProviderGroup(IReadOnlyDictionary<string, object?> input)
 	{
-		var providerId = FlowInput.Text(input, ProviderKey)?.Trim();
-		var descriptor = _providers.FindDescriptor(providerId);
-		if (descriptor is null)
+		var groupId = FlowInput.Text(input, ProviderGroupField)?.Trim();
+		var group = _providers.FindGroup(groupId);
+		if (group is null)
 		{
-			return ConfigFlowResult.Error(
-				ProviderStepDefinition(),
-				Strings.Setup.Provider.Required(),
-				new Dictionary<string, LocalizedText> { [ProviderKey] = Strings.Setup.Provider.Required() });
+			return FieldError(ProviderStepDefinition(), ProviderGroupField, Strings.Setup.Provider.Required());
+		}
+
+		_state.ProviderGroupId = group.Id;
+		if (group.ProviderIds.Count == 1)
+		{
+			var descriptor = _providers.FindDescriptor(group.ProviderIds[0])!;
+			_state.ProviderId = descriptor.Id;
+			return ConfigFlowResult.Step(descriptor.Id == GenericJsonProvider.ProviderId ? GenericImportStepDefinition() : AccountStepDefinition(descriptor));
+		}
+
+		_state.ProviderId = null;
+		return ConfigFlowResult.Step(SignInStepDefinition(group));
+	}
+
+	private ConfigFlowResult SubmitSignIn(IReadOnlyDictionary<string, object?> input)
+	{
+		var group = _providers.FindGroup(_state.ProviderGroupId);
+		if (group is null)
+		{
+			return ConfigFlowResult.Error(ProviderStepDefinition(), Strings.Setup.Provider.Required());
+		}
+
+		var providerId = FlowInput.Text(input, ProviderKey)?.Trim();
+		if (providerId is null ||
+			!group.ProviderIds.Contains(providerId, StringComparer.Ordinal) ||
+			_providers.FindProvider(providerId) is null ||
+			_providers.FindDescriptor(providerId) is not { } descriptor)
+		{
+			return FieldError(SignInStepDefinition(group), ProviderKey, Strings.Setup.SignIn.Required());
 		}
 
 		_state.ProviderId = descriptor.Id;
@@ -138,6 +171,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
 		{
+			[ProviderGroupField] = ConfigFlowValue.Plain(_state.ProviderGroupId ?? _providers.GroupOf(descriptor.Id)?.Id ?? descriptor.Id),
 			[ProviderKey] = ConfigFlowValue.Plain(descriptor.Id),
 			[NameKey] = ConfigFlowValue.Plain(name),
 			[RefreshKey] = ConfigFlowValue.Plain(FlowInput.Invariant(refresh))
@@ -480,6 +514,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		var name = string.IsNullOrWhiteSpace(_state.Name) ? _state.Draft.GetValueOrDefault(NameKey) ?? "Connection" : _state.Name;
 		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
 		{
+			[ProviderGroupField] = ConfigFlowValue.Plain(GenericJsonProvider.ProviderId),
 			[ProviderKey] = ConfigFlowValue.Plain(GenericJsonProvider.ProviderId),
 			[NameKey] = ConfigFlowValue.Plain(name),
 			[RefreshKey] = ConfigFlowValue.Plain(_state.Draft.GetValueOrDefault(RefreshKey) is { Length: > 0 } refresh ? refresh : FlowInput.Invariant(_providers.FindDescriptor(GenericJsonProvider.ProviderId)!.DefaultRefreshSeconds))
@@ -618,10 +653,8 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 	private ConfigFlowStep ProviderStepDefinition()
 	{
-		var options = _providers.Descriptors
-			.Where(descriptor => !descriptor.Experimental)
-			.Concat(_providers.Descriptors.Where(descriptor => descriptor.Experimental))
-			.Select(descriptor => new ActionParameterOption { Value = descriptor.Id, Label = descriptor.DisplayName })
+		var options = _providers.Groups
+			.Select(group => new ActionParameterOption { Value = group.Id, Label = group.Name })
 			.ToList();
 
 		return new ConfigFlowStep
@@ -631,7 +664,34 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Description = Strings.Setup.Provider.Description(),
 			Fields =
 			[
-				ActionParameter.Choice(ProviderKey, options, label: Strings.Setup.Provider.Label(), required: true)
+				ActionParameter.Choice(ProviderGroupField, options, label: Strings.Setup.Provider.Label(), required: true)
+			]
+		};
+	}
+
+	private ConfigFlowStep SignInStepDefinition(ProviderGroup group)
+	{
+		var options = group.ProviderIds
+			.Select(providerId => _providers.FindDescriptor(providerId)!)
+			.Select(descriptor =>
+			{
+				var label = descriptor.SignInLabel ?? descriptor.DisplayName;
+				return new ActionParameterOption
+				{
+					Value = descriptor.Id,
+					Label = descriptor.Experimental ? Strings.Setup.SignIn.ExperimentalLabel(label) : label
+				};
+			})
+			.ToList();
+
+		return new ConfigFlowStep
+		{
+			StepId = SignInStep,
+			Title = Strings.Setup.SignIn.Title(),
+			Description = Strings.Setup.SignIn.Description(group.Name),
+			Fields =
+			[
+				ActionParameter.Choice(ProviderKey, options, label: Strings.Setup.SignIn.Label(), required: true)
 			]
 		};
 	}
@@ -887,6 +947,8 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 	private sealed class State
 	{
+		public string? ProviderGroupId { get; set; }
+
 		public string? ProviderId { get; set; }
 
 		public string? Name { get; set; }

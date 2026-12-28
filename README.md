@@ -93,6 +93,13 @@ history. One plugin, one integration, as many saved connections as you need.
 | **GitHub Copilot** | `GET https://api.github.com/copilot_internal/user` (token from `gh auth token`, or `GH_TOKEN` / `GITHUB_TOKEN` when set) | **Experimental, no AI API key.** Reads the GitHub CLI (`gh`) sign-in on this computer (read only; token kept in memory only for the request, never stored, copied or logged) and shows the plan plus the supplied remaining premium request, chat and completion quotas. Pools the plan does not include (`has_quota: false`) are omitted rather than shown as zero. Requires GitHub CLI signed in with an account that has Copilot. Live-checked by the publisher on 2026-12-28 with `gh` CLI: plan `individual`, chat 200/200 and completions 2000/2000 remaining. Still labelled experimental until verified across plans. |
 | **Cursor** | `GET https://cursor.com/api/usage-summary` (pasted cursor.com session cookie) | **Experimental, no API key.** Paste the cursor.com `Cookie` header (`WorkosCursorSessionToken=...`) or a cURL copied from the dashboard; a bare `WorkosCursorSessionToken` value is accepted too. The cookie is stored encrypted and sent only to cursor.com. Shows the supplied total, auto-model and API-model usage percentages and the billing-cycle reset. The dashboard endpoint is unofficial and may change; not yet live-verified. |
 
+Setup is organized in two choices: first pick the **provider** (for example Claude (Anthropic),
+OpenAI / ChatGPT, Google Gemini, GitHub Copilot, Cursor, MiniMax, Z.AI / BigModel or a single-method
+provider such as OpenCode Go), then pick **how to sign in** to that provider (API key, subscription /
+local CLI sign-in, or browser session cookie). Single-method providers go straight to their sign-in
+form. The provider list and sign-in choices are grouped from the adapters below; experimental methods
+are marked experimental.
+
 Experimental providers are labelled "(experimental)" in the picker, descriptor and README. They are
 provided as best-effort adapters from published documentation; anything they cannot read is reported as
 an error or "Not supplied", never guessed. Until a live verification is recorded for one, treat it as
@@ -476,8 +483,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

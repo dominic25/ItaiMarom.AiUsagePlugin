@@ -39,6 +39,27 @@ public sealed class ConfigFlowTests
 		return await flow.StartAsync(new StubContext(), CancellationToken.None);
 	}
 
+	/// <summary>Picks the provider group on the first step and, when the provider has several methods, the sign-in method on the second step.</summary>
+	private static async Task<ConfigFlowResult> ChooseProviderAsync(UsageConfigFlow flow, string providerId)
+	{
+		var groupId = providerId switch
+		{
+			AnthropicProvider.ProviderId or ClaudeCodeProvider.ProviderId or ClaudeWebProvider.ProviderId => ProviderGroups.ClaudeId,
+			OpenAiProvider.ProviderId or CodexProvider.ProviderId or ChatGptWebProvider.ProviderId => ProviderGroups.OpenAiId,
+			GeminiCliProvider.ProviderId or AntigravityProvider.ProviderId => ProviderGroups.GoogleGeminiId,
+			MiniMaxProvider.ProviderId or MiniMaxAdminProvider.ProviderId => ProviderGroups.MiniMaxId,
+			ZaiProvider.GlobalProviderId or ZaiProvider.ChinaProviderId => ProviderGroups.ZaiId,
+			_ => providerId
+		};
+		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, groupId));
+		if (groupStep.NextStep?.StepId != UsageConfigFlow.SignInStep)
+		{
+			return groupStep;
+		}
+
+		return await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, providerId));
+	}
+
 	[OneTimeTearDown]
 	public void DisposeLogger()
 	{
@@ -48,7 +69,7 @@ public sealed class ConfigFlowTests
 	// ----- provider picker and key-based providers -----
 
 	[Test]
-	public async Task The_first_step_offers_every_provider_with_testable_ones_first()
+	public async Task The_first_step_offers_providers_and_the_second_offers_their_sign_in_methods()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
 
@@ -56,11 +77,83 @@ public sealed class ConfigFlowTests
 
 		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Step));
 		Assert.That(result.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.ProviderStep));
-		var provider = result.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
-		var values = provider.Options!.Select(option => option.Value).ToList();
-		Assert.That(values.Take(2), Is.EqualTo(new[] { OpenCodeGoProvider.ProviderId, GenericJsonProvider.ProviderId }));
-		Assert.That(values, Does.Contain(OpenRouterProvider.ProviderId));
-		Assert.That(values, Does.Contain(DeepSeekProvider.ProviderId));
+		var groups = result.NextStep.Fields.Single(field => field.Name == ConnectionKeys.ProviderGroup);
+		var values = groups.Options!.Select(option => option.Value).ToList();
+		Assert.That(values.Take(2), Is.EqualTo(new[] { OpenCodeGoProvider.ProviderId, GenericJsonProvider.ProviderId }), "live-tested providers stay first");
+		Assert.That(values, Does.Contain(ProviderGroups.ClaudeId));
+		Assert.That(values, Does.Contain(ProviderGroups.OpenAiId));
+		Assert.That(values, Does.Contain(ProviderGroups.GoogleGeminiId));
+		Assert.That(values, Does.Contain(ProviderGroups.MiniMaxId));
+		Assert.That(values, Does.Contain(ProviderGroups.ZaiId));
+		Assert.That(values, Does.Not.Contain(ClaudeCodeProvider.ProviderId), "sign-in methods are not listed as providers");
+		Assert.That(values, Does.Not.Contain(CodexProvider.ProviderId));
+		Assert.That(values.Count, Is.EqualTo(18));
+	}
+
+	[Test]
+	public async Task Choosing_a_provider_then_a_sign_in_method_reaches_the_matching_account_form()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+
+		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
+		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		var methodField = groupStep.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
+		Assert.That(methodField.Options!.Select(option => option.Value), Is.EqualTo(new[] { AnthropicProvider.ProviderId, ClaudeCodeProvider.ProviderId, ClaudeWebProvider.ProviderId }));
+
+		var wrongMethod = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, CodexProvider.ProviderId));
+		Assert.That(wrongMethod.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(wrongMethod.FieldErrors, Does.ContainKey(ConnectionKeys.Provider), "a method from another provider is refused");
+
+		var webSession = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, ClaudeWebProvider.ProviderId));
+		Assert.That(webSession.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(webSession.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey }));
+		Assert.That(LocalizedTexts.Resolve(webSession.NextStep.Fields.Single(field => field.Name == ConnectionKeys.ApiKey).Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Label())));
+
+		var openAi = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
+		Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		Assert.That(openAi.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider).Options!.Select(option => option.Value),
+			Is.EqualTo(new[] { OpenAiProvider.ProviderId, CodexProvider.ProviderId, ChatGptWebProvider.ProviderId }));
+
+		var google = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.GoogleGeminiId));
+		Assert.That(google.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		Assert.That(google.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider).Options!.Select(option => option.Value),
+			Is.EqualTo(new[] { GeminiCliProvider.ProviderId, AntigravityProvider.ProviderId }));
+	}
+
+	[Test]
+	public async Task Single_method_providers_skip_the_sign_in_step()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+
+		var go = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, OpenCodeGoProvider.ProviderId));
+		Assert.That(go.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+
+		var generic = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, GenericJsonProvider.ProviderId));
+		Assert.That(generic.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericImportStep));
+
+		var copilot = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, GitHubCopilotProvider.ProviderId));
+		Assert.That(copilot.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+	}
+
+	[Test]
+	public async Task Every_provider_belongs_to_exactly_one_group_and_multi_method_groups_have_method_labels()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+		_ = flow;
+		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), new ManualTimeProvider());
+		var groupMembers = registry.Groups.SelectMany(group => group.ProviderIds).ToList();
+		Assert.Multiple(() =>
+		{
+			Assert.That(groupMembers, Is.EquivalentTo(registry.Descriptors.Select(descriptor => descriptor.Id)));
+			Assert.That(groupMembers.Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(groupMembers.Count));
+			foreach (var group in registry.Groups.Where(group => group.ProviderIds.Count > 1))
+			{
+				foreach (var providerId in group.ProviderIds)
+				{
+					Assert.That(registry.FindDescriptor(providerId)!.SignInLabel, Is.Not.Null, $"{group.Id}/{providerId}");
+				}
+			}
+		});
 	}
 
 	[Test]
@@ -68,10 +161,10 @@ public sealed class ConfigFlowTests
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
 
-		var result = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, "nope"));
+		var result = await ChooseProviderAsync(flow, "nope");
 
 		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
-		Assert.That(result.FieldErrors, Does.ContainKey(ConnectionKeys.Provider));
+		Assert.That(result.FieldErrors, Does.ContainKey(ConnectionKeys.ProviderGroup));
 	}
 
 	[Test]
@@ -79,7 +172,7 @@ public sealed class ConfigFlowTests
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
 
-		var picker = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		var picker = await ChooseProviderAsync(flow, OpenCodeGoProvider.ProviderId);
 		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "My Go"), ("apiKey", "go-secret"));
@@ -98,7 +191,7 @@ public sealed class ConfigFlowTests
 	public async Task A_rejected_key_is_a_field_error_on_the_key_and_nothing_is_saved()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.Unauthorized, """{ "error": { "message": "Invalid API key" } }"""));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		await ChooseProviderAsync(flow, OpenCodeGoProvider.ProviderId);
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "My Go"), ("apiKey", "bad"));
 
@@ -111,7 +204,7 @@ public sealed class ConfigFlowTests
 	public async Task A_transient_failure_while_validating_still_saves_the_connection_for_retry()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.ServiceUnavailable, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		await ChooseProviderAsync(flow, OpenCodeGoProvider.ProviderId);
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "My Go"), ("apiKey", "maybe-good"));
 
@@ -122,7 +215,7 @@ public sealed class ConfigFlowTests
 	public async Task A_name_and_key_are_required()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		await ChooseProviderAsync(flow, OpenCodeGoProvider.ProviderId);
 
 		var noName = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "  "), ("apiKey", "key"));
 		var noKey = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Go"), ("apiKey", "  "));
@@ -135,7 +228,7 @@ public sealed class ConfigFlowTests
 	public async Task A_refresh_interval_below_the_provider_minimum_is_a_field_error()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		await ChooseProviderAsync(flow, OpenCodeGoProvider.ProviderId);
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Go"), ("apiKey", "key"), (ConnectionKeys.RefreshSeconds, 5d));
 
@@ -147,7 +240,7 @@ public sealed class ConfigFlowTests
 	public async Task Editing_without_touching_the_masked_key_saves_without_calling_the_provider()
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId));
+		await ChooseProviderAsync(flow, OpenCodeGoProvider.ProviderId);
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Go renamed"), ("apiKey", "$masked"), (ConnectionKeys.RefreshSeconds, 120d));
 
@@ -175,7 +268,7 @@ public sealed class ConfigFlowTests
 	public async Task A_curl_paste_prefills_the_request_step_and_the_raw_paste_is_never_stored()
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "data": { "balance": 12.5 } }"""));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		const string paste = """
 			curl 'https://api.example.com/usage?key=query-secret&window=month' -H 'authorization: Bearer header-secret' -H 'accept: application/json'
 			""";
@@ -232,7 +325,7 @@ public sealed class ConfigFlowTests
 	public async Task A_manually_entered_request_is_previewed_and_masked_secrets_skip_the_preview_on_edit()
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "usage": 4 }"""));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		var step = await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 		Assert.That(step.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericConnectionStep));
 
@@ -274,7 +367,7 @@ public sealed class ConfigFlowTests
 	public async Task Editing_with_a_masked_generic_secret_completes_without_a_preview_request()
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "usage": 4 }"""));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 		await SubmitAsync(
 			flow,
@@ -303,7 +396,7 @@ public sealed class ConfigFlowTests
 	public async Task An_invalid_curl_paste_is_a_field_error_on_the_paste()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", "hello world"));
 
@@ -317,7 +410,7 @@ public sealed class ConfigFlowTests
 	public async Task Unsafe_or_invalid_urls_are_field_errors(string url, string field)
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 
 		var result = await SubmitAsync(
@@ -336,7 +429,7 @@ public sealed class ConfigFlowTests
 	public async Task Credential_headers_in_plain_headers_are_rejected()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 
 		var result = await SubmitAsync(
@@ -356,7 +449,7 @@ public sealed class ConfigFlowTests
 	public async Task Missing_auth_material_is_a_field_error_on_the_secret()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 
 		var result = await SubmitAsync(
@@ -376,7 +469,7 @@ public sealed class ConfigFlowTests
 	public async Task A_mapping_without_a_valid_metric_id_is_a_field_error()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "usage": 4 }"""));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 		await SubmitAsync(
 			flow,
@@ -397,7 +490,7 @@ public sealed class ConfigFlowTests
 	public async Task A_failed_preview_returns_to_the_request_step_with_the_message_and_keeps_the_draft()
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 		await SubmitAsync(
 			flow,
@@ -440,7 +533,7 @@ public sealed class ConfigFlowTests
 	public async Task A_transient_preview_failure_still_offers_to_save()
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.ServiceUnavailable, "{}"));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, GenericJsonProvider.ProviderId));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
 		await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
 		await SubmitAsync(
 			flow,

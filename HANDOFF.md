@@ -4,19 +4,31 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.5.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.6.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified after the 1.5.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
-  (276 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (32 pass / 0 fail / 18 skip),
+- Verified after the 1.6.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
+  (279 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (32 pass / 0 fail / 18 skip),
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
 - **Live in Macro Deck on this machine:** 1.5.0 is installed and active (unsigned local build,
-  user-confirmed; 1.3.0–1.4.0 remain beside it). The log shows "Activated plugin ... version 1.5.0,
-  replacing 1.4.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
-  OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+  user-confirmed; 1.3.0–1.4.0 remain beside it). 1.6.0 is built and validated in `artifacts/` and needs
+  the same user-confirmed install before its live check. The 1.5.0 log shows `Loaded 1 connection(s)`
+  and **10 provided variables** for the existing OpenCode Go connection
+  (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **New in 1.6.0 (organized setup flow):** the first setup step now selects the **provider group**
+  (18 groups over the 25 descriptors), then a **sign-in** step selects how to sign in when the provider
+  has several methods; single-method groups go straight to their sign-in form. Groups: OpenCode Go,
+  Generic HTTP/JSON, Claude (Anthropic: API key / Claude Code sign-in / web session), OpenAI / ChatGPT
+  (API key / Codex sign-in / web session), Google Gemini (Gemini CLI sign-in / Antigravity CLI),
+  GitHub Copilot, Cursor, xAI, Mistral AI, MiniMax (M Plan / pay-as-you-go), Moonshot Kimi, Z.AI /
+  BigModel (international / China), OpenRouter, DeepSeek, Vercel AI Gateway, Synthetic, Groq, MartLLM.
+  The stored `provider` value is still the adapter id; a plain `providerGroup` setting is also written
+  so editing a connection prefills the first step. Connections saved before 1.6.0 have no
+  `providerGroup` and ask for the provider group once when edited. Experimental sign-in options carry
+  the localized "(experimental)" suffix.
 - **New in 1.5.0 (more subscription coverage, 25 descriptors total):**
   - **GitHub Copilot** (`github-copilot`, `ProviderCredentialKind.LocalSignIn`): runs
     `gh auth token --hostname github.com` (or uses `GH_TOKEN` / `GITHUB_TOKEN` when set), holds the
@@ -163,5 +175,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.0.macroDeckPlugin
 ```

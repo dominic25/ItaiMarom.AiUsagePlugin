@@ -26,8 +26,8 @@ src/ItaiMarom.AiUsagePlugin/
                              adapters (Claude web, ChatGPT web, Cursor), SessionCookie/LocalSignIn
                              helpers, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
-  ConfigFlow/                provider picker, account flow (API key / session cookie / local sign-in),
-                             generic import/preview flow
+  ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
+                             session cookie / local sign-in), generic import/preview flow
   Widgets/                   Usage Tile and Usage Board views, configuration and session adapter
   Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
@@ -97,8 +97,8 @@ whether each point holds.
     `..._text`, `..._reset`, `..._status` with `_2`, `_3` suffixes for collisions. Both the definition
     ids and the names can be stored in user profiles and templates.
   - Modal/dialog view ids: `hub`, `quick-links`, `history-export`; page id `hub`.
-  - Config entry keys: `provider`, `refreshSeconds`, `apiKey` (an API key, or for the browser-session
-    providers the pasted session cookie); generic keys in `GenericKeys`
+  - Config entry keys: `providerGroup`, `provider`, `refreshSeconds`, `apiKey` (an API key, or for the
+    browser-session providers the pasted session cookie); generic keys in `GenericKeys`
     (`url`, `method`, `auth`, `headerName`, `queryParam`, `username`, `allowInsecureHttp`,
     `headersJson`, `body`, `mappingJson`, `metricId`.., `moreMetricsJson`, `modelsJson`, `linksJson`,
     `statusFeedUrl`; secrets `secret`, `extraSecretHeaders`, `extraQueryParams`).
@@ -206,6 +206,14 @@ whether each point holds.
   `ProviderHttp` applies a 15 s per-request timeout, a 1 MiB response cap and maps status codes
   (401 Authentication, 403 Entitlement, 404/410 EndpointChanged, 3xx EndpointChanged, 429 RateLimited
   with `Retry-After`, 408/5xx ProviderError transient, other 4xx Rejected).
+- Setup flow provider selection is two levels: the first step (`provider`, field `providerGroup`)
+  lists provider groups from `ProviderGroups.Build` (Claude, OpenAI / ChatGPT, Google Gemini, MiniMax,
+  Z.AI / BigModel and single-method groups), and the `sign-in` step (field `provider`) lists the
+  sign-in methods of the chosen group. Single-method groups skip the `sign-in` step. The stored
+  `provider` value stays the adapter id so widgets, variables, history and existing connections keep
+  working; `providerGroup` is stored as a plain setting only so the host can prefill the first step
+  when editing. Every descriptor must belong to exactly one group; multi-method groups give every
+  method a `SignInLabel`; experimental method labels get the localized "(experimental)" suffix.
 - Generic connector: HTTPS only, except HTTP for loopback or with explicit `allowInsecureHttp`; URLs
   with user info are rejected; plain `headersJson` must not contain credential header names; secrets
   live only in secret fields (`secret`, `extraSecretHeaders`, `extraQueryParams`); POST bodies are
@@ -284,8 +292,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

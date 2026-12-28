@@ -244,6 +244,42 @@
   <data name="Providers.Anthropic.RequestsThisMonth" xml:space="preserve">
     <value>Requests this month (UTC)</value>
   </data>
+  <data name="Providers.Anthropic.SignIn" xml:space="preserve">
+    <value>API key (Console Admin or analytics key)</value>
+  </data>
+  <data name="Providers.ClaudeCode.SignIn" xml:space="preserve">
+    <value>Claude Code sign-in (Claude Pro/Max, no API key)</value>
+  </data>
+  <data name="Providers.ClaudeWeb.SignIn" xml:space="preserve">
+    <value>Web session cookie (Claude Pro/Max, no API key)</value>
+  </data>
+  <data name="Providers.OpenAi.SignIn" xml:space="preserve">
+    <value>API key (organization Admin API)</value>
+  </data>
+  <data name="Providers.Codex.SignIn" xml:space="preserve">
+    <value>Codex sign-in (ChatGPT Plus/Pro, no API key)</value>
+  </data>
+  <data name="Providers.ChatGptWeb.SignIn" xml:space="preserve">
+    <value>Web session cookie (ChatGPT Plus/Pro, no API key)</value>
+  </data>
+  <data name="Providers.GeminiCli.SignIn" xml:space="preserve">
+    <value>Gemini CLI sign-in (no API key; needs Code Assist eligibility)</value>
+  </data>
+  <data name="Providers.Antigravity.SignIn" xml:space="preserve">
+    <value>Antigravity CLI (agy) (no API key)</value>
+  </data>
+  <data name="Providers.MiniMax.SignIn" xml:space="preserve">
+    <value>M Plan key (5-hour and weekly quota)</value>
+  </data>
+  <data name="Providers.MiniMaxAdmin.SignIn" xml:space="preserve">
+    <value>Pay-as-you-go Admin key (balance)</value>
+  </data>
+  <data name="Providers.Zai.SignIn" xml:space="preserve">
+    <value>Z.AI international (api.z.ai) API key</value>
+  </data>
+  <data name="Providers.Zhipu.SignIn" xml:space="preserve">
+    <value>BigModel China (open.bigmodel.cn) API key</value>
+  </data>
   <data name="Providers.ClaudeCode.Name" xml:space="preserve">
     <value>Claude Code sign-in (experimental)</value>
   </data>
@@ -1183,8 +1219,53 @@
   <data name="Setup.LocalSignIn.Instructions" xml:space="preserve">
     <value>No API key is stored. Sign in with the provider's CLI on this computer first. The plugin reads that existing sign-in read only; it never writes credentials or reads conversation logs.</value>
   </data>
+  <data name="ProviderGroups.Claude.Name" xml:space="preserve">
+    <value>Claude (Anthropic)</value>
+  </data>
+  <data name="ProviderGroups.Claude.Description" xml:space="preserve">
+    <value>Claude Pro/Max subscription usage without an API key (Claude Code sign-in or browser session), or an Anthropic Console API organization with an API key.</value>
+  </data>
+  <data name="ProviderGroups.OpenAi.Name" xml:space="preserve">
+    <value>OpenAI / ChatGPT</value>
+  </data>
+  <data name="ProviderGroups.OpenAi.Description" xml:space="preserve">
+    <value>OpenAI organization API usage with an Admin API key, or ChatGPT Plus/Pro usage without a key (Codex sign-in or browser session).</value>
+  </data>
+  <data name="ProviderGroups.GoogleGemini.Name" xml:space="preserve">
+    <value>Google Gemini</value>
+  </data>
+  <data name="ProviderGroups.GoogleGemini.Description" xml:space="preserve">
+    <value>Gemini usage without an API key via the Gemini CLI sign-in or the Antigravity CLI (agy). Gemini API keys expose no honest usage endpoint.</value>
+  </data>
+  <data name="ProviderGroups.MiniMax.Name" xml:space="preserve">
+    <value>MiniMax</value>
+  </data>
+  <data name="ProviderGroups.MiniMax.Description" xml:space="preserve">
+    <value>MiniMax M Plan quota with an M Plan key, or the pay-as-you-go wallet balance with an Admin key.</value>
+  </data>
+  <data name="ProviderGroups.Zai.Name" xml:space="preserve">
+    <value>Z.AI / BigModel</value>
+  </data>
+  <data name="ProviderGroups.Zai.Description" xml:space="preserve">
+    <value>Z.AI international (api.z.ai) or BigModel China (open.bigmodel.cn) coding-plan quota, each with its own API key.</value>
+  </data>
   <data name="Setup.Provider.Description" xml:space="preserve">
-    <value>Where does this connection read usage from? OpenCode Go and the generic HTTP/JSON connector are live-tested. API-key providers marked experimental, local CLI sign-in providers and browser-session providers are built from provider documentation or observed requests and not yet live-verified.</value>
+    <value>Choose the provider first; on the next step choose how to sign in (API key, subscription or local CLI sign-in, or browser session cookie). OpenCode Go and the generic HTTP/JSON connector are live-tested. Every other provider and sign-in method is marked experimental and built from provider documentation or observed requests.</value>
+  </data>
+  <data name="Setup.SignIn.Description" xml:space="preserve">
+    <value>How should {provider} read your usage? Pick a sign-in method; experimental methods are built from provider documentation or observed requests and not yet live-verified.</value>
+  </data>
+  <data name="Setup.SignIn.ExperimentalLabel" xml:space="preserve">
+    <value>{label} (experimental)</value>
+  </data>
+  <data name="Setup.SignIn.Label" xml:space="preserve">
+    <value>Sign-in method</value>
+  </data>
+  <data name="Setup.SignIn.Required" xml:space="preserve">
+    <value>Choose a sign-in method.</value>
+  </data>
+  <data name="Setup.SignIn.Title" xml:space="preserve">
+    <value>Choose how to sign in</value>
   </data>
   <data name="Setup.Provider.Label" xml:space="preserve">
     <value>Provider</value>

@@ -68,7 +68,7 @@ connection you added:
   (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.5` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.6` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
@@ -105,8 +105,9 @@ and never read conversation logs, prompts, history files or browser cookie datab
 
 ## What is stored locally
 
-- **Configuration** (through Macro Deck): provider id, connection name, refresh interval, plain request
-  and mapping settings, quick links, status feed URL and the encrypted secrets above.
+- **Configuration** (through Macro Deck): provider group id, provider id, connection name, refresh
+  interval, plain request and mapping settings, quick links, status feed URL and the encrypted secrets
+  above.
 - **Integration storage** (through Macro Deck's integration storage only): for each connection, a
   bounded history of extracted values with fetch timestamps (up to 120 samples per metric and 600 per
   connection). Entries contain only the metric id, label, unit, supplied value/limit/percentage and

@@ -11,9 +11,23 @@ internal sealed class ProviderRegistry
 	{
 		_entries = entries.ToDictionary(entry => entry.Descriptor.Id, StringComparer.Ordinal);
 		Descriptors = [.. _entries.Values.Select(entry => entry.Descriptor)];
+		Groups = ProviderGroups.Build(Descriptors);
 	}
 
 	public IReadOnlyList<ProviderDescriptor> Descriptors { get; }
+
+	/// <summary>Providers offered on the first setup step, each with its sign-in methods.</summary>
+	public IReadOnlyList<ProviderGroup> Groups { get; }
+
+	public ProviderGroup? FindGroup(string? id)
+	{
+		return id is not null ? Groups.FirstOrDefault(group => string.Equals(group.Id, id, StringComparison.Ordinal)) : null;
+	}
+
+	public ProviderGroup? GroupOf(string providerId)
+	{
+		return Groups.FirstOrDefault(group => group.ProviderIds.Contains(providerId, StringComparer.Ordinal));
+	}
 
 	public ProviderDescriptor? FindDescriptor(string? id)
 	{
@@ -138,6 +152,7 @@ internal sealed class ProviderRegistry
 			Id = OpenAiProvider.ProviderId,
 			DisplayName = Strings.Providers.OpenAi.Name(),
 			Description = Strings.Providers.OpenAi.Description(),
+			SignInLabel = Strings.Providers.OpenAi.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
@@ -156,6 +171,7 @@ internal sealed class ProviderRegistry
 			Id = AnthropicProvider.ProviderId,
 			DisplayName = Strings.Providers.Anthropic.Name(),
 			Description = Strings.Providers.Anthropic.Description(),
+			SignInLabel = Strings.Providers.Anthropic.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
@@ -174,6 +190,7 @@ internal sealed class ProviderRegistry
 			Id = ClaudeCodeProvider.ProviderId,
 			DisplayName = Strings.Providers.ClaudeCode.Name(),
 			Description = Strings.Providers.ClaudeCode.Description(),
+			SignInLabel = Strings.Providers.ClaudeCode.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.LocalSignIn,
 			MinimumRefreshSeconds = 60,
@@ -192,6 +209,7 @@ internal sealed class ProviderRegistry
 			Id = CodexProvider.ProviderId,
 			DisplayName = Strings.Providers.Codex.Name(),
 			Description = Strings.Providers.Codex.Description(),
+			SignInLabel = Strings.Providers.Codex.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.LocalSignIn,
 			MinimumRefreshSeconds = 60,
@@ -209,6 +227,7 @@ internal sealed class ProviderRegistry
 			Id = GeminiCliProvider.ProviderId,
 			DisplayName = Strings.Providers.GeminiCli.Name(),
 			Description = Strings.Providers.GeminiCli.Description(),
+			SignInLabel = Strings.Providers.GeminiCli.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.LocalSignIn,
 			MinimumRefreshSeconds = 60,
@@ -224,6 +243,7 @@ internal sealed class ProviderRegistry
 			Id = AntigravityProvider.ProviderId,
 			DisplayName = Strings.Providers.Antigravity.Name(),
 			Description = Strings.Providers.Antigravity.Description(),
+			SignInLabel = Strings.Providers.Antigravity.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.LocalSignIn,
 			MinimumRefreshSeconds = 120,
@@ -239,6 +259,7 @@ internal sealed class ProviderRegistry
 			Id = ClaudeWebProvider.ProviderId,
 			DisplayName = Strings.Providers.ClaudeWeb.Name(),
 			Description = Strings.Providers.ClaudeWeb.Description(),
+			SignInLabel = Strings.Providers.ClaudeWeb.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.SessionCookie,
 			MinimumRefreshSeconds = 60,
@@ -257,6 +278,7 @@ internal sealed class ProviderRegistry
 			Id = ChatGptWebProvider.ProviderId,
 			DisplayName = Strings.Providers.ChatGptWeb.Name(),
 			Description = Strings.Providers.ChatGptWeb.Description(),
+			SignInLabel = Strings.Providers.ChatGptWeb.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.SessionCookie,
 			MinimumRefreshSeconds = 60,
@@ -386,6 +408,7 @@ internal sealed class ProviderRegistry
 			Id = ZaiProvider.GlobalProviderId,
 			DisplayName = Strings.Providers.Zai.Name(),
 			Description = Strings.Providers.Zai.Description(),
+			SignInLabel = Strings.Providers.Zai.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
@@ -400,6 +423,7 @@ internal sealed class ProviderRegistry
 			Id = ZaiProvider.ChinaProviderId,
 			DisplayName = Strings.Providers.Zhipu.Name(),
 			Description = Strings.Providers.Zhipu.Description(),
+			SignInLabel = Strings.Providers.Zhipu.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
@@ -433,6 +457,7 @@ internal sealed class ProviderRegistry
 			Id = MiniMaxProvider.ProviderId,
 			DisplayName = Strings.Providers.MiniMax.Name(),
 			Description = Strings.Providers.MiniMax.Description(),
+			SignInLabel = Strings.Providers.MiniMax.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
@@ -448,6 +473,7 @@ internal sealed class ProviderRegistry
 			Id = MiniMaxAdminProvider.ProviderId,
 			DisplayName = Strings.Providers.MiniMaxAdmin.Name(),
 			Description = Strings.Providers.MiniMaxAdmin.Description(),
+			SignInLabel = Strings.Providers.MiniMaxAdmin.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,

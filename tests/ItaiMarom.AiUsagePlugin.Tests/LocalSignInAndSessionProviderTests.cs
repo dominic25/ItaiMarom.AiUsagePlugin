@@ -783,6 +783,13 @@ public sealed class LocalSignInAndSessionProviderTests
 		return flow.SubmitAsync(stepId, dictionary, new StubContext(), CancellationToken.None);
 	}
 
+	private static async Task<ConfigFlowResult> ChooseProviderAsync(UsageConfigFlow flow, string providerId)
+	{
+		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
+		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		return await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, providerId));
+	}
+
 	[Test]
 	public async Task Local_sign_in_provider_needs_no_key_field_and_validates_the_cli_sign_in()
 	{
@@ -793,7 +800,7 @@ public sealed class LocalSignInAndSessionProviderTests
 		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
 		var flow = CreateFlow(handler);
 
-		var picker = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, ClaudeCodeProvider.ProviderId));
+		var picker = await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
 		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
 		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name" }), "a local sign-in provider asks for no secret");
 		Assert.That(picker.NextStep.Instructions, Is.Not.Null.And.Not.Empty);
@@ -803,6 +810,7 @@ public sealed class LocalSignInAndSessionProviderTests
 			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"));
 			Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
 			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(ClaudeCodeProvider.ProviderId));
+			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.ClaudeId));
 			Assert.That(complete.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
 			Assert.That(complete.Values[ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("300"));
 			Assert.That(handler.CallCount, Is.EqualTo(1));
@@ -813,7 +821,7 @@ public sealed class LocalSignInAndSessionProviderTests
 	public async Task Local_sign_in_provider_that_is_not_signed_in_shows_an_error_and_saves_nothing()
 	{
 		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}")));
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, ClaudeCodeProvider.ProviderId));
+		await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
 
 		await WithEnvAsync("CLAUDE_CONFIG_DIR", TempDir(), async () =>
 		{
@@ -834,7 +842,7 @@ public sealed class LocalSignInAndSessionProviderTests
 			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
 		});
 		var flow = CreateFlow(handler);
-		var picker = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, ClaudeWebProvider.ProviderId));
+		var picker = await ChooseProviderAsync(flow, ClaudeWebProvider.ProviderId);
 		var secretField = picker.NextStep!.Fields.Single(field => field.Name == ConnectionKeys.ApiKey);
 		Assert.That(LocalizedTexts.Resolve(secretField.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Label())));
 
@@ -856,7 +864,7 @@ public sealed class LocalSignInAndSessionProviderTests
 	{
 		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
 		var flow = CreateFlow(handler);
-		await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.Provider, ClaudeWebProvider.ProviderId));
+		await ChooseProviderAsync(flow, ClaudeWebProvider.ProviderId);
 
 		var missing = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "   "));
 		Assert.That(missing.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
