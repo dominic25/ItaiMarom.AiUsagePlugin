@@ -13,11 +13,10 @@ Last updated: 2026-12-28
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.4.0 is installed and active (unsigned local build,
-  user-confirmed; 1.2.0–1.3.0 remain beside it). 1.5.0 is built and validated in `artifacts/` and needs
-  the same user-confirmed install before its live check. The 1.4.0 log shows `Loaded 1 connection(s)`
-  and **10 provided variables** for the existing OpenCode Go connection
-  (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **Live in Macro Deck on this machine:** 1.5.0 is installed and active (unsigned local build,
+  user-confirmed; 1.3.0–1.4.0 remain beside it). The log shows "Activated plugin ... version 1.5.0,
+  replacing 1.4.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
+  OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
 - **New in 1.5.0 (more subscription coverage, 25 descriptors total):**
   - **GitHub Copilot** (`github-copilot`, `ProviderCredentialKind.LocalSignIn`): runs
     `gh auth token --hostname github.com` (or uses `GH_TOKEN` / `GITHUB_TOKEN` when set), holds the
