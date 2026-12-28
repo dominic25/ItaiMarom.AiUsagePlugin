@@ -153,6 +153,142 @@ internal static class Fixtures
 		{ "object": "list", "data": [ { "id": "deepseek-chat", "object": "model", "owned_by": "deepseek" } ] }
 		""";
 
+	public const string KimiBalanceBody = """
+		{
+		  "code": 0,
+		  "data": { "available_balance": 49.58894, "voucher_balance": 46.58893, "cash_balance": 3.00001 },
+		  "scode": "0x0",
+		  "status": true
+		}
+		""";
+
+	public const string VercelCreditsBody = """
+		{
+		  "balance": "95.50",
+		  "token_pass": {
+		    "remaining": "12.34",
+		    "resets_at": "2026-12-01T00:00:00.000Z",
+		    "window": {
+		      "limit": "4.00",
+		      "used": "1.25",
+		      "started_at": "2026-11-15T12:00:00.000Z",
+		      "resets_at": "2026-11-15T17:00:00.000Z"
+		    }
+		  },
+		  "total_used": "4.50"
+		}
+		""";
+
+	public const string VercelModelsBody = """
+		{
+		  "object": "list",
+		  "data": [
+		    {
+		      "id": "openai/gpt-x",
+		      "name": "GPT X",
+		      "context_window": 128000,
+		      "max_tokens": 64000,
+		      "type": "language",
+		      "pricing": { "input": "0.000002", "output": "0.000012" }
+		    }
+		  ]
+		}
+		""";
+
+	public const string SyntheticQuotasBody = """
+		{
+		  "subscription": { "limit": 500, "requests": 33, "renewsAt": "2026-12-23T00:39:26Z" },
+		  "search": { "hourly": { "limit": 250, "requests": 5, "renewsAt": "2026-12-22T20:39:26Z" } },
+		  "freeToolCalls": { "limit": 1620, "requests": 271, "renewsAt": "2026-12-23T10:17:00Z" },
+		  "rollingFiveHourLimit": { "nextTickAt": "2026-12-22T20:45:00Z", "tickPercent": 5, "remaining": 540, "max": 600, "limited": false },
+		  "weeklyTokenLimit": {
+		    "nextRegenAt": "2026-12-22T20:40:06Z",
+		    "percentRemaining": 31.18,
+		    "maxCredits": "24.72",
+		    "remainingCredits": "7.71",
+		    "nextRegenCredits": "0.49"
+		  }
+		}
+		""";
+
+	public const string SyntheticLegacyQuotasBody = """
+		{ "subscription": { "limit": 135, "requests": 0, "renewsAt": "2025-09-21T14:36:14.288Z" } }
+		""";
+
+	public const string ZaiQuotaBody = """
+		{
+		  "code": 200,
+		  "msg": "Operation successful",
+		  "success": true,
+		  "data": {
+		    "limits": [
+		      { "type": "TOKENS_LIMIT", "unit": 3, "number": 5, "percentage": 1, "nextResetTime": 1778753640304 },
+		      { "type": "TOKENS_LIMIT", "unit": 6, "number": 1, "percentage": 12, "nextResetTime": 1779792169974 },
+		      { "type": "TIME_LIMIT", "unit": 5, "number": 1, "usage": 1000, "currentValue": 50, "remaining": 950, "percentage": 5, "nextResetTime": 1781345721976 }
+		    ],
+		    "level": "pro"
+		  }
+		}
+		""";
+
+	public const string GroqModelsBody = """
+		{
+		  "object": "list",
+		  "data": [
+		    { "id": "llama-3.3-70b-versatile", "object": "model", "owned_by": "Meta", "context_window": 131072, "max_completion_tokens": 32768 }
+		  ]
+		}
+		""";
+
+	public const string MiniMaxUsageBody = """
+		{
+		  "model_remains": [
+		    {
+		      "model_name": "general",
+		      "current_interval_used_percent": "8%",
+		      "current_interval_total_percent": "100%",
+		      "current_interval_status": 1,
+		      "end_time": 1796731215319,
+		      "remains_time": 1553506,
+		      "current_weekly_used_percent": "19%",
+		      "current_weekly_total_percent": "100%",
+		      "current_weekly_status": 2,
+		      "weekly_end_time": 1797274352477,
+		      "weekly_remains_time": 544690664
+		    }
+		  ],
+		  "base_resp": { "status_code": 0, "status_msg": "success" }
+		}
+		""";
+
+	public const string MiniMaxAdminBalanceBody = """
+		{
+		  "group_id": "1900000000000000001",
+		  "available_amount": "152.35",
+		  "cash_balance": "102.35",
+		  "voucher_balance": "20.00",
+		  "overdraft_limit": "30.00",
+		  "owed_amount": "0.00",
+		  "currency": "USD",
+		  "balance_as_of": 1793548800
+		}
+		""";
+
+	public const string MartLlmBalanceBody = """
+		{ "object": "balance", "balance_usd": 12.4, "held_usd": 0.35, "available_usd": 12.05 }
+		""";
+
+	public static ProviderConnection Keyed(string providerId, string? key = "test-key", string name = "Test connection", Guid? id = null)
+	{
+		return new ProviderConnection
+		{
+			Id = id ?? Guid.NewGuid(),
+			Name = name,
+			ProviderId = providerId,
+			Secrets = key is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [ConnectionKeys.ApiKey] = key }
+		};
+	}
+
 	public static ProviderConnection OpenCode(Guid id, string name = "OpenCode Go", string? key = "go-key")
 	{
 		return new ProviderConnection

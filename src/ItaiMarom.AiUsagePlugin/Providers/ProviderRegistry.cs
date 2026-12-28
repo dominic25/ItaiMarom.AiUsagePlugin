@@ -36,8 +36,17 @@ internal sealed class ProviderRegistry
 		[
 			new ProviderEntry(OpenCodeGo(), new OpenCodeGoProvider(httpClientFactory, time)),
 			new ProviderEntry(Generic(), new GenericJsonProvider(httpClientFactory, time)),
+			new ProviderEntry(Kimi(), new KimiProvider(httpClientFactory, time)),
+			new ProviderEntry(VercelAiGateway(), new VercelAiGatewayProvider(httpClientFactory, time)),
+			new ProviderEntry(MiniMax(), new MiniMaxProvider(httpClientFactory, time)),
+			new ProviderEntry(MiniMaxAdmin(), new MiniMaxAdminProvider(httpClientFactory, time)),
+			new ProviderEntry(MartLlm(), new MartLlmProvider(httpClientFactory, time)),
 			new ProviderEntry(OpenRouter(), new OpenRouterProvider(httpClientFactory, time)),
-			new ProviderEntry(DeepSeek(), new DeepSeekProvider(httpClientFactory, time))
+			new ProviderEntry(DeepSeek(), new DeepSeekProvider(httpClientFactory, time)),
+			new ProviderEntry(Synthetic(), new SyntheticProvider(httpClientFactory, time)),
+			new ProviderEntry(Groq(), new GroqProvider(httpClientFactory, time)),
+			new ProviderEntry(Zai(), new ZaiProvider(httpClientFactory, time, ZaiProvider.GlobalProviderId, ZaiProvider.GlobalBaseUrl)),
+			new ProviderEntry(Zhipu(), new ZaiProvider(httpClientFactory, time, ZaiProvider.ChinaProviderId, ZaiProvider.ChinaBaseUrl))
 		]);
 	}
 
@@ -107,6 +116,140 @@ internal sealed class ProviderRegistry
 			ApiKeysUrl = "https://platform.deepseek.com/api_keys",
 			StatusPageUrl = "https://status.deepseek.com/",
 			SupportsModels = true
+		};
+	}
+
+	internal static ProviderDescriptor Kimi()
+	{
+		return new ProviderDescriptor
+		{
+			Id = KimiProvider.ProviderId,
+			DisplayName = Strings.Providers.Kimi.Name(),
+			Description = Strings.Providers.Kimi.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://platform.kimi.ai/",
+			ApiKeysUrl = "https://platform.kimi.ai/console/api-keys"
+		};
+	}
+
+	internal static ProviderDescriptor VercelAiGateway()
+	{
+		return new ProviderDescriptor
+		{
+			Id = VercelAiGatewayProvider.ProviderId,
+			DisplayName = Strings.Providers.VercelAiGateway.Name(),
+			Description = Strings.Providers.VercelAiGateway.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://vercel.com/dashboard",
+			SupportsModels = true
+		};
+	}
+
+	internal static ProviderDescriptor Synthetic()
+	{
+		return new ProviderDescriptor
+		{
+			Id = SyntheticProvider.ProviderId,
+			DisplayName = Strings.Providers.Synthetic.Name(),
+			Description = Strings.Providers.Synthetic.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://synthetic.new/",
+			UsageDashboardUrl = "https://synthetic.new/billing/"
+		};
+	}
+
+	internal static ProviderDescriptor Zai()
+	{
+		return new ProviderDescriptor
+		{
+			Id = ZaiProvider.GlobalProviderId,
+			DisplayName = Strings.Providers.Zai.Name(),
+			Description = Strings.Providers.Zai.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://z.ai/"
+		};
+	}
+
+	internal static ProviderDescriptor Zhipu()
+	{
+		return new ProviderDescriptor
+		{
+			Id = ZaiProvider.ChinaProviderId,
+			DisplayName = Strings.Providers.Zhipu.Name(),
+			Description = Strings.Providers.Zhipu.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://open.bigmodel.cn/"
+		};
+	}
+
+	internal static ProviderDescriptor Groq()
+	{
+		return new ProviderDescriptor
+		{
+			Id = GroqProvider.ProviderId,
+			DisplayName = Strings.Providers.Groq.Name(),
+			Description = Strings.Providers.Groq.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 180,
+			ConsoleUrl = "https://console.groq.com/",
+			UsageDashboardUrl = "https://console.groq.com/settings/limits",
+			ApiKeysUrl = "https://console.groq.com/keys",
+			SupportsModels = true
+		};
+	}
+
+	internal static ProviderDescriptor MiniMax()
+	{
+		return new ProviderDescriptor
+		{
+			Id = MiniMaxProvider.ProviderId,
+			DisplayName = Strings.Providers.MiniMax.Name(),
+			Description = Strings.Providers.MiniMax.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://platform.minimax.io/",
+			UsageDashboardUrl = "https://platform.minimax.io/console/usage"
+		};
+	}
+
+	internal static ProviderDescriptor MiniMaxAdmin()
+	{
+		return new ProviderDescriptor
+		{
+			Id = MiniMaxAdminProvider.ProviderId,
+			DisplayName = Strings.Providers.MiniMaxAdmin.Name(),
+			Description = Strings.Providers.MiniMaxAdmin.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://platform.minimax.io/"
+		};
+	}
+
+	internal static ProviderDescriptor MartLlm()
+	{
+		return new ProviderDescriptor
+		{
+			Id = MartLlmProvider.ProviderId,
+			DisplayName = Strings.Providers.MartLlm.Name(),
+			Description = Strings.Providers.MartLlm.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://martllm.com/",
+			UsageDashboardUrl = "https://martllm.com/dashboard"
 		};
 	}
 }

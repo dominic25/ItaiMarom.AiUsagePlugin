@@ -21,6 +21,11 @@ internal sealed record ProviderHttpResult : IDisposable
 
 	public DateTimeOffset? RetryAfter { get; init; }
 
+	/// <summary>Response headers of a successful response, for adapters that read rate-limit headers.</summary>
+	public IReadOnlyDictionary<string, string> Headers { get; init; } = EmptyHeaders;
+
+	internal static readonly IReadOnlyDictionary<string, string> EmptyHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
 	public void Dispose()
 	{
 		Json?.Dispose();
@@ -37,7 +42,7 @@ internal static class ProviderHttp
 
 	public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
-	public const string UserAgent = "AI-Usage-Hub/1.0";
+	public const string UserAgent = "AI-Usage-Hub/1.1";
 
 	public static HttpRequestMessage JsonRequest(HttpMethod method, Uri uri)
 	{
@@ -82,6 +87,7 @@ internal static class ProviderHttp
 		{
 			var status = (int)response.StatusCode;
 			var retryAfter = RetryAfterOf(response, time);
+			var headers = CaptureHeaders(response);
 			byte[] body;
 			try
 			{
@@ -131,7 +137,7 @@ internal static class ProviderHttp
 					};
 				}
 
-				return new ProviderHttpResult { Succeeded = true, StatusCode = status, Json = json };
+				return new ProviderHttpResult { Succeeded = true, StatusCode = status, Json = json, Headers = headers };
 			}
 
 			var detail = json is not null && readProviderError
@@ -199,6 +205,17 @@ internal static class ProviderHttp
 
 		var collapsed = string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 		return collapsed.Length <= 200 ? collapsed : collapsed[..200];
+	}
+
+	private static Dictionary<string, string> CaptureHeaders(HttpResponseMessage response)
+	{
+		var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var header in response.Headers)
+		{
+			headers[header.Key] = string.Join(", ", header.Value);
+		}
+
+		return headers;
 	}
 
 	private static ProviderHttpResult Failure(FailureCategory category, int status, string? detail)

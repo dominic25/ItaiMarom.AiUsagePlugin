@@ -59,6 +59,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	private readonly Dictionary<string, string> _registeredWidgetTypes = new(StringComparer.Ordinal);
 	private IReadOnlyList<WidgetTypeDescriptor> _widgetTypes = [];
+	private IVariableApi? _hostVariables;
 	private CancellationTokenSource? _eventLoopCancellation;
 	private Task? _eventLoop;
 	private int _eventLoopRunning;
@@ -98,7 +99,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			new OpenHubAction()
 		];
 
-		_snapshots.Changed += OnStoreChanged;
+		_snapshots.Changed += OnSnapshotChanged;
 		_statuses.Changed += OnStoreChanged;
 		_models.Changed += OnStoreChanged;
 	}
@@ -141,6 +142,11 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		await _history.ConfigureAsync([.. connections.Select(connection => connection.Id)], CancellationToken.None).ConfigureAwait(false);
 		_usage.Configure(connections);
 		_statusService.Configure(connections);
+		_hostVariables = context.Variables;
+
+		// The host registers eager variables from the declarations it last read; tell it to read them
+		// again now that the saved connections are loaded so per-connection variables appear.
+		await NotifyVariableDeclarationsChangedAsync().ConfigureAwait(false);
 
 		StartEventLoop();
 		_eventEvaluator.Trigger();
@@ -332,7 +338,9 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	// ----- Variables -----
 
-	public IReadOnlyList<VariableDefinition> Variables => UsageVariableProvider.DeclaredVariables;
+	public IReadOnlyList<VariableDefinition> Variables => _variables.Variables;
+
+	public IReadOnlyList<VariableDefinition> DeclaredVariables => UsageVariableProvider.DeclaredVariables;
 
 	public bool VariablesDependOnConfiguration => UsageVariableProvider.VariablesDependOnConfiguration;
 
@@ -535,10 +543,54 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	// ----- Event loop and store notifications -----
 
+	private void OnSnapshotChanged(Guid connectionId)
+	{
+		_ = connectionId;
+		_eventEvaluator.Trigger();
+
+		// Eager variables are polled by the host; ask for a read on the next poll so they follow a
+		// fresh snapshot instead of waiting for their own refresh interval.
+		_ = RequestVariableRefreshAsync();
+	}
+
 	private void OnStoreChanged(Guid connectionId)
 	{
 		_ = connectionId;
 		_eventEvaluator.Trigger();
+	}
+
+	private async Task NotifyVariableDeclarationsChangedAsync()
+	{
+		if (_hostVariables is not { } variables)
+		{
+			return;
+		}
+
+		try
+		{
+			await variables.NotifyDeclarationsChangedAsync().ConfigureAwait(false);
+		}
+		catch (Exception exception)
+		{
+			_logger.Debug("Variable declaration notice failed: {Reason}.", exception.Message);
+		}
+	}
+
+	private async Task RequestVariableRefreshAsync()
+	{
+		if (_hostVariables is not { } variables)
+		{
+			return;
+		}
+
+		try
+		{
+			await variables.RequestRefreshAsync().ConfigureAwait(false);
+		}
+		catch (Exception exception)
+		{
+			_logger.Debug("Variable refresh request failed: {Reason}.", exception.Message);
+		}
 	}
 
 	private void StartEventLoop()

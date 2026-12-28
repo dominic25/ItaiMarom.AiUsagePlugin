@@ -17,9 +17,10 @@ using MacroDeck.Ui.Widgets;
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
-/// Usage Tile: one metric from one connection. The bar is drawn only when the provider supplied a
-/// percentage or a used value with a limit; an error replaces the number, and a stale value keeps an
-/// explicit stale marker with its timestamp.
+/// Usage Tile: one metric from one connection. A ring is drawn only when the provider supplied a percentage
+/// or a used value with a limit; an error replaces the number, and a stale value keeps an explicit stale
+/// marker with its timestamp. Colours come from the theme's text roles unless the appearance sets an accent
+/// or the reading is a data state (stale, limit reached, failure).
 /// </summary>
 internal static class UsageTileWidget
 {
@@ -133,14 +134,15 @@ internal static class UsageTileWidget
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var appearance = UiWidgetAppearance.Read(data);
+		var safeArea = UiWidgetSafeArea.For(surface);
 		if (UiWidgetSurface.IsSampleRequested(surface))
 		{
-			return UsageTileController.Sample(appearance);
+			return UsageTileController.Sample(appearance, safeArea);
 		}
 
 		var connectionId = WidgetData.ReadGuid(data, ConnectionKey);
 		var metricId = WidgetData.ReadString(data, MetricKey);
-		var controller = new UsageTileController(appearance, connectionId, metricId, snapshots);
+		var controller = new UsageTileController(appearance, safeArea, connectionId, metricId, snapshots);
 		controller.Update();
 		return controller;
 	}
@@ -165,58 +167,80 @@ internal static class UsageTileWidget
 /// <summary>The tile's reactive states, root tree and update logic.</summary>
 internal sealed class UsageTileController : IDisposable
 {
+	private static readonly UiSize _gap = UiSize.Capped(0.02, 3);
+
 	private readonly UiWidgetAppearanceValues _appearance;
+	private readonly UiSize _safeArea;
+	private readonly string? _accent;
+	private readonly UiValue<string> _fontFace;
+	private readonly double _fontScale;
 	private readonly Guid? _connectionId;
 	private readonly string? _metricId;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
+	private readonly UiState<string> _overline = new(string.Empty);
 	private readonly UiState<string> _title = new(string.Empty);
-	private readonly UiState<string> _big = new(string.Empty);
+	private readonly UiState<string> _value = new(string.Empty);
 	private readonly UiState<string> _qualifier = new(string.Empty);
 	private readonly UiState<string> _footer = new(string.Empty);
 	private readonly UiState<string> _status = new(string.Empty);
 	private readonly UiState<string> _statusColor = new(WidgetChrome.WarningColor);
-	private readonly UiState<double> _barEnd = new(0);
-	private readonly UiState<string> _barColor = new(WidgetChrome.DefaultAccent);
+	private readonly UiState<string> _valueColor = new(string.Empty);
+	private readonly UiState<string> _valueRole = new(UiComponentTextRoles.Primary);
+	private readonly UiState<double> _level = new(0);
+	private readonly UiState<string> _gaugeColor = new(string.Empty);
 	private readonly UiState<bool> _showStatus = new(false);
-	private readonly UiState<bool> _showBar = new(false);
+	private readonly UiState<bool> _hasGauge = new(false);
+	private readonly UiState<bool> _hasOverline = new(false);
 	private readonly UiState<bool> _hasTitle = new(false);
 	private readonly UiState<bool> _hasQualifier = new(false);
 	private readonly UiState<bool> _hasFooter = new(false);
 
 	public UsageTileController(
 		UiWidgetAppearanceValues appearance,
+		UiSize safeArea,
 		Guid? connectionId,
 		string? metricId,
 		Func<Guid, ConnectionSnapshot?> snapshots)
 	{
 		_appearance = appearance;
+		_safeArea = safeArea;
+		_accent = WidgetChrome.AccentOverride(appearance);
+		_fontFace = WidgetChrome.FontFace(appearance);
+		_fontScale = WidgetChrome.FontScale(appearance);
 		_connectionId = connectionId;
 		_metricId = metricId;
 		_snapshots = snapshots;
 		Root = BuildRoot();
 	}
 
-	private UsageTileController(UiWidgetAppearanceValues appearance, TileModel sample)
+	private UsageTileController(UiWidgetAppearanceValues appearance, UiSize safeArea, TileModel sample)
 	{
 		_appearance = appearance;
+		_safeArea = safeArea;
+		_accent = WidgetChrome.AccentOverride(appearance);
+		_fontFace = WidgetChrome.FontFace(appearance);
+		_fontScale = WidgetChrome.FontScale(appearance);
 		Root = BuildRoot();
 		Apply(sample);
 	}
 
 	public UiElement Root { get; }
 
-	public static UsageTileController Sample(UiWidgetAppearanceValues appearance)
+	public static UsageTileController Sample(UiWidgetAppearanceValues appearance, UiSize safeArea)
 	{
 		return new UsageTileController(
 			appearance,
+			safeArea,
 			new TileModel
 			{
-				Title = "Sample",
-				Big = "42%",
-				Qualifier = "used",
-				Footer = "Sample preview",
-				HasBar = true,
-				BarFraction = 0.42
+				Overline = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Connection()),
+				Title = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Title()),
+				Value = "42%",
+				Qualifier = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier()),
+				Footer = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Footer()),
+				HasGauge = true,
+				Level = 0.42,
+				GaugeColor = WidgetChrome.AccentOverride(appearance) ?? string.Empty
 			});
 	}
 
@@ -237,13 +261,13 @@ internal sealed class UsageTileController : IDisposable
 
 	private TileModel Compute()
 	{
-		var now = DateTimeOffset.UtcNow;
 		if (_connectionId is not { } connectionId || string.IsNullOrEmpty(_metricId))
 		{
 			return new TileModel
 			{
-				Big = LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfigured()),
-				Qualifier = LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfiguredHint())
+				Value = LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfigured()),
+				Qualifier = LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfiguredHint()),
+				ValueRole = UiComponentTextRoles.Secondary
 			};
 		}
 
@@ -252,8 +276,9 @@ internal sealed class UsageTileController : IDisposable
 		{
 			return new TileModel
 			{
-				Big = LocalizedTexts.Resolve(Strings.Widgets.Tile.Waiting()),
-				Qualifier = snapshot?.ConnectionName ?? string.Empty
+				Overline = snapshot?.ConnectionName ?? string.Empty,
+				Value = LocalizedTexts.Resolve(Strings.Widgets.Tile.Waiting()),
+				ValueRole = UiComponentTextRoles.Secondary
 			};
 		}
 
@@ -261,12 +286,10 @@ internal sealed class UsageTileController : IDisposable
 		{
 			return new TileModel
 			{
-				Title = snapshot.ConnectionName,
-				Big = UsageText.FailureTitle(snapshot.Failure),
+				Overline = snapshot.ConnectionName,
+				Value = UsageText.FailureTitle(snapshot.Failure),
 				Qualifier = snapshot.FailureMessage ?? string.Empty,
-				Footer = string.IsNullOrEmpty(snapshot.FailureMessage) ? snapshot.ConnectionName : string.Empty,
-				Status = LocalizedTexts.Resolve(Strings.Widgets.Usage.ErrorPill()),
-				StatusColor = WidgetChrome.ErrorColor
+				ValueColor = WidgetChrome.ErrorColor
 			};
 		}
 
@@ -276,21 +299,24 @@ internal sealed class UsageTileController : IDisposable
 		{
 			return new TileModel
 			{
-				Title = snapshot.ConnectionName,
-				Big = LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()),
-				Qualifier = stale
-					? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())
-					: string.Empty,
+				Overline = snapshot.ConnectionName,
+				Value = LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()),
+				Qualifier = stale ? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale()) : string.Empty,
 				Footer = stale && snapshot.FetchedAt is { } oldAt
 					? LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(oldAt))))
 					: string.Empty,
 				Status = stale ? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale()) : string.Empty,
-				StatusColor = WidgetChrome.WarningColor
+				StatusColor = WidgetChrome.WarningColor,
+				ValueRole = UiComponentTextRoles.Secondary
 			};
 		}
 
-		var fraction = metric.PercentUsed is { } percent ? (double)Math.Clamp(percent, 0m, 100m) / 100d : (double?)null;
-		var accent = metric.LimitReached ? WidgetChrome.ErrorColor : WidgetChrome.Accent(_appearance);
+		var fraction = UsageText.BarFraction(metric);
+		var gaugeColor = stale
+			? WidgetChrome.WarningColor
+			: metric.LimitReached
+				? WidgetChrome.ErrorColor
+				: _accent ?? string.Empty;
 		var resets = UsageText.ResetsLine(metric);
 		var context = UsageText.ContextLine(metric);
 		string footer;
@@ -305,13 +331,15 @@ internal sealed class UsageTileController : IDisposable
 
 		return new TileModel
 		{
+			Overline = snapshot.ConnectionName,
 			Title = metric.Label,
-			Big = BigValue(metric),
+			Value = BigValue(metric),
 			Qualifier = Qualifier(metric),
 			Footer = footer,
-			HasBar = fraction is not null,
-			BarFraction = fraction ?? 0,
-			BarColor = accent,
+			HasGauge = fraction is not null,
+			Level = fraction ?? 0,
+			GaugeColor = gaugeColor,
+			ValueColor = !stale && metric.LimitReached ? WidgetChrome.ErrorColor : string.Empty,
 			Status = stale
 				? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())
 				: metric.LimitReached
@@ -323,9 +351,11 @@ internal sealed class UsageTileController : IDisposable
 
 	private void Apply(TileModel model)
 	{
+		_overline.Set(model.Overline);
+		_hasOverline.Set(!string.IsNullOrEmpty(model.Overline));
 		_title.Set(model.Title);
 		_hasTitle.Set(!string.IsNullOrEmpty(model.Title));
-		_big.Set(model.Big);
+		_value.Set(model.Value);
 		_qualifier.Set(model.Qualifier);
 		_hasQualifier.Set(!string.IsNullOrEmpty(model.Qualifier));
 		_footer.Set(model.Footer);
@@ -333,158 +363,329 @@ internal sealed class UsageTileController : IDisposable
 		_status.Set(model.Status);
 		_showStatus.Set(!string.IsNullOrEmpty(model.Status));
 		_statusColor.Set(model.StatusColor);
-		_showBar.Set(model.HasBar);
-		if (model.HasBar)
+		_valueColor.Set(model.ValueColor);
+		_valueRole.Set(model.ValueRole);
+		_hasGauge.Set(model.HasGauge);
+		if (model.HasGauge)
 		{
-			_barEnd.Set(Math.Clamp(model.BarFraction, 0d, 1d));
-			_barColor.Set(model.BarColor);
+			_level.Set(Math.Clamp(model.Level, 0d, 1d));
+			_gaugeColor.Set(model.GaugeColor);
 		}
 	}
 
-	private UiLayer BuildRoot()
+	private UiElement BuildRoot()
 	{
-		var accent = WidgetChrome.Accent(_appearance);
-		_barColor.Set(accent);
-
-		var children = new List<UiElement>
+		var responsive = new UiResponsive
 		{
-			new UiWhen
-			{
-				Key = "title-wrap",
-				Condition = () => _hasTitle.Value,
-				Content = () => new UiTextRun
-				{
-					Key = "title",
-					Text = UiText.From(() => _title.Value),
-					Size = 0.062,
-					MinSize = 0.04,
-					Role = UiValue.Of(UiComponentTextRoles.Secondary),
-					MaxLines = 1,
-					Wrap = UiValue.Of(false)
-				}
-			},
-			new UiStack
-			{
-				Key = "value-block",
-				Fill = UiValue.Of(true),
-				Direction = UiValue.Of(UiComponentDirections.Vertical),
-				Justify = UiValue.Of(UiComponentJustify.Center),
-				Gap = 0.01,
-				Children =
-				[
-					new UiTextRun
-					{
-						Key = "value",
-						Text = UiText.From(() => _big.Value),
-						Size = 0.15,
-						MinSize = 0.075,
-						Weight = UiValue.Of(UiComponentTextWeights.Bold),
-						Color = UiValue.Of(WidgetChrome.DefaultValueColor),
-						MaxLines = 2,
-						Wrap = UiValue.Of(true),
-						Align = UiValue.Of(UiComponentAlignments.Center)
-					},
-					new UiWhen
-					{
-						Key = "qualifier-wrap",
-						Condition = () => _hasQualifier.Value,
-						Content = () => new UiTextRun
-						{
-							Key = "qualifier",
-							Text = UiText.From(() => _qualifier.Value),
-							Size = 0.058,
-							MinSize = 0.036,
-							Role = UiValue.Of(UiComponentTextRoles.Secondary),
-							MaxLines = 2,
-							Wrap = UiValue.Of(true),
-							Align = UiValue.Of(UiComponentAlignments.Center)
-						}
-					},
-					new UiWhen
-					{
-						Key = "bar-wrap",
-						Condition = () => _showBar.Value,
-						Content = () => new UiRangeBar
-						{
-							Key = "bar",
-							Fill = UiValue.Of(true),
-							Thickness = UiSize.FromBasis(0.035, 0.3),
-							Start = UiValue.Of(0d),
-							End = UiValue.From(() => _barEnd.Value),
-							StartColor = UiValue.From(() => _barColor.Value),
-							EndColor = UiValue.From(() => _barColor.Value)
-						}
-					}
-				]
-			},
-			new UiWhen
-			{
-				Key = "footer-wrap",
-				Condition = () => _hasFooter.Value,
-				Content = () => new UiTextRun
-				{
-					Key = "footer",
-					Text = UiText.From(() => _footer.Value),
-					Size = 0.048,
-					MinSize = 0.03,
-					Role = UiValue.Of(UiComponentTextRoles.Muted),
-					MaxLines = 1,
-					Wrap = UiValue.Of(false)
-				}
-			}
+			Key = "layout",
+			Fill = UiValue.Of(true),
+			Default = Compact(),
+			Variants =
+			[
+				new UiResponsiveVariant { MinAspect = 1.6, Content = Wide() }
+			]
 		};
 
 		var content = new UiStack
 		{
-			Key = "content",
+			Key = "root",
 			Fill = UiValue.Of(true),
-			Background = UiValue.Of(WidgetChrome.Background(_appearance)),
-			Padding = 0.06,
-			Gap = 0.018,
-			Children = children
+			Background = WidgetChrome.OptionalBackground(_appearance),
+			Padding = _safeArea,
+			Children = [responsive]
 		};
 
-		var layered = new List<UiElement>
+		if (WidgetChrome.BuildLabel(_appearance) is not { } label)
 		{
-			content,
-			new UiWhen
-			{
-				Key = "status-wrap",
-				Condition = () => _showStatus.Value,
-				Content = () => new UiStack
-				{
-					Key = "status-anchor",
-					Fill = UiValue.Of(true),
-					Align = UiValue.Of(UiComponentAlignments.End),
-					Justify = UiValue.Of(UiComponentJustify.Start),
-					Padding = 0.045,
-					Children =
-					[
-						new UiTextRun
-						{
-							Key = "status",
-							Text = UiText.From(() => _status.Value),
-							Size = 0.042,
-							MinSize = 0.028,
-							Weight = UiValue.Of(UiComponentTextWeights.Bold),
-							Color = UiValue.From(() => _statusColor.Value),
-							MaxLines = 1
-						}
-					]
-				}
-			}
-		};
-
-		if (WidgetChrome.BuildLabel(_appearance) is { } label)
-		{
-			layered.Add(label);
+			return content;
 		}
 
 		return new UiLayer
 		{
-			Key = "root",
+			Key = "root-layer",
 			Fill = UiValue.Of(true),
-			Children = layered
+			Children = [content, label]
+		};
+	}
+
+	private UiStack Compact()
+	{
+		return new UiStack
+		{
+			Key = "compact",
+			Direction = UiValue.Of(UiComponentDirections.Vertical),
+			Gap = _gap,
+			Children =
+			[
+				Header(),
+				new UiStack
+				{
+					Key = "body",
+					Fill = UiValue.Of(true),
+					Justify = UiValue.Of(UiComponentJustify.Center),
+					Align = UiValue.Of(UiComponentAlignments.Center),
+					Children =
+					[
+						Dial(_fontScale) with { Fill = UiValue.Of(true) }
+					]
+				},
+				Footer(UiComponentAlignments.Center, _fontScale)
+			]
+		};
+	}
+
+	private UiStack Wide()
+	{
+		var scale = _fontScale * 0.85;
+		return new UiStack
+		{
+			Key = "wide",
+			Direction = UiValue.Of(UiComponentDirections.Horizontal),
+			Align = UiValue.Of(UiComponentAlignments.Center),
+			Gap = UiSize.FromBasis(0.05),
+			Children =
+			[
+				Dial(scale) with { MainSize = UiSize.FromBasis(1) },
+				new UiStack
+				{
+					Key = "details",
+					Fill = UiValue.Of(true),
+					Direction = UiValue.Of(UiComponentDirections.Vertical),
+					Justify = UiValue.Of(UiComponentJustify.Center),
+					Align = UiValue.Of(UiComponentAlignments.Start),
+					Gap = UiSize.FromBasis(0.015),
+					Children =
+					[
+						OverlineRun(scale, UiComponentAlignments.Start),
+						TitleRun(scale, UiComponentAlignments.Start),
+						StatusRun(scale, UiComponentAlignments.Start),
+						Footer(UiComponentAlignments.Start, scale)
+					]
+				}
+			]
+		};
+	}
+
+	private UiWhen Header()
+	{
+		return new UiWhen
+		{
+			Key = "header-wrap",
+			Condition = () => _hasOverline.Value || _hasTitle.Value || _showStatus.Value,
+			Content = () => new UiStack
+			{
+				Key = "header",
+				Direction = UiValue.Of(UiComponentDirections.Horizontal),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Justify = UiValue.Of(UiComponentJustify.SpaceBetween),
+				Gap = UiSize.FromBasis(0.02),
+				Children =
+				[
+					new UiStack
+					{
+						Key = "heading",
+						Fill = UiValue.Of(true),
+						Direction = UiValue.Of(UiComponentDirections.Vertical),
+						Gap = UiSize.FromBasis(0.004),
+						Children =
+						[
+							OverlineRun(_fontScale, UiComponentAlignments.Start),
+							TitleRun(_fontScale, UiComponentAlignments.Start)
+						]
+					},
+					StatusRun(_fontScale, UiComponentAlignments.End)
+				]
+			}
+		};
+	}
+
+	private UiWhen OverlineRun(double scale, string align)
+	{
+		return new UiWhen
+		{
+			Key = "overline-wrap",
+			Condition = () => _hasOverline.Value,
+			Content = () => Run(
+				"overline",
+				() => _overline.Value,
+				WidgetChrome.TextSize(0.07 * scale, null, 11 * scale),
+				UiComponentTextRoles.Muted,
+				UiComponentTextWeights.Medium,
+				align,
+				wrap: false,
+				maxLines: 1)
+		};
+	}
+
+	private UiWhen TitleRun(double scale, string align)
+	{
+		return new UiWhen
+		{
+			Key = "title-wrap",
+			Condition = () => _hasTitle.Value,
+			Content = () => Run(
+				"title",
+				() => _title.Value,
+				WidgetChrome.TextSize(0.1 * scale, 0.4, 14 * scale),
+				UiComponentTextRoles.Primary,
+				UiComponentTextWeights.SemiBold,
+				align,
+				wrap: false,
+				maxLines: 1)
+		};
+	}
+
+	private UiWhen StatusRun(double scale, string align)
+	{
+		return new UiWhen
+		{
+			Key = "status-wrap",
+			Condition = () => _showStatus.Value,
+			Content = () =>
+			{
+				var run = Run(
+					"status",
+					() => _status.Value,
+					WidgetChrome.TextSize(0.07 * scale, 0.34, 11 * scale),
+					UiComponentTextRoles.Primary,
+					UiComponentTextWeights.Bold,
+					align,
+					wrap: false,
+					maxLines: 1);
+				return run with { Color = UiValue.From(() => _statusColor.Value) };
+			}
+		};
+	}
+
+	private UiWhen Footer(string align, double scale)
+	{
+		return new UiWhen
+		{
+			Key = "footer-wrap",
+			Condition = () => _hasFooter.Value,
+			Content = () => Run(
+				"footer",
+				() => _footer.Value,
+				WidgetChrome.TextSize(0.07 * scale, 0.5, 11 * scale),
+				UiComponentTextRoles.Muted,
+				UiComponentTextWeights.Regular,
+				align,
+				wrap: false,
+				maxLines: 1)
+		};
+	}
+
+	private UiLayer Dial(double scale)
+	{
+		return new UiLayer
+		{
+			Key = "dial",
+			Children =
+			[
+				new UiWhen
+				{
+					Key = "gauge-wrap",
+					Condition = () => _hasGauge.Value,
+					Content = () => new UiGauge
+					{
+						Key = "gauge",
+						Fill = UiValue.Of(true),
+						Thickness = UiSize.FromBasis(0.105 * scale),
+						StartAngle = 0d,
+						EndAngle = 360d,
+						Level = UiValue.From(() => _level.Value),
+						LevelColor = GaugeColor(),
+						Fallback = new UiRangeBar
+						{
+							Key = "bar",
+							Thickness = UiSize.FromBasis(0.045 * scale),
+							Start = 0d,
+							End = UiValue.From(() => _level.Value),
+							StartColor = UiValue.From(() => _gaugeColor.Value is { Length: > 0 } fallbackColor ? fallbackColor : WidgetChrome.DefaultAccent),
+							EndColor = UiValue.From(() => _gaugeColor.Value is { Length: > 0 } fallbackColor ? fallbackColor : WidgetChrome.DefaultAccent)
+						}
+					}
+				},
+				new UiStack
+				{
+					Key = "centre",
+					Fill = UiValue.Of(true),
+					Justify = UiValue.Of(UiComponentJustify.Center),
+					Align = UiValue.Of(UiComponentAlignments.Center),
+					Padding = UiSize.FromBasis(0.11 * scale),
+					Gap = UiSize.FromBasis(0.008 * scale),
+					Children =
+					[
+						ValueRun(scale),
+						QualifierRun(scale)
+					]
+				}
+			]
+		};
+	}
+
+	private UiTextRun ValueRun(double scale)
+	{
+		var run = Run(
+			"value",
+			() => _value.Value,
+			WidgetChrome.TextSize(0.24 * scale, 0.62, 28 * scale),
+			UiComponentTextRoles.Primary,
+			UiComponentTextWeights.Bold,
+			UiComponentAlignments.Center,
+			wrap: true,
+			maxLines: 2);
+		return run with
+		{
+			Role = UiValue.From(() => _valueRole.Value),
+			Color = UiValue.Optional(() => _valueColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>())
+		};
+	}
+
+	private UiWhen QualifierRun(double scale)
+	{
+		return new UiWhen
+		{
+			Key = "qualifier-wrap",
+			Condition = () => _hasQualifier.Value,
+			Content = () => Run(
+				"qualifier",
+				() => _qualifier.Value,
+				WidgetChrome.TextSize(0.078 * scale, 0.4, 12 * scale),
+				UiComponentTextRoles.Secondary,
+				UiComponentTextWeights.Medium,
+				UiComponentAlignments.Center,
+				wrap: true,
+				maxLines: 2)
+		};
+	}
+
+	private UiValue<string> GaugeColor()
+	{
+		return UiValue.Optional(() => _gaugeColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>());
+	}
+
+	private UiTextRun Run(
+		string key,
+		Func<string> text,
+		UiSize size,
+		string role,
+		string weight,
+		string align,
+		bool wrap,
+		int maxLines)
+	{
+		return new UiTextRun
+		{
+			Key = key,
+			Text = UiText.From(text),
+			Size = size,
+			Role = UiValue.Of(role),
+			Weight = UiValue.Of(weight),
+			Align = UiValue.Of(align),
+			Wrap = UiValue.Of(wrap),
+			MaxLines = UiValue.Of(maxLines),
+			FontFace = _fontFace
 		};
 	}
 
@@ -533,9 +734,11 @@ internal sealed class UsageTileController : IDisposable
 
 	private sealed record TileModel
 	{
+		public string Overline { get; init; } = string.Empty;
+
 		public string Title { get; init; } = string.Empty;
 
-		public string Big { get; init; } = string.Empty;
+		public string Value { get; init; } = string.Empty;
 
 		public string Qualifier { get; init; } = string.Empty;
 
@@ -545,10 +748,14 @@ internal sealed class UsageTileController : IDisposable
 
 		public string StatusColor { get; init; } = WidgetChrome.WarningColor;
 
-		public bool HasBar { get; init; }
+		public string ValueColor { get; init; } = string.Empty;
 
-		public double BarFraction { get; init; }
+		public string ValueRole { get; init; } = UiComponentTextRoles.Primary;
 
-		public string BarColor { get; init; } = WidgetChrome.DefaultAccent;
+		public bool HasGauge { get; init; }
+
+		public double Level { get; init; }
+
+		public string GaugeColor { get; init; } = string.Empty;
 	}
 }

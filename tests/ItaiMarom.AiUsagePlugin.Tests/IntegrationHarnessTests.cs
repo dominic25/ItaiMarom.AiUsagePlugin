@@ -5,11 +5,13 @@ using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Events;
 using ItaiMarom.AiUsagePlugin.Providers;
 using ItaiMarom.AiUsagePlugin.Services;
+using ItaiMarom.AiUsagePlugin.Variables;
 using ItaiMarom.AiUsagePlugin.Widgets;
 using MacroDeck.Plugin.Testing;
 using MacroDeck.Sdk;
 using MacroDeck.Sdk.Actions;
 using MacroDeck.Sdk.Events;
+using MacroDeck.Sdk.Identity;
 using MacroDeck.Sdk.Issues;
 using MacroDeck.Sdk.Ui;
 using MacroDeck.Sdk.Variables;
@@ -112,6 +114,79 @@ public sealed class IntegrationHarnessTests
 			Assert.That(UiText.All(session.BuildTree().Root), Has.Some.EqualTo("77%"));
 			Assert.That(session.DrainPatches(), Is.Not.Empty);
 		}
+	}
+
+	[Test]
+	public async Task Eager_variables_are_declared_per_connection_and_readable_by_their_own_ids()
+	{
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+		var (harness, integration, entryId) = await StartOpenCodeAsync(handler);
+		await using var _harness = harness;
+
+		await harness.Services.GetRequiredService<UsageService>().RefreshAsync(entryId, force: true, CancellationToken.None);
+		await WaitForSnapshotAsync(harness, entryId, item => item.Status == ConnectionStatus.Ok);
+
+		Assert.That(harness.Context.Variables.DeclarationChanges, Is.GreaterThanOrEqualTo(1), "host is told to read the declarations after the configuration is loaded");
+		Assert.That(harness.Context.Variables.RefreshRequests, Is.GreaterThanOrEqualTo(1), "a fresh snapshot asks the host for an early variable read");
+		var declared = integration.Variables;
+		Assert.Multiple(() =>
+		{
+			Assert.That(declared, Has.Count.EqualTo(7), "status plus three metrics with numeric and text forms");
+			Assert.That(declared.All(definition => definition.Materialization == VariableMaterialization.Eager), Is.True);
+			Assert.That(declared.Select(definition => definition.Name).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(declared.Count));
+			Assert.That(declared.All(definition => VariableNames.IsValid(definition.Name)), Is.True);
+			Assert.That(declared.All(definition => definition.ResolvedId is { } id && MacroDeckId.IsValidLocalId(id, LocalIdKind.Declared)), Is.True);
+		});
+
+		var rolling = declared.Single(definition => definition.Name == "ai_usage_my_go_rolling");
+		Assert.That(rolling.Unit, Is.EqualTo("%"));
+		Assert.That(rolling.SemanticKind, Is.EqualTo(VariableSemanticKinds.Percentage));
+		Assert.That(rolling.Configuration?.Key, Is.EqualTo(entryId.ToString("N")));
+		Assert.That((double?)(await integration.ReadAsync(rolling.ResolvedId!)).Value, Is.EqualTo(30d));
+		var text = declared.Single(definition => definition.Name == "ai_usage_my_go_rolling_text");
+		Assert.That((string?)(await integration.ReadAsync(text.ResolvedId!)).Value, Is.EqualTo("30% used"));
+		var status = declared.Single(definition => definition.Name == "ai_usage_my_go_status");
+		Assert.That((string?)(await integration.ReadAsync(status.ResolvedId!)).Value, Is.EqualTo("OK"));
+	}
+
+	[Test]
+	public async Task Connections_with_the_same_name_still_get_unique_variable_names_and_ids()
+	{
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
+		await using var harness = CreateHarness(handler);
+		var first = harness.Context.Config.AddEntry("Same Name");
+		var second = harness.Context.Config.AddEntry("Same Name");
+		foreach (var entry in new[] { first, second })
+		{
+			harness.Context.Config.SeedString(entry, ConnectionKeys.Provider, OpenCodeGoProvider.ProviderId);
+			harness.Context.Config.SeedSecret(entry, ConnectionKeys.ApiKey, "go-key");
+		}
+
+		await harness.InitializeIntegrationsAsync();
+		var integration = harness.Services.GetServices<IPluginIntegration>().OfType<PluginIntegration>().Single();
+
+		var declared = integration.Variables;
+		Assert.Multiple(() =>
+		{
+			Assert.That(declared, Has.Count.EqualTo(14));
+			Assert.That(declared.Select(definition => definition.Name).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(14));
+			Assert.That(declared.Select(definition => definition.ResolvedId).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(14));
+		});
+	}
+
+	[Test]
+	public void Placeholder_declarations_describe_the_per_connection_variable_names()
+	{
+		var declared = UsageVariableProvider.DeclaredVariables;
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(UsageVariableProvider.VariablesDependOnConfiguration, Is.True);
+			Assert.That(declared, Has.Count.EqualTo(3));
+			Assert.That(declared.All(definition => definition.Materialization == VariableMaterialization.Eager), Is.True);
+			Assert.That(declared.All(definition => VariableNameTemplate.IsTemplate(definition.Name)), Is.True);
+			Assert.That(declared.All(definition => definition.ResolvedId is null), Is.True);
+		});
 	}
 
 	[Test]

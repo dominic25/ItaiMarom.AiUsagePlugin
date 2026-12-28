@@ -4,31 +4,52 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- The plugin is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.1.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified in this session: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (206
-  tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` and the full
-  project suite, `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors,
+- Verified: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (228 tests),
+  `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (passes; full project
+  suite also passes), `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors,
   0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0,
   CLI 3.0.0, all used MacroDeck packages allowed; blocked packages: empty.
-- **Not yet done:** live smoke test of OpenCode Go with a real key, live checks of the experimental
-  OpenRouter and DeepSeek adapters, Store screenshots/listing, Creator Portal project link, and the
-  first tagged release. No credentials were entered or needed for the automated tests.
+- **Installed and live in Macro Deck:** unsigned local build 1.1.0 is active (v1.0.0 remains beside it).
+  The OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go") loaded and
+  the host registered **7 provided variables** (`ai_usage_opencode_go_status`, `_rolling`,
+  `_rolling_text`, `_weekly`, `_weekly_text`, `_monthly`, `_monthly_text`) with live values
+  (rolling 5%, weekly 3%, monthly 42%, status OK at first check; values update on subsequent polls).
+- **Test profile created via the `macro-deck` MCP tools:** profile **AI Usage Hub Demo**
+  (`27743520-76c4-479d-a8c6-752f570b2bb1`, 4 rows x 5 columns, order 5), default folder **AI Usage**
+  (`8a0c5311-3f21-4d57-8bcd-fce878bba489`, 7 widgets bound to the live OpenCode Go connection):
+  2x2 tiles for rolling and weekly, a 1x2 tall monthly tile, a 3x2 Usage Board with the three meters,
+  two 1x1 tiles with accent colours, and a 2x1 wide monthly tile. Ready for screenshots/marketing
+  material; live values depend on the user's account.
+- **Not yet done:** live checks of the newer experimental adapters (Kimi, Vercel AI Gateway, MiniMax
+  M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, BigModel),
+  Store screenshots/listing, Creator Portal project link, first tagged release. No credentials were
+  entered or needed for the automated tests.
 
 ## What ships
 
-- **Providers:** OpenCode Go (reference adapter: usage + models), Generic HTTP/JSON connector
-  (bearer/header/query/basic/cookie/custom auth, cURL-assisted setup with in-memory parsing only,
-  JSON-path mapping, preview, optional models mapping, optional Statuspage status feed), and
-  **experimental** OpenRouter and DeepSeek adapters clearly labelled in picker, hub page and README.
-- **Widgets:** `usage-tile` and `usage-board` (up to 8 rows, optional guarded computed total), standard
+- **Providers:** OpenCode Go (reference adapter, live-tested by the publisher: usage + models),
+  Generic HTTP/JSON connector (bearer/header/query/basic/cookie/custom auth, cURL-assisted setup with
+  in-memory parsing only, JSON-path mapping, preview, optional models mapping, optional Statuspage
+  status feed), and **experimental** adapters clearly labelled in picker, descriptor and README:
+  Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM,
+  OpenRouter, DeepSeek, Synthetic, Groq (rate-limit headers + models), Z.AI and Z.AI BigModel China
+  (coding-plan quota monitor). Provider adapters never sum buckets or convert currency.
+- **Widgets:** `usage-tile` (theme-aware ring gauge, value/qualifier inside the ring, safe-area padding,
+  responsive wide layout, data-state colours only for stale/limit reached/failure) and `usage-board`
+  (up to 8 compact rows with slim percentage bars, optional guarded computed total), standard
   appearance, flows, default short-press `refresh-usage`, sample previews that read nothing live.
 - **Hub page** (`hub`): status, usage, provider status, models, quick links, read-only credential
   inventory, recorded history with JSON export window.
-- **Variables:** catalog `AI Usage` with stable resource ids
-  (`<connectionGuid>/<metricId>`, `.../text`, `<connectionGuid>/status`).
+- **Variables:** eager variables per configured connection and documented metric
+  (`ai_usage_<connectionSlug>_<metricSlug>`, `..._text`, `..._status`; declaration ids
+  `ai-usage-<connectionGuidN>-<metricSlug>[-text]`, `...-status`, capped at 256) usable directly in
+  any widget/template, plus the **AI Usage** catalog with stable resource ids
+  (`<connectionGuid>/<metricId>`, `.../text`, `<connectionGuid>/status`) for live-only metrics.
+  `InitializeAsync` notifies declaration changes; snapshot changes request an early variable read.
 - **Events:** `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
   `stale-data`, `provider-status` (push, optional notification).
 - **Actions:** `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`. No prompt, inference,
@@ -40,26 +61,24 @@ Last updated: 2026-12-28
 
 ## Before the first release
 
-1. **Live smoke test OpenCode Go:** in a real Macro Deck session add an OpenCode Go connection and
-   enter the key in the encrypted API key field (never in chat or a file). Compare the three tile
-   meters with the OpenCode Console, confirm the model list loads, and try a wrong key to see the
-   authentication error and issue. Record the result in the release notes or README.
-2. **Experimental adapters:** either live-test OpenRouter and DeepSeek with real keys (and then move
-   them out of "experimental" in descriptors/README) or keep them labelled experimental and excluded
-   from the Store listing's tested claims.
-3. **Store assets:** capture real screenshots from the running plugin (tile, board with total, hub page,
-   generic setup preview, history export) into `store/` and write the listing. Assets must not be
-   AI-generated; the icon is hand-drawn.
-4. **Creator Portal:** create/link the project for `com.itaimarom.ai-usage-hub` to this GitHub repo,
+1. **Live-check the experimental adapters** with real keys entered in the encrypted API key field, or
+   keep them labelled experimental and excluded from the Store listing's tested claims. Record results
+   in release notes. OpenCode Go has already been live-tested by the publisher.
+2. **Store assets:** capture real screenshots from the running plugin using the **AI Usage Hub Demo**
+   profile (tiles, board, hub page, generic setup preview, history export) into `store/` and write the
+   listing. Assets must not be AI-generated; the icon is hand-drawn.
+3. **Creator Portal:** create/link the project for `com.itaimarom.ai-usage-hub` to this GitHub repo,
    confirm `publisher.name` matches the portal owner, then push a tag/release to trigger
    `.github/workflows/release.yaml`.
-5. Re-fetch Creator Guidelines, SDK policy and blocked-packages documents again before releasing.
+4. Re-fetch Creator Guidelines, SDK policy and blocked-packages documents again before releasing.
 
 ## Environment notes
 
 - The project lives at `C:\Users\itaim\Projects\MacroDeck.AiUsageHub`, next to the other local Macro
   Deck plugin folders (`MacroDeck.IpCam`, `MacroDeck.OpenRGB`, `MacroDeck.AmbientTest`). The GitHub
   repository is `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
+- Installing an unsigned local build into the running app needs the user to confirm Macro Deck's
+  install prompt after `Start-Process <artifact>.macroDeckPlugin` (or `macrodeck-plugin run`).
 - .NET SDK 10 is available; the Macro Deck CLI was pinned back to 3.0.5 (`dotnet tool uninstall
   --global MacroDeck.Plugin.Cli` then `dotnet tool install --global MacroDeck.Plugin.Cli --version
   3.0.5`) to match `Directory.Packages.props`. Do not leave `DOTNET_ROOT` pointing at
@@ -71,5 +90,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.1.0.macroDeckPlugin
 ```

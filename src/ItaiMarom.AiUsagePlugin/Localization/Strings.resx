@@ -94,6 +94,21 @@
   <data name="Providers.Common.WindowNoReset" xml:space="preserve">
     <value>No reset</value>
   </data>
+  <data name="Providers.Common.WindowBillingPeriod" xml:space="preserve">
+    <value>Billing period</value>
+  </data>
+  <data name="Providers.Common.WindowHourly" xml:space="preserve">
+    <value>Hourly</value>
+  </data>
+  <data name="Providers.Common.WindowPerDay" xml:space="preserve">
+    <value>Per day</value>
+  </data>
+  <data name="Providers.Common.WindowPerMinute" xml:space="preserve">
+    <value>Per minute</value>
+  </data>
+  <data name="Providers.Common.WindowRollingFiveHours" xml:space="preserve">
+    <value>Rolling 5 hours</value>
+  </data>
   <data name="Providers.Common.ModelInputPrice" xml:space="preserve">
     <value>Input price</value>
   </data>
@@ -189,6 +204,138 @@
   </data>
   <data name="Providers.DeepSeek.OwnedBy" xml:space="preserve">
     <value>Owner: {owner}</value>
+  </data>
+  <data name="Providers.Kimi.Name" xml:space="preserve">
+    <value>Moonshot Kimi (experimental)</value>
+  </data>
+  <data name="Providers.Kimi.Description" xml:space="preserve">
+    <value>Experimental: reads the Kimi Open Platform balance endpoint. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Kimi.AvailableBalance" xml:space="preserve">
+    <value>Available balance</value>
+  </data>
+  <data name="Providers.Kimi.VoucherBalance" xml:space="preserve">
+    <value>Voucher balance</value>
+  </data>
+  <data name="Providers.Kimi.CashBalance" xml:space="preserve">
+    <value>Cash balance</value>
+  </data>
+  <data name="Providers.VercelAiGateway.Name" xml:space="preserve">
+    <value>Vercel AI Gateway (experimental)</value>
+  </data>
+  <data name="Providers.VercelAiGateway.Description" xml:space="preserve">
+    <value>Experimental: reads the Vercel AI Gateway credits endpoint and models list. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.VercelAiGateway.CreditBalance" xml:space="preserve">
+    <value>Credit balance</value>
+  </data>
+  <data name="Providers.VercelAiGateway.TotalUsed" xml:space="preserve">
+    <value>Total credits used</value>
+  </data>
+  <data name="Providers.VercelAiGateway.TokenPassRemaining" xml:space="preserve">
+    <value>Token Pass remaining</value>
+  </data>
+  <data name="Providers.VercelAiGateway.TokenPassWindowUsed" xml:space="preserve">
+    <value>Token Pass window used</value>
+  </data>
+  <data name="Providers.VercelAiGateway.TokenPassWindowName" xml:space="preserve">
+    <value>5-hour window</value>
+  </data>
+  <data name="Providers.Synthetic.Name" xml:space="preserve">
+    <value>Synthetic (experimental)</value>
+  </data>
+  <data name="Providers.Synthetic.Description" xml:space="preserve">
+    <value>Experimental: reads the Synthetic quotas endpoint, including the documented subscription counter and the newer weekly, rolling, search and tool-call quota fields it returns. Built from published docs and observed responses and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Synthetic.SubscriptionRequests" xml:space="preserve">
+    <value>Subscription requests</value>
+  </data>
+  <data name="Providers.Synthetic.SearchHourly" xml:space="preserve">
+    <value>Search requests</value>
+  </data>
+  <data name="Providers.Synthetic.FreeToolCalls" xml:space="preserve">
+    <value>Free tool calls</value>
+  </data>
+  <data name="Providers.Synthetic.RollingRequests" xml:space="preserve">
+    <value>Rolling requests remaining</value>
+  </data>
+  <data name="Providers.Synthetic.WeeklyCredits" xml:space="preserve">
+    <value>Weekly credits remaining</value>
+  </data>
+  <data name="Providers.Synthetic.WeeklyPercentRemaining" xml:space="preserve">
+    <value>Weekly remaining percentage</value>
+  </data>
+  <data name="Providers.Zai.Name" xml:space="preserve">
+    <value>Z.AI (experimental)</value>
+  </data>
+  <data name="Providers.Zai.Description" xml:space="preserve">
+    <value>Experimental: reads the coding-plan quota limit endpoint used by Z.AI's own usage tools. Built from Z.AI's coding-plan usage documentation and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Zai.FiveHour" xml:space="preserve">
+    <value>5-hour limit</value>
+  </data>
+  <data name="Providers.Zai.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.Zai.ToolCalls" xml:space="preserve">
+    <value>Tool calls</value>
+  </data>
+  <data name="Providers.Zhipu.Name" xml:space="preserve">
+    <value>Z.AI BigModel China (experimental)</value>
+  </data>
+  <data name="Providers.Zhipu.Description" xml:space="preserve">
+    <value>Experimental: reads the coding-plan quota limit endpoint used by BigModel's own usage tools (China region). Built from published documentation and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Groq.Name" xml:space="preserve">
+    <value>Groq (experimental)</value>
+  </data>
+  <data name="Providers.Groq.Description" xml:space="preserve">
+    <value>Experimental: reads Groq's documented rate-limit response headers from the models endpoint. API keys do not expose spend or balance. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Groq.RequestsRemaining" xml:space="preserve">
+    <value>Requests remaining</value>
+  </data>
+  <data name="Providers.Groq.TokensRemaining" xml:space="preserve">
+    <value>Tokens remaining</value>
+  </data>
+  <data name="Providers.MiniMax.Name" xml:space="preserve">
+    <value>MiniMax M Plan (experimental)</value>
+  </data>
+  <data name="Providers.MiniMax.Description" xml:space="preserve">
+    <value>Experimental: reads the MiniMax M Plan usage endpoint for the 5-hour and weekly window percentages and reset times. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.MiniMax.FiveHour" xml:space="preserve">
+    <value>5-hour limit</value>
+  </data>
+  <data name="Providers.MiniMax.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.MiniMaxAdmin.Name" xml:space="preserve">
+    <value>MiniMax pay-as-you-go (experimental)</value>
+  </data>
+  <data name="Providers.MiniMaxAdmin.Description" xml:space="preserve">
+    <value>Experimental: reads the MiniMax Admin API account balance endpoint. Requires an Admin API key, not an inference key. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.MiniMaxAdmin.Available" xml:space="preserve">
+    <value>Available amount</value>
+  </data>
+  <data name="Providers.MiniMaxAdmin.Cash" xml:space="preserve">
+    <value>Cash balance</value>
+  </data>
+  <data name="Providers.MiniMaxAdmin.Voucher" xml:space="preserve">
+    <value>Voucher balance</value>
+  </data>
+  <data name="Providers.MartLlm.Name" xml:space="preserve">
+    <value>MartLLM (experimental)</value>
+  </data>
+  <data name="Providers.MartLlm.Description" xml:space="preserve">
+    <value>Experimental: reads the MartLLM account balance endpoint. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.MartLlm.AvailableBalance" xml:space="preserve">
+    <value>Available balance</value>
+  </data>
+  <data name="Providers.MartLlm.TotalBalance" xml:space="preserve">
+    <value>Total balance</value>
   </data>
   <data name="Widgets.Usage.NotSupplied" xml:space="preserve">
     <value>Not supplied</value>
@@ -585,6 +732,9 @@
   </data>
   <data name="Inventory.Organization" xml:space="preserve">
     <value>Organization</value>
+  </data>
+  <data name="Inventory.Plan" xml:space="preserve">
+    <value>Plan</value>
   </data>
   <data name="Inventory.Workspace" xml:space="preserve">
     <value>Workspace</value>
@@ -1162,6 +1312,18 @@
   <data name="Variables.MetricDescription" xml:space="preserve">
     <value>Latest provider-supplied usage value. Unavailable while the connection is in error or the data is stale.</value>
   </data>
+  <data name="Variables.MetricTextDescription" xml:space="preserve">
+    <value>Latest provider-supplied usage value formatted as text, for example "30% used". Unavailable while the connection is in error or the data is stale.</value>
+  </data>
+  <data name="Variables.Placeholder.Metric" xml:space="preserve">
+    <value>{connection} {metric}</value>
+  </data>
+  <data name="Variables.Placeholder.MetricText" xml:space="preserve">
+    <value>{connection} {metric} (text)</value>
+  </data>
+  <data name="Variables.Placeholder.Status" xml:space="preserve">
+    <value>{connection} status</value>
+  </data>
   <data name="Variables.StatusDescription" xml:space="preserve">
     <value>Current connection state: ok, stale, error or waiting for the first update.</value>
   </data>
@@ -1205,13 +1367,34 @@
     <value>Shows a computed sum row only when every selected row is a fresh supplied amount in the same unit, currency, window, scope and direction. Percentages are never added.</value>
   </data>
   <data name="Widgets.Board.Description" xml:space="preserve">
-    <value>Shows a list of usage metrics across connections, with an optional computed total row when selected rows share the same unit, currency, window, scope and direction.</value>
+    <value>Shows a list of usage metrics across connections as compact rows with a slim bar when the provider supplies a percentage, plus an optional computed total row when selected rows share the same unit, currency, window, scope and direction.</value>
   </data>
   <data name="Widgets.Board.Empty" xml:space="preserve">
     <value>No rows yet. Add rows in the widget settings.</value>
   </data>
   <data name="Widgets.Board.Name" xml:space="preserve">
     <value>Usage Board</value>
+  </data>
+  <data name="Widgets.Board.Sample.Connection" xml:space="preserve">
+    <value>Sample connection</value>
+  </data>
+  <data name="Widgets.Board.Sample.MonthlyContext" xml:space="preserve">
+    <value>API key</value>
+  </data>
+  <data name="Widgets.Board.Sample.MonthlyLabel" xml:space="preserve">
+    <value>Sample: monthly spend</value>
+  </data>
+  <data name="Widgets.Board.Sample.RollingContext" xml:space="preserve">
+    <value>5-hour window</value>
+  </data>
+  <data name="Widgets.Board.Sample.RollingLabel" xml:space="preserve">
+    <value>Sample: rolling limit</value>
+  </data>
+  <data name="Widgets.Board.Sample.WeeklyContext" xml:space="preserve">
+    <value>Weekly</value>
+  </data>
+  <data name="Widgets.Board.Sample.WeeklyLabel" xml:space="preserve">
+    <value>Sample: weekly limit</value>
   </data>
   <data name="Widgets.Board.TotalLabel" xml:space="preserve">
     <value>Selected total (computed)</value>
@@ -1238,7 +1421,7 @@
     <value>No connections yet. Add one in the integration setup.</value>
   </data>
   <data name="Widgets.Tile.Description" xml:space="preserve">
-    <value>Shows one usage metric from one connection, with a bar only when the provider supplies a percentage or a used value with a limit.</value>
+    <value>Shows one usage metric from one connection with a ring gauge, drawn only when the provider supplies a percentage or a used value with a limit.</value>
   </data>
   <data name="Widgets.Tile.Name" xml:space="preserve">
     <value>Usage Tile</value>
@@ -1248,6 +1431,18 @@
   </data>
   <data name="Widgets.Tile.NotConfiguredHint" xml:space="preserve">
     <value>Choose a connection and a metric in the widget settings.</value>
+  </data>
+  <data name="Widgets.Tile.Sample.Connection" xml:space="preserve">
+    <value>Sample connection</value>
+  </data>
+  <data name="Widgets.Tile.Sample.Footer" xml:space="preserve">
+    <value>Resets 17:00</value>
+  </data>
+  <data name="Widgets.Tile.Sample.Qualifier" xml:space="preserve">
+    <value>used</value>
+  </data>
+  <data name="Widgets.Tile.Sample.Title" xml:space="preserve">
+    <value>Rolling limit</value>
   </data>
   <data name="Widgets.Tile.Waiting" xml:space="preserve">
     <value>Waiting for the first update…</value>

@@ -12,21 +12,33 @@ connection you added:
   `https://opencode.ai/inference/go/v1/models`, with your key in the `Authorization` header.
 - **Generic HTTP/JSON:** the URL you entered in the connection's setup flow, with the authentication you
   selected.
+- **Moonshot Kimi (experimental):** `https://api.moonshot.ai/v1/users/me/balance`.
+- **Vercel AI Gateway (experimental):** `https://ai-gateway.vercel.sh/v1/credits` and
+  `https://ai-gateway.vercel.sh/v1/models`.
+- **MiniMax M Plan (experimental):** `https://api.minimax.io/backend/account/token_plan/remains_percent`.
+- **MiniMax pay-as-you-go (experimental):** `https://api.minimax.io/v1/admin/balance`.
+- **MartLLM (experimental):** `https://api.martllm.com/v1/balance`.
 - **OpenRouter (experimental):** `https://openrouter.ai/api/v1/key` and
   `https://openrouter.ai/api/v1/models`.
 - **DeepSeek (experimental):** `https://api.deepseek.com/user/balance` and
   `https://api.deepseek.com/models`.
+- **Synthetic (experimental):** `https://api.synthetic.new/v2/quotas`.
+- **Groq (experimental):** `https://api.groq.com/openai/v1/models`.
+- **Z.AI (experimental):** `https://api.z.ai/api/monitor/usage/quota/limit`.
+- **Z.AI BigModel China (experimental):** `https://open.bigmodel.cn/api/monitor/usage/quota/limit`.
 - **Status feed (optional):** the Statuspage-compatible URL you entered for the generic connector.
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.0` header. The plugin never makes inference requests and
-never follows HTTP redirects with credentials attached.
+Requests carry a `User-Agent: AI-Usage-Hub/1.1` header. The plugin never makes inference requests and
+never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
+same encrypted `apiKey` secret field; the MiniMax pay-as-you-go adapter expects a MiniMax Admin API key
+in that field, not an inference key.
 
 ## Credentials
 
 - API keys, tokens, cookies, basic-auth passwords and credentials extracted from a pasted cURL command
-  are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for key-based
-  providers; `secret`, `extraSecretHeaders` and `extraQueryParams` for the generic connector).
+  are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for the built-in
+  key-based providers; `secret`, `extraSecretHeaders` and `extraQueryParams` for the generic connector).
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
