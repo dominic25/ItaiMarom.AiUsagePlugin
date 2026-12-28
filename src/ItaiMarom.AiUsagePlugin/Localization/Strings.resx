@@ -1691,13 +1691,13 @@
     <value>Shows a computed sum row only when every selected row is a fresh supplied amount in the same unit, currency, window, scope and direction. Percentages are never added.</value>
   </data>
   <data name="Widgets.Board.Description" xml:space="preserve">
-    <value>Shows a list of usage metrics across connections as compact rows with a slim bar when the provider supplies a percentage, plus an optional computed total row when selected rows share the same unit, currency, window, scope and direction.</value>
+    <value>AI Usage Hub: up to eight metrics across connections as compact rows with slim bars and reset countdowns, plus an optional clearly labelled computed total when selected rows share the same unit, currency, window, scope and direction.</value>
   </data>
   <data name="Widgets.Board.Empty" xml:space="preserve">
     <value>No rows yet. Add rows in the widget settings.</value>
   </data>
   <data name="Widgets.Board.Name" xml:space="preserve">
-    <value>Usage Board</value>
+    <value>AI Usage Hub · Board</value>
   </data>
   <data name="Widgets.Board.Sample.Connection" xml:space="preserve">
     <value>Sample connection</value>
@@ -1729,6 +1729,42 @@
   <data name="Widgets.Common.None" xml:space="preserve">
     <value>None</value>
   </data>
+  <data name="Widgets.Gauges.Config.Heading" xml:space="preserve">
+    <value>Gauges (up to four)</value>
+  </data>
+  <data name="Widgets.Gauges.Config.RowConnection" xml:space="preserve">
+    <value>Gauge {row} connection</value>
+  </data>
+  <data name="Widgets.Gauges.Config.RowConnectionDescription" xml:space="preserve">
+    <value>Pick the connection for this gauge.</value>
+  </data>
+  <data name="Widgets.Gauges.Config.RowMetric" xml:space="preserve">
+    <value>Gauge {row} metric</value>
+  </data>
+  <data name="Widgets.Gauges.Config.RowMetricDescription" xml:space="preserve">
+    <value>Pick the metric to show on this gauge.</value>
+  </data>
+  <data name="Widgets.Gauges.Description" xml:space="preserve">
+    <value>AI Usage Hub: up to four metrics from any connections as compact ring gauges in one tile, each with its value, label and reset countdown. A ring is drawn only when the provider supplies a percentage or a used value with a limit.</value>
+  </data>
+  <data name="Widgets.Gauges.Empty" xml:space="preserve">
+    <value>No gauges yet. Add up to four in the widget settings.</value>
+  </data>
+  <data name="Widgets.Gauges.Name" xml:space="preserve">
+    <value>AI Usage Hub · Gauges</value>
+  </data>
+  <data name="Widgets.Gauges.Sample.FourthLabel" xml:space="preserve">
+    <value>Sample: credits</value>
+  </data>
+  <data name="Widgets.Gauges.Waiting" xml:space="preserve">
+    <value>Waiting…</value>
+  </data>
+  <data name="Widgets.Meter.Description" xml:space="preserve">
+    <value>AI Usage Hub: one metric from one connection as a horizontal meter card with a big value, slim progress bar, reset countdown and data-state marker. The bar appears only when the provider supplies a percentage or a used value with a limit.</value>
+  </data>
+  <data name="Widgets.Meter.Name" xml:space="preserve">
+    <value>AI Usage Hub · Meter</value>
+  </data>
   <data name="Widgets.Tile.Config.Connection" xml:space="preserve">
     <value>Connection</value>
   </data>
@@ -1745,10 +1781,10 @@
     <value>No connections yet. Add one in the integration setup.</value>
   </data>
   <data name="Widgets.Tile.Description" xml:space="preserve">
-    <value>Shows one usage metric from one connection with a ring gauge, drawn only when the provider supplies a percentage or a used value with a limit.</value>
+    <value>AI Usage Hub: one metric from one connection as a ring-gauge tile with value, qualifier, reset countdown and data-state marker. The ring is drawn only when the provider supplies a percentage or a used value with a limit.</value>
   </data>
   <data name="Widgets.Tile.Name" xml:space="preserve">
-    <value>Usage Tile</value>
+    <value>AI Usage Hub · Tile</value>
   </data>
   <data name="Widgets.Tile.NotConfigured" xml:space="preserve">
     <value>Not configured</value>

@@ -8,7 +8,7 @@ using MacroDeck.Ui.Runtime;
 
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
-/// <summary>Connection and metric pickers shared by both widget configuration views.</summary>
+/// <summary>Connection and metric pickers shared by the widget configuration views.</summary>
 internal static class WidgetPickers
 {
 	public const string NoneLabelKey = "None";

@@ -71,7 +71,7 @@ connection you added:
   (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.7` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.8` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an

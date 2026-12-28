@@ -331,7 +331,7 @@ internal sealed class UsageBoardController : IDisposable
 		{
 			var failure = UsageText.FailureTitle(snapshot.Failure);
 			var detail = string.IsNullOrEmpty(snapshot.FailureMessage) ? selection.MetricId : snapshot.FailureMessage;
-			row.Set(snapshot.ConnectionName, detail, failure, WidgetChrome.ErrorColor);
+			row.Set(snapshot.ConnectionName, detail, failure, WidgetChrome.ErrorColor, alertColor: WidgetChrome.ErrorColor);
 			return;
 		}
 
@@ -342,7 +342,12 @@ internal sealed class UsageBoardController : IDisposable
 			var sub = stale
 				? $"{snapshot.ConnectionName} · {LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())}"
 				: snapshot.ConnectionName;
-			row.Set(selection.MetricId, sub, LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()), string.Empty);
+			row.Set(
+				selection.MetricId,
+				sub,
+				LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()),
+				string.Empty,
+				alertColor: stale ? WidgetChrome.WarningColor : null);
 			return;
 		}
 
@@ -376,7 +381,8 @@ internal sealed class UsageBoardController : IDisposable
 			: metric.LimitReached || metric.PercentUsed >= 100m ? WidgetChrome.ErrorColor : string.Empty;
 		var barFraction = UsageText.BarFraction(metric);
 		var barColor = stateColor.Length > 0 ? stateColor : _accent ?? WidgetChrome.DefaultAccent;
-		row.Set(metric.Label, left, value, valueColor, barFraction, barColor);
+		var alertColor = valueColor.Length > 0 ? valueColor : null;
+		row.Set(metric.Label, left, value, valueColor, barFraction, barColor, alertColor);
 	}
 
 	private void UpdateTotal()
@@ -441,9 +447,17 @@ internal sealed class UsageBoardController : IDisposable
 				Background = WidgetChrome.OptionalBackground(_appearance),
 				Justify = UiValue.Of(UiComponentJustify.Center),
 				Align = UiValue.Of(UiComponentAlignments.Center),
+				Gap = UiSize.FromBasis(0.02),
 				Padding = _safeArea,
 				Children =
 				[
+					new UiIcon
+					{
+						Key = "empty-icon",
+						Icon = UiValue.Of(UiIcons.Chart),
+						Size = WidgetChrome.TextSize(0.16 * _fontScale, 0.4, 28 * _fontScale),
+						Role = UiValue.Of(UiComponentTextRoles.Muted)
+					},
 					new UiTextRun
 					{
 						Key = "empty",
@@ -466,13 +480,19 @@ internal sealed class UsageBoardController : IDisposable
 			_rows.Add(new RowState(_rows.Count));
 		}
 
+		var rowScale = _fontScale * (_selections.Count switch
+		{
+			<= 2 => 1d,
+			<= 5 => 0.93d,
+			_ => 0.86d
+		});
 		var children = new List<UiElement>();
 		foreach (var row in _rows)
 		{
-			children.Add(row.Build(_fontFace, _fontScale));
+			children.Add(row.Build(_fontFace, rowScale));
 		}
 
-		children.Add(TotalRow(_fontFace, _fontScale));
+		children.Add(TotalRow(_fontFace, rowScale));
 
 		var board = new UiStack
 		{
@@ -527,16 +547,33 @@ internal sealed class UsageBoardController : IDisposable
 						Gap = UiSize.FromBasis(0.004),
 						Children =
 						[
-							new UiTextRun
+							new UiStack
 							{
-								Key = "total-label",
-								Text = UiText.From(() => _totalLabel.Value),
-								Size = WidgetChrome.TextSize(0.09 * scale, 0.5, 13 * scale),
-								Weight = UiValue.Of(UiComponentTextWeights.Bold),
-								Role = UiValue.Of(UiComponentTextRoles.Primary),
-								MaxLines = UiValue.Of(1),
-								Wrap = UiValue.Of(false),
-								FontFace = fontFace
+								Key = "total-heading",
+								Direction = UiValue.Of(UiComponentDirections.Horizontal),
+								Align = UiValue.Of(UiComponentAlignments.Center),
+								Gap = UiSize.FromBasis(0.012 * scale),
+								Children =
+								[
+									new UiIcon
+									{
+										Key = "total-icon",
+										Icon = UiValue.Of(UiIcons.Chart),
+										Size = WidgetChrome.TextSize(0.085 * scale, 0.5, 12 * scale),
+										Role = UiValue.Of(UiComponentTextRoles.Muted)
+									},
+									new UiTextRun
+									{
+										Key = "total-label",
+										Text = UiText.From(() => _totalLabel.Value),
+										Size = WidgetChrome.TextSize(0.09 * scale, 0.5, 13 * scale),
+										Weight = UiValue.Of(UiComponentTextWeights.Bold),
+										Role = UiValue.Of(UiComponentTextRoles.Primary),
+										MaxLines = UiValue.Of(1),
+										Wrap = UiValue.Of(false),
+										FontFace = fontFace
+									}
+								]
 							},
 							new UiTextRun
 							{
@@ -576,6 +613,8 @@ internal sealed class UsageBoardController : IDisposable
 		private readonly UiState<bool> _hasBar = new(false);
 		private readonly UiState<double> _barEnd = new(0);
 		private readonly UiState<string> _barColor = new(WidgetChrome.DefaultAccent);
+		private readonly UiState<bool> _hasAlert = new(false);
+		private readonly UiState<string> _alertColor = new(WidgetChrome.ErrorColor);
 
 		public RowState(int index)
 		{
@@ -584,12 +623,18 @@ internal sealed class UsageBoardController : IDisposable
 
 		public int Index { get; }
 
-		public void Set(string label, string sub, string value, string valueColor, double? barFraction = null, string? barColor = null)
+		public void Set(string label, string sub, string value, string valueColor, double? barFraction = null, string? barColor = null, string? alertColor = null)
 		{
 			_label.Set(label);
 			_sub.Set(sub);
 			_value.Set(value);
 			_valueColor.Set(valueColor);
+			_hasAlert.Set(!string.IsNullOrEmpty(alertColor));
+			if (!string.IsNullOrEmpty(alertColor))
+			{
+				_alertColor.Set(alertColor);
+			}
+
 			_hasBar.Set(barFraction is not null);
 			if (barFraction is { } fraction)
 			{
@@ -638,16 +683,39 @@ internal sealed class UsageBoardController : IDisposable
 								Gap = UiSize.FromBasis(0.004),
 								Children =
 								[
-									new UiTextRun
+									new UiStack
 									{
-										Key = $"row-{Index}-label",
-										Text = UiText.From(() => _label.Value),
-										Size = WidgetChrome.TextSize(0.085 * scale, 0.5, 13 * scale),
-										Weight = UiValue.Of(UiComponentTextWeights.SemiBold),
-										Role = UiValue.Of(UiComponentTextRoles.Primary),
-										MaxLines = UiValue.Of(1),
-										Wrap = UiValue.Of(false),
-										FontFace = fontFace
+										Key = $"row-{Index}-heading",
+										Direction = UiValue.Of(UiComponentDirections.Horizontal),
+										Align = UiValue.Of(UiComponentAlignments.Center),
+										Gap = UiSize.FromBasis(0.008 * scale),
+										Children =
+										[
+											new UiWhen
+											{
+												Key = $"row-{Index}-alert-wrap",
+												Condition = () => _hasAlert.Value,
+												Content = () => new UiIcon
+												{
+													Key = $"row-{Index}-alert",
+													Icon = UiValue.Of(UiIcons.AlertTriangle),
+													Size = WidgetChrome.TextSize(0.078 * scale, 0.5, 11 * scale),
+													Role = UiValue.Of(UiComponentTextRoles.Primary),
+													Color = UiValue.From(() => _alertColor.Value)
+												}
+											},
+											new UiTextRun
+											{
+												Key = $"row-{Index}-label",
+												Text = UiText.From(() => _label.Value),
+												Size = WidgetChrome.TextSize(0.085 * scale, 0.5, 13 * scale),
+												Weight = UiValue.Of(UiComponentTextWeights.SemiBold),
+												Role = UiValue.Of(UiComponentTextRoles.Primary),
+												MaxLines = UiValue.Of(1),
+												Wrap = UiValue.Of(false),
+												FontFace = fontFace
+											}
+										]
 									},
 									new UiTextRun
 									{

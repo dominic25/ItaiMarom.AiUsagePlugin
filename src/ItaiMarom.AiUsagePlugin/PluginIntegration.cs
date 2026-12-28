@@ -17,6 +17,7 @@ using MacroDeck.Sdk.Issues;
 using MacroDeck.Sdk.Ui;
 using MacroDeck.Sdk.Variables;
 using MacroDeck.Sdk.Widgets;
+using MacroDeck.Ui.Dsl;
 using MacroDeck.Ui.Model.Surfaces;
 using MacroDeck.Ui.Runtime;
 using MacroDeck.Ui.Widgets;
@@ -26,7 +27,7 @@ namespace ItaiMarom.AiUsagePlugin;
 
 /// <summary>
 /// The plugin's integration: owns the central usage service and exposes it as configuration flows,
-/// two widget types, variables, events, actions, issues and the hub page. Every surface reads the same
+/// four widget types, variables, events, actions, issues and the hub page. Every surface reads the same
 /// snapshot store, so widgets, variables, alerts and the page always agree.
 /// </summary>
 internal sealed class PluginIntegration : IPluginIntegration,
@@ -42,7 +43,13 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	private const string IssuePrefix = "connection-";
 	private const string HubPageId = "hub";
 
-	private static readonly string[] _widgetTypeIds = [UsageTileWidget.TypeId, UsageBoardWidget.TypeId];
+	private static readonly string[] _widgetTypeIds =
+	[
+		UsageTileWidget.TypeId,
+		UsageBoardWidget.TypeId,
+		UsageMeterWidget.TypeId,
+		UsageGaugesWidget.TypeId
+	];
 
 	private readonly ProviderRegistry _providers;
 	private readonly SnapshotStore _snapshots;
@@ -164,7 +171,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	public Task InitializeAsync(IWidgetTypeProviderContext context, CancellationToken cancellationToken = default)
 	{
-		_widgetTypes = [UsageTileWidget.Descriptor(), UsageBoardWidget.Descriptor()];
+		_widgetTypes = [UsageTileWidget.Descriptor(), UsageBoardWidget.Descriptor(), UsageMeterWidget.Descriptor(), UsageGaugesWidget.Descriptor()];
 		return RegisterWidgetTypesAsync(context, cancellationToken);
 	}
 
@@ -238,9 +245,13 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			UiWidgetSurface.IsConfigurationFor(surface, widgetTypeId) ||
 			(reportedId is not null && UiWidgetSurface.IsConfigurationFor(surface, reportedId)))
 		{
-			var root = widgetTypeId == UsageTileWidget.TypeId
-				? UsageTileWidget.BuildConfiguration(surface, _usage.Connections)
-				: UsageBoardWidget.BuildConfiguration(surface, _usage.Connections);
+			var root = widgetTypeId switch
+			{
+				UsageTileWidget.TypeId => UsageTileWidget.BuildConfiguration(surface, _usage.Connections),
+				UsageMeterWidget.TypeId => UsageMeterWidget.BuildConfiguration(surface, _usage.Connections),
+				UsageGaugesWidget.TypeId => UsageGaugesWidget.BuildConfiguration(surface, _usage.Connections),
+				_ => UsageBoardWidget.BuildConfiguration(surface, _usage.Connections)
+			};
 			return Task.FromResult<IUiSession?>(new UsageWidgetSession(new UiView(surface, root)));
 		}
 
@@ -277,20 +288,37 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	private UsageWidgetSession CreateWidgetSession(UiSurface surface, string widgetTypeId)
 	{
-		if (widgetTypeId == UsageTileWidget.TypeId)
+		var (root, update) = widgetTypeId switch
 		{
-			var controller = UsageTileWidget.BuildView(surface, _snapshots.Get, _time);
-			var view = new UiView(surface, controller.Root);
-			Action<Guid> onSnapshots = _ => controller.Update();
-			_snapshots.Changed += onSnapshots;
-			return new UsageWidgetSession(view, [() => _snapshots.Changed -= onSnapshots], controller.Update, TimeSpan.FromSeconds(30));
-		}
+			UsageTileWidget.TypeId => CreateController(UsageTileWidget.BuildView(surface, _snapshots.Get, _time)),
+			UsageMeterWidget.TypeId => CreateController(UsageMeterWidget.BuildView(surface, _snapshots.Get, _time)),
+			UsageGaugesWidget.TypeId => CreateController(UsageGaugesWidget.BuildView(surface, _snapshots.Get, _time)),
+			_ => CreateController(UsageBoardWidget.BuildView(surface, _snapshots.Get, _time))
+		};
+		var view = new UiView(surface, root);
+		Action<Guid> onSnapshots = _ => update();
+		_snapshots.Changed += onSnapshots;
+		return new UsageWidgetSession(view, [() => _snapshots.Changed -= onSnapshots], update, TimeSpan.FromSeconds(30));
+	}
 
-		var board = UsageBoardWidget.BuildView(surface, _snapshots.Get, _time);
-		var boardView = new UiView(surface, board.Root);
-		Action<Guid> onBoardSnapshots = _ => board.Update();
-		_snapshots.Changed += onBoardSnapshots;
-		return new UsageWidgetSession(boardView, [() => _snapshots.Changed -= onBoardSnapshots], board.Update, TimeSpan.FromSeconds(30));
+	private static (UiElement Root, Action Update) CreateController(UsageTileController controller)
+	{
+		return (controller.Root, controller.Update);
+	}
+
+	private static (UiElement Root, Action Update) CreateController(UsageBoardController controller)
+	{
+		return (controller.Root, controller.Update);
+	}
+
+	private static (UiElement Root, Action Update) CreateController(UsageMeterController controller)
+	{
+		return (controller.Root, controller.Update);
+	}
+
+	private static (UiElement Root, Action Update) CreateController(UsageGaugesController controller)
+	{
+		return (controller.Root, controller.Update);
 	}
 
 	private static UiSurface HubSurface()

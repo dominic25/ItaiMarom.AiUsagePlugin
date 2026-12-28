@@ -195,6 +195,10 @@ internal sealed class UsageTileController : IDisposable
 	private readonly UiState<bool> _hasTitle = new(false);
 	private readonly UiState<bool> _hasQualifier = new(false);
 	private readonly UiState<bool> _hasFooter = new(false);
+	private readonly UiState<string> _footerIcon = new(string.Empty);
+	private readonly UiState<bool> _hasFooterIcon = new(false);
+	private readonly UiState<string> _context = new(string.Empty);
+	private readonly UiState<bool> _hasContext = new(false);
 
 	public UsageTileController(
 		UiWidgetAppearanceValues appearance,
@@ -293,7 +297,9 @@ internal sealed class UsageTileController : IDisposable
 				Overline = snapshot.ConnectionName,
 				Value = UsageText.FailureTitle(snapshot.Failure),
 				Qualifier = snapshot.FailureMessage ?? string.Empty,
-				ValueColor = WidgetChrome.ErrorColor
+				ValueColor = WidgetChrome.ErrorColor,
+				Status = LocalizedTexts.Resolve(Strings.Widgets.Usage.ErrorPill()),
+				StatusColor = WidgetChrome.ErrorColor
 			};
 		}
 
@@ -322,13 +328,25 @@ internal sealed class UsageTileController : IDisposable
 		var resets = UsageText.ResetsInLine(metric, now);
 		var context = UsageText.ContextLine(metric);
 		string footer;
+		string footerIcon;
+		string contextLine;
 		if (stale && snapshot.FetchedAt is { } fetchedAt)
 		{
 			footer = LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(fetchedAt))));
+			footerIcon = UiIcons.Info;
+			contextLine = context;
+		}
+		else if (!string.IsNullOrEmpty(resets))
+		{
+			footer = resets;
+			footerIcon = UiIcons.Refresh;
+			contextLine = context;
 		}
 		else
 		{
-			footer = string.IsNullOrEmpty(resets) ? context : resets;
+			footer = context;
+			footerIcon = context.Length > 0 ? UiIcons.Info : string.Empty;
+			contextLine = string.Empty;
 		}
 
 		return new TileModel
@@ -338,6 +356,8 @@ internal sealed class UsageTileController : IDisposable
 			Value = BigValue(metric),
 			Qualifier = Qualifier(metric),
 			Footer = footer,
+			FooterIcon = footerIcon,
+			Context = contextLine,
 			HasGauge = fraction is not null,
 			Level = fraction ?? 0,
 			GaugeColor = gaugeColor,
@@ -362,6 +382,10 @@ internal sealed class UsageTileController : IDisposable
 		_hasQualifier.Set(!string.IsNullOrEmpty(model.Qualifier));
 		_footer.Set(model.Footer);
 		_hasFooter.Set(!string.IsNullOrEmpty(model.Footer));
+		_footerIcon.Set(model.FooterIcon);
+		_hasFooterIcon.Set(!string.IsNullOrEmpty(model.FooterIcon) && !string.IsNullOrEmpty(model.Footer));
+		_context.Set(model.Context);
+		_hasContext.Set(!string.IsNullOrEmpty(model.Context));
 		_status.Set(model.Status);
 		_showStatus.Set(!string.IsNullOrEmpty(model.Status));
 		_statusColor.Set(model.StatusColor);
@@ -461,7 +485,8 @@ internal sealed class UsageTileController : IDisposable
 						OverlineRun(scale, UiComponentAlignments.Start),
 						TitleRun(scale, UiComponentAlignments.Start),
 						StatusRun(scale, UiComponentAlignments.Start),
-						Footer(UiComponentAlignments.Start, scale)
+						Footer(UiComponentAlignments.Start, scale),
+						ContextRun(scale)
 					]
 				}
 			]
@@ -543,18 +568,33 @@ internal sealed class UsageTileController : IDisposable
 		{
 			Key = "status-wrap",
 			Condition = () => _showStatus.Value,
-			Content = () =>
+			Content = () => new UiStack
 			{
-				var run = Run(
-					"status",
-					() => _status.Value,
-					WidgetChrome.TextSize(0.07 * scale, 0.34, 11 * scale),
-					UiComponentTextRoles.Primary,
-					UiComponentTextWeights.Bold,
-					align,
-					wrap: false,
-					maxLines: 1);
-				return run with { Color = UiValue.From(() => _statusColor.Value) };
+				Key = "status-pill",
+				Direction = UiValue.Of(UiComponentDirections.Horizontal),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Justify = UiValue.Of(align == UiComponentAlignments.End ? UiComponentJustify.End : UiComponentJustify.Start),
+				Gap = UiSize.FromBasis(0.008 * scale),
+				Children =
+				[
+					new UiIcon
+					{
+						Key = "status-icon",
+						Icon = UiValue.Of(UiIcons.AlertTriangle),
+						Size = WidgetChrome.TextSize(0.075 * scale, 0.34, 12 * scale),
+						Role = UiValue.Of(UiComponentTextRoles.Primary),
+						Color = UiValue.From(() => _statusColor.Value)
+					},
+					Run(
+						"status",
+						() => _status.Value,
+						WidgetChrome.TextSize(0.07 * scale, 0.34, 11 * scale),
+						UiComponentTextRoles.Primary,
+						UiComponentTextWeights.Bold,
+						align,
+						wrap: false,
+						maxLines: 1) with { Color = UiValue.From(() => _statusColor.Value) }
+				]
 			}
 		};
 	}
@@ -565,13 +605,54 @@ internal sealed class UsageTileController : IDisposable
 		{
 			Key = "footer-wrap",
 			Condition = () => _hasFooter.Value,
+			Content = () => new UiStack
+			{
+				Key = "footer-row",
+				Direction = UiValue.Of(UiComponentDirections.Horizontal),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Justify = UiValue.Of(align == UiComponentAlignments.Center ? UiComponentJustify.Center : UiComponentJustify.Start),
+				Gap = UiSize.FromBasis(0.012 * scale),
+				Children =
+				[
+					new UiWhen
+					{
+						Key = "footer-icon-wrap",
+						Condition = () => _hasFooterIcon.Value,
+						Content = () => new UiIcon
+						{
+							Key = "footer-icon",
+							Icon = UiValue.From(() => _footerIcon.Value),
+							Size = WidgetChrome.TextSize(0.068 * scale, 0.5, 10 * scale),
+							Role = UiValue.Of(UiComponentTextRoles.Muted)
+						}
+					},
+					Run(
+						"footer",
+						() => _footer.Value,
+						WidgetChrome.TextSize(0.07 * scale, 0.5, 11 * scale),
+						UiComponentTextRoles.Muted,
+						UiComponentTextWeights.Regular,
+						align,
+						wrap: false,
+						maxLines: 1)
+				]
+			}
+		};
+	}
+
+	private UiWhen ContextRun(double scale)
+	{
+		return new UiWhen
+		{
+			Key = "context-wrap",
+			Condition = () => _hasContext.Value,
 			Content = () => Run(
-				"footer",
-				() => _footer.Value,
-				WidgetChrome.TextSize(0.07 * scale, 0.5, 11 * scale),
+				"context",
+				() => _context.Value,
+				WidgetChrome.TextSize(0.06 * scale, 0.5, 10 * scale),
 				UiComponentTextRoles.Muted,
 				UiComponentTextWeights.Regular,
-				align,
+				UiComponentAlignments.Start,
 				wrap: false,
 				maxLines: 1)
 		};
@@ -745,6 +826,10 @@ internal sealed class UsageTileController : IDisposable
 		public string Qualifier { get; init; } = string.Empty;
 
 		public string Footer { get; init; } = string.Empty;
+
+		public string FooterIcon { get; init; } = string.Empty;
+
+		public string Context { get; init; } = string.Empty;
 
 		public string Status { get; init; } = string.Empty;
 

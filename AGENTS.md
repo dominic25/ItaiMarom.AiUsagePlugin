@@ -4,7 +4,7 @@ This file must be kept up to date. When a rule here stops matching reality, or a
 work in this repository, update this file as part of that change rather than leaving it to drift.
 
 This repository is a **Macro Deck 3 out-of-process plugin** that tracks AI service usage across
-providers: two widget types, a hub page, config flows, variables, events, issues, actions and recorded
+providers: four widget types, a hub page, config flows, variables, events, issues, actions and recorded
 history. The user-facing guide is [README.md](README.md), the provider verification matrix is
 [VERIFICATION.md](VERIFICATION.md), and this file is the rule set for changing the code.
 
@@ -28,7 +28,7 @@ src/ItaiMarom.AiUsagePlugin/
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
                              session cookie / local sign-in), generic import/preview flow
-  Widgets/                   Usage Tile and Usage Board views, configuration and session adapter
+  Widgets/                   AI Usage Hub Tile, Board, Meter and Gauges views, configuration and session adapter
   Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
   Actions/                   refresh, export history, quick links, show hub
@@ -82,9 +82,12 @@ whether each point holds.
   `generatedAssets: false`: the plugin runs no inference, generates no content and its icon is
   hand-drawn. Do not generate icon or Store assets with AI.
 - Ids written in source are stored in user data. **Never rename them:**
-  - Widget type ids: `usage-tile`, `usage-board`.
+  - Widget type ids: `usage-tile`, `usage-board`, `usage-meter`, `usage-gauges`. Every widget display
+    name starts with `AI Usage Hub · ` so it is identifiable in the picker; rename display names only,
+    never these ids.
   - Widget data keys: `connection`, `metric`, `row1Connection`..`row8Connection`,
-    `row1Metric`..`row8Metric`, `showTotal`, `flows` and the standard appearance keys.
+    `row1Metric`..`row8Metric` (Board uses all eight rows; Gauges uses rows 1-4), `showTotal`, `flows`
+    and the standard appearance keys.
   - Action ids: `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`.
   - Event ids: `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
     `stale-data`, `provider-status`.
@@ -300,8 +303,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

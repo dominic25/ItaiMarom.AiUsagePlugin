@@ -39,22 +39,26 @@ public sealed class PluginIntegrationTests
 	}
 
 	[Test]
-	public async Task Both_widget_types_are_registered()
+	public async Task All_widget_types_are_registered_with_clear_ai_usage_hub_names()
 	{
 		var (harness, _) = await CreateInitializedAsync();
 		await using var _harness = harness;
 
-		Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Does.Contain(UsageTileWidget.TypeId));
-		Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Does.Contain(UsageBoardWidget.TypeId));
+		foreach (var id in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId, UsageMeterWidget.TypeId, UsageGaugesWidget.TypeId })
+		{
+			Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Does.Contain(id), id);
+			var descriptor = harness.Context.WidgetTypes.WidgetTypes[id];
+			Assert.That(LocalizedTexts.Resolve(descriptor.Name), Does.StartWith("AI Usage Hub · "), id);
+		}
 	}
 
 	[Test]
-	public async Task The_default_short_press_action_of_both_widgets_is_refresh()
+	public async Task The_default_short_press_action_of_all_widgets_is_refresh()
 	{
 		var (harness, _) = await CreateInitializedAsync();
 		await using var _harness = harness;
 
-		foreach (var id in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId })
+		foreach (var id in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId, UsageMeterWidget.TypeId, UsageGaugesWidget.TypeId })
 		{
 			var descriptor = harness.Context.WidgetTypes.WidgetTypes[id];
 			Assert.That(descriptor.DefaultShortPressAction?.ActionId, Is.EqualTo(Actions.RefreshUsageAction.ActionId), id);

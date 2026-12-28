@@ -8,7 +8,7 @@ using MacroDeck.Sdk.Actions;
 namespace ItaiMarom.AiUsagePlugin.Actions;
 
 /// <summary>
-/// Refreshes usage now. It is the default short-press action of both widgets: all connections, or one
+/// Refreshes usage now. It is the default short-press action of every widget: all connections, or one
 /// chosen connection. The central service coalesces the fetch with any in-flight poll and throttles
 /// repeated presses, so a deck cannot cause a request storm.
 /// </summary>

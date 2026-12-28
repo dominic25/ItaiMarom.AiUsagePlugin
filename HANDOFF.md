@@ -4,20 +4,40 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.7.1** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit, contract-harness and
+- Version **1.8.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit, contract-harness and
   integration tests under `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS,
   [VERIFICATION.md](VERIFICATION.md), NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified after the 1.7.1 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
-  (288 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (33 pass / 0 fail / 17 skip),
+- Verified after the 1.8.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
+  (298 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (required checks pass),
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.7.1 is installed and active (unsigned local build,
-  user-confirmed; 1.4.0–1.7.0 remain beside it). The log shows "Activated plugin ... version 1.7.1,
-  replacing 1.7.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
-  OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **Live in Macro Deck on this machine:** 1.7.1 was installed and active; 1.8.0 is built/validated in
+  `artifacts/` and needs the usual user-confirmed install. The 1.7.1 log shows `Loaded 1 connection(s)`
+  and **10 provided variables** for the existing OpenCode Go connection
+  (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **New in 1.8.0 (widget refresh and two new widgets, 4 widget types total):**
+  - All widget display names now start with **AI Usage Hub ·** so they are easy to find in the picker:
+    `AI Usage Hub · Tile` (`usage-tile`), `AI Usage Hub · Board` (`usage-board`), `AI Usage Hub · Meter`
+    (`usage-meter`, new) and `AI Usage Hub · Gauges` (`usage-gauges`, new). Type ids and stored data
+    keys are unchanged for existing widgets.
+  - Tile polish: status badge with alert icon, footer icon (refresh/info), separate context line in
+    wide layout, error pill status, alert icon state colors; existing node ids (`gauge`, `bar`,
+    `value`, `status`, `layout`, `wide`, etc.) and truthfulness rules preserved.
+  - Board polish: alert icon on stale/exhausted/error rows, chart icon on the total row and empty
+    state, adaptive typography scale for >2 rows and >5 rows; totals logic unchanged.
+  - `AI Usage Hub · Meter` (`UsageMeterWidget.cs`): one metric as a horizontal meter card with heading,
+    status badge with icon, big value + qualifier, slim range bar (only with a percentage), footer with
+    icon, responsive compact/wide layouts, static sample preview and picker config.
+  - `AI Usage Hub · Gauges` (`UsageGaugesWidget.cs`): up to four connection+metric pairs (`row1..row4`)
+    as compact rings in a one-column / two-column grid with per-cell value, qualifier, label, alert
+    icon, footer/context and truthful stale/error/missing states; static sample preview and picker
+    config.
+  - `PluginIntegration` registers and builds sessions/configuration for all four widgets; tests cover
+    all four registrations, default refresh action, sample previews, config views and new widget
+    states (298 tests total). `WidgetTests.cs`/`NewWidgetTests.cs` cover the new views.
 - **1.7.1 independent review fixes (four parallel read-only reviewer subagents):**
   - Poll loop busy-spin fixed: when a scheduled poll becomes due while a manual fetch is still in flight,
     the loop now awaits that in-flight fetch instead of spinning; in-flight fetches cancelled by removal
@@ -227,5 +247,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.0.macroDeckPlugin
 ```

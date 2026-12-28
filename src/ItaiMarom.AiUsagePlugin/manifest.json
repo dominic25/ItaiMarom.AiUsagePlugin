@@ -3,7 +3,7 @@
   "manifestVersion": 1,
   "id": "com.itaimarom.ai-usage-hub",
   "name": "AI Usage Hub",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Tracks AI service usage across providers in one Macro Deck plugin: widgets, variables, alerts, events, status, history, model catalogue and quick links. OpenCode Go and a generic HTTP/JSON connector are included, alongside experimental API-key, local CLI sign-in and browser-session provider adapters.",
   "icon": "Assets/icon.svg",
   "entrypoints": {
