@@ -34,26 +34,62 @@ connection you added:
 - **Groq (experimental):** `https://api.groq.com/openai/v1/models`.
 - **Z.AI (experimental):** `https://api.z.ai/api/monitor/usage/quota/limit`.
 - **Z.AI BigModel China (experimental):** `https://open.bigmodel.cn/api/monitor/usage/quota/limit`.
+- **Claude Code sign-in (experimental, no API key):** `https://api.anthropic.com/api/oauth/usage`, with
+  the OAuth access token Claude Code already stores in `~/.claude/.credentials.json` (or
+  `$CLAUDE_CONFIG_DIR/.credentials.json`) or the read-only macOS Keychain item `Claude Code-credentials`.
+- **Codex sign-in (experimental, no API key):** `https://chatgpt.com/backend-api/wham/usage`, with the
+  OAuth access token and account id the Codex CLI stores in `~/.codex/auth.json` (or
+  `$CODEX_HOME/auth.json`).
+- **Gemini CLI sign-in (experimental, no API key):** `https://oauth2.googleapis.com/token` (only when
+  the stored access token has expired; the refreshed token is kept in memory), then
+  `https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` and
+  `https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota`, with the Google OAuth credentials
+  the Gemini CLI stores in `~/.gemini/oauth_creds.json` (or `$GEMINI_CONFIG_DIR/oauth_creds.json`).
+- **Antigravity CLI (experimental, no API key):** the plugin makes no network request itself. It runs
+  the locally installed `agy --print /usage --print-timeout 20s --output-format json` (or
+  `agy usage --json`) command with `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the Antigravity CLI then contacts
+  its own provider using the sign-in it already holds.
+- **Claude web session (experimental, no API key):** `https://claude.ai/api/organizations` and
+  `https://claude.ai/api/organizations/{organizationId}/usage`, with the claude.ai session cookie you
+  paste into the encrypted secret field.
+- **ChatGPT web session (experimental, no API key):** `https://chatgpt.com/api/auth/session`,
+  `https://chatgpt.com/backend-api/wham/usage` and, when the session token carries no account claim,
+  `https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27`, with the chatgpt.com session cookie
+  you paste into the encrypted secret field.
 - **Status feeds (optional):** the Statuspage-compatible URL you entered for the generic connector, or
   the built-in verified Statuspage JSON feeds for OpenAI (`status.openai.com`), Anthropic
   (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`) and Vercel
   (`www.vercel-status.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.3` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.4` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
-inference key.
+inference key. For the two browser-session providers (Claude web session, ChatGPT web session) that
+same encrypted `apiKey` field holds the cookie you pasted; for the four local CLI sign-in providers it
+is unused. The local CLI sign-in providers read only the CLI-owned credential/state files named above
+(or run the CLI's read-only usage command) and never read conversation logs, prompts, history files or
+browser cookie databases.
 
 ## Credentials
 
 - API keys, tokens, cookies, basic-auth passwords and credentials extracted from a pasted cURL command
   are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for the built-in
-  key-based providers; `secret`, `extraSecretHeaders` and `extraQueryParams` for the generic connector).
+  key-based providers and the pasted session cookie of the browser-session providers; `secret`,
+  `extraSecretHeaders` and `extraQueryParams` for the generic connector).
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
+- Local CLI sign-in credentials (Claude Code credential file or Keychain item, Codex auth file, Gemini
+  CLI OAuth credentials) are read in memory only for the duration of a fetch. The plugin never copies
+  them into its configuration, never writes, refreshes or rotates the CLI's credential files, and never
+  logs them. A refreshed Gemini CLI access token is cached in memory only, for at most its stated
+  lifetime, and is discarded when the plugin stops; the credential file on disk is left unchanged. The
+  Antigravity provider runs the user's `agy` executable with fixed read-only usage arguments and does
+  not read or write its credentials.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
+  For the browser-session providers only the normalized Cookie header value is kept, in the encrypted
+  `apiKey` field.
 - Plain configuration fields (URL, method, header names, mapping JSON, request body, extra plain
   headers, quick links, status feed URL) are visible to anyone who can read Macro Deck's configuration.
   Do not put secrets in the request body, plain headers or URL; the setup flow rejects credential
@@ -72,6 +108,8 @@ inference key.
 
 - Raw provider responses.
 - Request headers, cookies or credentials in logs, errors or issues.
+- Local CLI credential contents: they are read only from where the CLI keeps them, never copied into
+  Macro Deck configuration, history or variables, and never written back.
 - Inferred, estimated or interpolated values. Missing metrics are shown as "Not supplied"; stale values
   are shown only with an explicit stale marker and timestamp; hard errors show the error state instead
   of an old number.

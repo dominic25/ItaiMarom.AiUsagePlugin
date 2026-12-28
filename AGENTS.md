@@ -21,9 +21,12 @@ src/ItaiMarom.AiUsagePlugin/
   Providers/                 adapter contracts, HTTP, OpenCode Go, generic JSON connector, cURL parser,
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
-                             Groq and Z.AI / BigModel adapters, Statuspage status feed
+                             Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Claude Code,
+                             Codex, Gemini CLI, Antigravity CLI), browser-session adapters (Claude web,
+                             ChatGPT web), SessionCookie/LocalSignIn helpers, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
-  ConfigFlow/                provider picker, key-based account flow, generic import/preview flow
+  ConfigFlow/                provider picker, account flow (API key / session cookie / local sign-in),
+                             generic import/preview flow
   Widgets/                   Usage Tile and Usage Board views, configuration and session adapter
   Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
@@ -93,7 +96,8 @@ whether each point holds.
     `..._text`, `..._reset`, `..._status` with `_2`, `_3` suffixes for collisions. Both the definition
     ids and the names can be stored in user profiles and templates.
   - Modal/dialog view ids: `hub`, `quick-links`, `history-export`; page id `hub`.
-  - Config entry keys: `provider`, `refreshSeconds`, `apiKey`; generic keys in `GenericKeys`
+  - Config entry keys: `provider`, `refreshSeconds`, `apiKey` (an API key, or for the browser-session
+    providers the pasted session cookie); generic keys in `GenericKeys`
     (`url`, `method`, `auth`, `headerName`, `queryParam`, `username`, `allowInsecureHttp`,
     `headersJson`, `body`, `mappingJson`, `metricId`.., `moreMetricsJson`, `modelsJson`, `linksJson`,
     `statusFeedUrl`; secrets `secret`, `extraSecretHeaders`, `extraQueryParams`).
@@ -107,10 +111,14 @@ whether each point holds.
   value and supplied limit (`MetricSnapshot.PercentFrom` / `WithDerivedPercent`), preferring a
   provider-supplied percentage; the clearly labelled computed total of selected board rows; and exact
   unit normalization where the provider documents the representation (Anthropic cost cents → currency
-  units by dividing by 100; xAI's inverted prepaid USD-cents ledger by negating and dividing by 100).
-  Never derive a percentage for a `remaining` metric and never sum provider buckets.
-- Never infer plan allowances from tier names or pricing, never estimate, never read local logs, never
-  count tokens, never convert currency, never make inference requests.
+  units by dividing by 100; xAI's inverted prepaid USD-cents ledger by negating and dividing by 100;
+  Gemini CLI / Antigravity `remainingFraction`/`remaining_fraction` 0..1 → remaining percent by
+  multiplying by 100). Never derive a percentage for a `remaining` metric, never invert a remaining
+  fraction into a used percentage, and never sum provider buckets.
+- Never infer plan allowances from tier names or pricing, never estimate, never read conversation logs
+  or browser cookie databases, never count tokens, never convert currency, never make inference
+  requests. Local CLI credential/state files may be read only for a local sign-in connection and only
+  read-only; a pasted browser session cookie is a credential the user chose to provide.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
 - A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
   successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
@@ -126,11 +134,38 @@ whether each point holds.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
-  Groq, Z.AI and Z.AI BigModel China are **experimental**: labelled in descriptor names, descriptions
-  and README, built from published API docs (or, for Z.AI, the coding-plan usage endpoint documented by
-  the provider's own usage tooling), and must not be advertised as live-verified until someone records
-  a live test.
-- Provider adapters never sum buckets, invent totals or convert currency. OpenAI reads single supplied
+  Groq, Z.AI, Z.AI BigModel China, Claude Code sign-in, Codex sign-in, Gemini CLI sign-in, Antigravity
+  CLI, Claude web session and ChatGPT web session are **experimental**: labelled in descriptor names,
+  descriptions and README, built from published API docs, provider CLI tooling or observed requests
+  (and, for Z.AI / the local adapters, the usage endpoints those tools call), and must not be
+  advertised as live-verified until someone records a live test. The Antigravity CLI adapter has a
+  publisher live check with the installed `agy` CLI on Windows (2026-12-28, Gemini weekly remaining
+  bucket), recorded in HANDOFF; it stays labelled experimental until verified across plans.
+- Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity) are `ProviderCredentialKind.LocalSignIn`:
+  no secret field, no key stored by the plugin, and the setup flow validates by running one read-only
+  fetch. They read only provider-owned credential/state files (`~/.claude/.credentials.json` or the
+  read-only macOS Keychain item, `~/.codex/auth.json`, `~/.gemini/oauth_creds.json`) or run the
+  provider's read-only usage command (`agy --print /usage --print-timeout 20s --output-format json`,
+  alternate `agy usage --json`) with `AGY_CLI_DISABLE_AUTO_UPDATE=true`, a bounded timeout, no shell,
+  and a fixed argument list. They never write, rotate or refresh credential files on disk (Gemini CLI
+  access-token refresh stays in memory only), never copy CLI tokens into plugin configuration, never
+  log file contents or process output, and never read conversation logs/history. Environment overrides
+  `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CONFIG_DIR`, `AGY_BIN` and `GOOGLE_CLOUD_PROJECT` are
+  honoured. The Claude Code credential is never refreshed by the plugin; an expired/empty token reports
+  sign-in required.
+- Browser-session providers (Claude web, ChatGPT web) are `ProviderCredentialKind.SessionCookie`: the
+  normalized Cookie header value is stored only in the encrypted `apiKey` secret field (no new config
+  key), a pasted cURL is parsed in memory by `CurlImportParser.TryExtractCookie` and only the cookie is
+  kept, and `SessionCookie.TryNormalize` rejects control characters and oversized values. They send the
+  cookie only to the provider's fixed host (claude.ai / chatgpt.com), never write rotated cookies back,
+  and keep ChatGPT web session tokens in memory only. Claude web picks one organization from
+  `/api/organizations` (preferring a paid-plan capability, never summing organizations); ChatGPT web
+  derives the account id from the session token JWT claims or the accounts/check endpoint.
+- Provider adapters never sum buckets, invent totals or convert currency. Gemini CLI and Antigravity
+  report quota buckets as supplied `remaining` percentages (fraction × 100) and never invert them into
+  used percentages; Claude Code / Claude web report the supplied usage percentages for the 5-hour,
+  weekly and scoped weekly windows; Codex / ChatGPT web report the supplied 5-hour, weekly and extra
+  rate-limit windows. OpenAI reads single supplied
   daily cost buckets (today and yesterday) and today's completions usage bucket, and omits a bucket
   with more than one result instead of adding results; it shows no monthly total. Anthropic uses the
   Analytics API without `group_by`/`time_bucket_width` so the provider returns one aggregate
@@ -138,10 +173,10 @@ whether each point holds.
   refused. Mistral reads `/v1/billing/budget` percentages and sends the key in `x-api-key` (and
   bearer). xAI uses a team-scoped Management API key: validation resolves the team id, an
   organization-scoped key without a legacy team id is refused, and the inverted prepaid USD-cents
-  ledger total is negated and divided by 100. Four providers whose only usage/cost data needs OAuth
-  (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line items
-  (Together, Fireworks) stay out of the built-in list; the generic connector covers any single
-  endpoint field.
+  ledger total is negated and divided by 100. Providers whose usage/cost data needs OAuth outside a CLI
+  sign-in (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line
+  items (Together, Fireworks) have no API-key adapter; Gemini is covered by the Gemini CLI sign-in and
+  Antigravity CLI adapters, and the generic connector covers any single endpoint field.
 - Groq reads only documented rate-limit response headers from `GET /openai/v1/models` (requests/day,
   tokens/minute) and never shows spend. Z.AI/BigModel send the raw API key in `Authorization` (no
   `Bearer` prefix, as that endpoint requires). MiniMax pay-as-you-go and OpenAI use the encrypted
@@ -239,8 +274,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

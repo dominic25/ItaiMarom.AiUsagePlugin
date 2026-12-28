@@ -66,6 +66,31 @@ internal static class MetricCatalogue
 					new KnownMetric("requests.month", LocalizedTexts.Resolve(Strings.Providers.Anthropic.RequestsThisMonth()), "requests", false)
 				];
 
+			case ClaudeCodeProvider.ProviderId:
+			case ClaudeWebProvider.ProviderId:
+				return
+				[
+					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.FiveHour()), "%", false),
+					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.Weekly()), "%", false)
+				];
+
+			case CodexProvider.ProviderId:
+			case ChatGptWebProvider.ProviderId:
+				return
+				[
+					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.Codex.FiveHour()), "%", false),
+					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.Codex.Weekly()), "%", false)
+				];
+
+			case AntigravityProvider.ProviderId:
+				return
+				[
+					new KnownMetric("gemini-5h", LocalizedTexts.Resolve(Strings.Providers.Antigravity.GeminiFiveHour()), "%", false),
+					new KnownMetric("gemini-weekly", LocalizedTexts.Resolve(Strings.Providers.Antigravity.GeminiWeekly()), "%", false),
+					new KnownMetric("3p-5h", LocalizedTexts.Resolve(Strings.Providers.Antigravity.ThirdPartyFiveHour()), "%", false),
+					new KnownMetric("3p-weekly", LocalizedTexts.Resolve(Strings.Providers.Antigravity.ThirdPartyWeekly()), "%", false)
+				];
+
 			case MistralProvider.ProviderId:
 				return
 				[

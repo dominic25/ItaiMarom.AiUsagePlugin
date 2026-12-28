@@ -4,60 +4,92 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.3.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.4.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (240 tests),
-  `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (passes; full project
-  suite also passes), `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors,
-  0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0,
-  CLI 3.0.0, all used MacroDeck packages allowed; blocked packages: empty.
-- **Installed and live in Macro Deck:** unsigned local build 1.3.0 is active (1.0.0–1.2.0 remain
-  beside it). The OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go")
-  loaded and the host registered **10 provided variables** on 1.3.0: `ai_usage_opencode_go_status`,
-  `_rolling`, `_rolling_text`, `_rolling_reset`, `_weekly`, `_weekly_text`, `_weekly_reset`, `_monthly`,
-  `_monthly_text`, `_monthly_reset`, with live values and countdowns (e.g. rolling 7% resets in 3h 16m,
-  weekly 4% resets in 6d 5h, monthly 43% resets in 22d 21h, status OK at last check).
+- Verified after the 1.4.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
+  (265 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (and the
+  full project suite), `macrodeck-plugin build`, `inspect` and `validate --level publication`
+  (0 errors, 0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum
+  SDK 3.0.0, all used Macro Deck packages allowed; blocked packages: empty.
+- **Live in Macro Deck on this machine:** 1.3.0 was installed and verified live with the OpenCode Go
+  connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go"), which registered 10 eager
+  variables. 1.4.0 needs the usual user-confirmed unsigned-plugin install before its live check.
+- **New in 1.4.0:** six experimental no-API-key providers (23 descriptors total):
+  - Local CLI sign-in (`ProviderCredentialKind.LocalSignIn`): **Claude Code sign-in** (`claude-code`),
+    **Codex sign-in** (`codex`), **Gemini CLI sign-in** (`gemini-cli`), **Antigravity CLI**
+    (`antigravity`). No secret is stored by the plugin.
+  - Browser session cookie (`ProviderCredentialKind.SessionCookie`): **Claude web session**
+    (`claude-web`), **ChatGPT web session** (`chatgpt-web`). The normalized Cookie header (or the
+    Cookie extracted from a pasted cURL in memory) is stored in the existing encrypted `apiKey` field.
+  - Setup flow asks for an API key, a session cookie or nothing depending on the descriptor; local
+    sign-in validates with one read-only fetch; session cookies validate against the provider.
+  - `LocalSignIn` helper reads CLI credential/state files read-only and runs bounded argument-list
+    subprocesses; `SessionCookie` normalizes cookie headers/cURL pastes; `CurlImportParser.TryExtractCookie`
+    extracts only the cookie.
+- **Live probe on 2026-12-28 with the publisher's local setup (read-only, no secrets printed):**
+  - **Antigravity CLI:** succeeded through `~/.gemini/bin/agy.exe` (not on PATH; the `usage --json`
+    subcommand is unsupported on this build, the `--print /usage --print-timeout 20s --output-format
+    json` fallback returned `SUCCESS`), one bucket `gemini-weekly` = 100 % remaining, reset
+    2027-04-01. `agy.exe` lives at `%USERPROFILE%\.gemini\bin\agy.exe`.
+  - **Gemini CLI:** the stored token was expired; the in-memory refresh returned HTTP 200 and
+    `loadCodeAssist` returned HTTP 200 with `allowedTiers`/`ineligibleTiers`/`isWorkspaceUser`, but
+    `retrieveUserQuota` returned HTTP 403 "You do not have a valid license of this product" because
+    the account is not eligible for Gemini Code Assist quota. The adapter reports Not entitled (HTTP
+    403); the happy-path quota read still needs an eligible account.
+  - **Claude Code:** `~/.claude/.credentials.json` exists but its `accessToken` is empty (and
+    `expiresAt` is 0), so the adapter reports Sign-in failed with `claude-code-sign-in-required`; no
+    request was sent. Needs a real signed-in Claude Code token for an endpoint live check.
+  - **Codex:** no `~/.codex/auth.json` on this machine; not live-checked.
+  - **Claude web / ChatGPT web:** no browser cookies were captured for testing; not live-checked.
 - **Test profile created via the `macro-deck` MCP tools:** profile **AI Usage Hub Demo**
   (`27743520-76c4-479d-a8c6-752f570b2bb1`, 4 rows x 5 columns, order 5), default folder **AI Usage**
-  (`8a0c5311-3f21-4d57-8bcd-fce878bba489`, 7 widgets bound to the live OpenCode Go connection):
-  2x2 tiles for rolling and weekly, a 1x2 tall monthly tile, a 3x2 Usage Board with the three meters,
-  two 1x1 tiles with accent colours, and a 2x1 wide monthly tile. Ready for screenshots/marketing
-  material; live values depend on the user's account.
-- **Not yet done:** live checks of the experimental adapters (OpenAI, Anthropic, Mistral, xAI, Kimi,
-  Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
-  Groq, Z.AI, BigModel), Store screenshots/listing, Creator Portal project link, first tagged release.
-  No credentials were entered or needed for the automated tests.
+  (`8a0c5311-3f21-4d57-8bcd-fce878bba489`, 7 widgets bound to the live OpenCode Go connection): 2x2
+  tiles for rolling and weekly, a 1x2 tall monthly tile, a 3x2 Usage Board with the three meters, two
+  1x1 tiles with accent colours, and a 2x1 wide monthly tile. Ready for screenshots/marketing material.
+- **Not yet done:** live checks of the experimental adapters with real credentials/eligible accounts
+  (OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go,
+  MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, BigModel; Claude Code, Codex, Gemini CLI
+  quota, Claude web, ChatGPT web), Store screenshots/listing, Creator Portal project link, first tagged
+  release. No credentials were needed for the automated tests.
 
 ## What ships
 
-- **Providers (17 descriptors):** OpenCode Go (reference adapter, live-tested by the publisher: usage
-  + models), Generic HTTP/JSON connector (bearer/header/query/basic/cookie/custom auth, cURL-assisted
-  setup with in-memory parsing only, JSON-path mapping, preview, optional models mapping, optional
-  Statuspage status feed), and **experimental** adapters clearly labelled in picker, descriptor and
-  README: OpenAI (Admin API daily cost buckets + today's usage; no summed monthly total), Anthropic
-  (Analytics API month aggregate, cents normalized to USD), Mistral AI (`/v1/billing/budget`
-  percentages), xAI (team-scoped Management key prepaid balance, inverted cents ledger normalized to
-  USD), Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM,
-  OpenRouter, DeepSeek, Synthetic, Groq (rate-limit headers + models), Z.AI and Z.AI BigModel China
-  (coding-plan quota monitor). Provider adapters never sum buckets or convert currency.
+- **Providers (23 descriptors):** OpenCode Go (reference adapter, live-tested: usage + models), Generic
+  HTTP/JSON connector (bearer/header/query/basic/cookie/custom auth, cURL-assisted setup with in-memory
+  parsing only, JSON-path mapping, preview, optional models mapping, optional Statuspage status feed),
+  and **experimental** adapters clearly labelled in picker, descriptor and README: OpenAI (Admin API
+  daily cost buckets + today's usage; no summed monthly total), Anthropic (Analytics API month
+  aggregate, cents normalized to USD), Mistral AI (`/v1/billing/budget` percentages), xAI (team-scoped
+  Management key prepaid balance, inverted cents ledger normalized to USD), Moonshot Kimi, Vercel AI
+  Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM, OpenRouter, DeepSeek, Synthetic,
+  Groq (rate-limit headers + models), Z.AI and Z.AI BigModel China (coding-plan quota monitor), Claude
+  Code sign-in (`/api/oauth/usage`, local credential file / macOS Keychain), Codex sign-in
+  (`chatgpt.com/backend-api/wham/usage`, `~/.codex/auth.json`), Gemini CLI sign-in (Cloud Code Assist
+  `loadCodeAssist` + `retrieveUserQuota`, `~/.gemini/oauth_creds.json`, in-memory token refresh),
+  Antigravity CLI (`agy` read-only usage command), Claude web session (`claude.ai/api/organizations` +
+  `/usage` with pasted cookie), ChatGPT web session (`chatgpt.com/api/auth/session` + `wham/usage` with
+  pasted cookie). Provider adapters never sum buckets or convert currency.
 - **Widgets:** `usage-tile` (theme-aware ring gauge, value/qualifier inside the ring, reset countdown
   footer, safe-area padding, responsive wide layout, amber from 80% used / red at 100% or limit
   reached) and `usage-board` (up to 8 compact rows with slim percentage bars, reset countdowns,
   threshold colours, optional guarded computed total), standard appearance, flows, default short-press
   `refresh-usage`, sample previews that read nothing live.
 - **Provider status feeds:** verified built-in Statuspage JSON feeds for OpenAI, Anthropic, Mistral AI,
-  Groq and Vercel AI Gateway, plus the generic connector's explicit `statusFeedUrl`.
+  Groq and Vercel AI Gateway, plus the generic connector's explicit `statusFeedUrl`. Claude Code /
+  Claude web inherit the Anthropic feed; Codex / ChatGPT web inherit the OpenAI feed.
 - **Hub page** (`hub`): status, usage, provider status, models, quick links, read-only credential
   inventory, recorded history with JSON export window.
-- **Variables:** eager variables per configured connection and documented metric
+- **Variables:** eager variables per configured connection and static/documented metric
   (`ai_usage_<connectionSlug>_<metricSlug>`, `..._text`, `..._reset`, `..._status`; declaration ids
   `ai-usage-<connectionGuidN>-<metricSlug>[-text|-reset]`, `...-status`, capped at 256) usable directly
   in any widget/template, plus the **AI Usage** catalog with stable resource ids
   (`<connectionGuid>/<metricId>`, `.../text`, `.../reset`, `<connectionGuid>/status`) for live-only
-  metrics. Reset variables refresh every 60 seconds. `InitializeAsync` notifies declaration changes;
-  snapshot changes request an early variable read.
+  metrics (for example Gemini CLI per-model quota buckets). Reset variables refresh every 60 seconds.
+  `InitializeAsync` notifies declaration changes; snapshot changes request an early variable read.
+  Antigravity declares its four documented bucket ids statically; Claude Code/Claude web and
+  Codex/ChatGPT web declare `five_hour` and `weekly`.
 - **Events:** `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
   `stale-data`, `provider-status` (push, optional notification).
 - **Actions:** `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`. No prompt, inference,
@@ -69,9 +101,10 @@ Last updated: 2026-12-28
 
 ## Before the first release
 
-1. **Live-check the experimental adapters** with real keys entered in the encrypted API key field, or
-   keep them labelled experimental and excluded from the Store listing's tested claims. Record results
-   in release notes. OpenCode Go has already been live-tested by the publisher.
+1. **Live-check the experimental adapters** with real keys entered in the encrypted API key field or
+   real signed-in CLIs/cookies, and record results in release notes. OpenCode Go has already been
+   live-tested by the publisher; Antigravity CLI has a recorded local live check (Gemini weekly bucket
+   only). Keep the rest labelled experimental and out of any Store listing's tested claims until then.
 2. **Store assets:** capture real screenshots from the running plugin using the **AI Usage Hub Demo**
    profile (tiles, board, hub page, generic setup preview, history export) into `store/` and write the
    listing. Assets must not be AI-generated; the icon is hand-drawn.
@@ -87,10 +120,14 @@ Last updated: 2026-12-28
   repository is `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
 - Installing an unsigned local build into the running app needs the user to confirm Macro Deck's
   install prompt after `Start-Process <artifact>.macroDeckPlugin` (or `macrodeck-plugin run`).
-- .NET SDK 10 is available; the Macro Deck CLI was pinned back to 3.0.5 (`dotnet tool uninstall
-  --global MacroDeck.Plugin.Cli` then `dotnet tool install --global MacroDeck.Plugin.Cli --version
-  3.0.5`) to match `Directory.Packages.props`. Do not leave `DOTNET_ROOT` pointing at
-  `C:\Users\itaim\.dotnet` on this machine; the CLI runs with the default `C:\Program Files\dotnet`.
+- .NET SDK 10 is available; the Macro Deck CLI is pinned to 3.0.5 to match `Directory.Packages.props`.
+  Do not leave `DOTNET_ROOT` pointing at `C:\Users\itaim\.dotnet` on this machine; the CLI runs with the
+  default `C:\Program Files\dotnet`.
+- Local CLI state on this machine: `~/.gemini/bin/agy.exe` exists (not on PATH; `agy --print /usage
+  --output-format json` works, `agy usage --json` is rejected by this build); `~/.gemini/oauth_creds.json`
+  exists (refresh works, quota returns 403 for the current account); `~/.claude/.credentials.json`
+  exists with an empty access token; no `~/.codex/auth.json` and no `claude`/`codex`/`gemini` commands
+  on PATH.
 - Commands:
 
 ```powershell
@@ -98,5 +135,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
 ```

@@ -676,7 +676,13 @@ public sealed class AdditionalProviderTests
 			ProviderRegistry.Groq(),
 			ProviderRegistry.MiniMax(),
 			ProviderRegistry.MiniMaxAdmin(),
-			ProviderRegistry.MartLlm()
+			ProviderRegistry.MartLlm(),
+			ProviderRegistry.ClaudeCode(),
+			ProviderRegistry.Codex(),
+			ProviderRegistry.GeminiCli(),
+			ProviderRegistry.Antigravity(),
+			ProviderRegistry.ClaudeWeb(),
+			ProviderRegistry.ChatGptWeb()
 		};
 
 		Assert.Multiple(() =>
@@ -692,6 +698,13 @@ public sealed class AdditionalProviderTests
 
 		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), new ManualTimeProvider(_now));
 		Assert.That(registry.Descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(registry.Descriptors.Count));
-		Assert.That(registry.Descriptors.Count, Is.EqualTo(17));
+		Assert.That(registry.Descriptors.Count, Is.EqualTo(23));
+		Assert.That(registry.FindDescriptor(ClaudeCodeProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.FindDescriptor(CodexProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.FindDescriptor(GeminiCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.FindDescriptor(AntigravityProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.FindDescriptor(ClaudeWebProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.SessionCookie));
+		Assert.That(registry.FindDescriptor(ChatGptWebProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.SessionCookie));
+		Assert.That(registry.FindDescriptor(OpenCodeGoProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));
 	}
 }

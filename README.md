@@ -44,11 +44,14 @@ history. One plugin, one integration, as many saved connections as you need.
 - Only provider-supplied values are shown. The only arithmetic allowed is a percentage derived from a
   supplied used value and a supplied limit (a percentage supplied by the provider is always preferred);
   the clearly labelled computed sum of selected board rows; and exact unit normalization where a
-  provider reports a figure in minor units or an inverted ledger sign (Anthropic cents → USD, xAI
-  inverted prepaid cents → USD), which the adapter documents. Provider buckets are never summed into a
-  total that the provider did not return.
-- Plan allowances are never inferred from tier names or prices, tokens are never counted locally and
-  local logs are never read. No billable inference request is ever made to obtain rate-limit data.
+  provider reports a figure in another documented representation (Anthropic cents → USD, xAI inverted
+  prepaid cents → USD, Gemini CLI / Antigravity remaining fractions 0..1 → remaining percentage, which
+  is never turned into a used percentage), which the adapter documents. Provider buckets are never
+  summed into a total that the provider did not return.
+- Plan allowances are never inferred from tier names or prices, tokens are never counted locally,
+  conversation logs are never read and browser cookie databases are never accessed. Local CLI
+  credentials are read only when you add a local sign-in connection and only for that fetch. No billable
+  inference request is ever made to obtain rate-limit data.
 - Provider units, currency, window, scope and direction (`used` vs `remaining`) are preserved as
   supplied. Currency is never converted.
 - Countdowns ("Resets in 2h 15m") are clock differences to a provider-supplied reset time. Warning
@@ -81,6 +84,12 @@ history. One plugin, one integration, as many saved connections as you need.
 | **Groq** | `GET https://api.groq.com/openai/v1/models` (response headers and model list) | **Experimental.** Requests-per-day and tokens-per-minute remaining/limit from Groq's documented rate-limit headers; API keys expose no spend or balance. Built from published API docs; not yet live-verified. |
 | **Z.AI** | `GET https://api.z.ai/api/monitor/usage/quota/limit` | **Experimental.** Coding-plan 5-hour and weekly quota percentages and tool-call quota, using the endpoint Z.AI's own coding-plan usage tools call. Built from Z.AI coding-plan usage documentation; not yet live-verified. |
 | **Z.AI BigModel China** | `GET https://open.bigmodel.cn/api/monitor/usage/quota/limit` | **Experimental.** Same coding-plan quota fields on the China region host, using a BigModel API key. Built from published documentation; not yet live-verified. |
+| **Claude Code sign-in** | `GET https://api.anthropic.com/api/oauth/usage` (token from Claude Code's own credential file or macOS Keychain) | **Experimental, no API key.** Reads the OAuth sign-in Claude Code already stores on this computer (read only; never refreshed or written by the plugin) and shows the supplied 5-hour, weekly and per-model weekly limits. Credential file is never copied, logged or stored by the plugin; conversation logs are never read. Built from the OAuth usage endpoint observed in Claude Code tooling; not yet live-verified by the publisher (the publisher's machine had no active Claude Code token). |
+| **Codex sign-in** | `GET https://chatgpt.com/backend-api/wham/usage` (token from `~/.codex/auth.json`) | **Experimental, no API key.** Reads the Codex CLI's stored sign-in (read only) and shows the supplied 5-hour and weekly windows, extra rate limits and plan. Credentials are never refreshed, written, logged or copied; conversation logs are never read. Built from the endpoint the Codex CLI uses; not yet live-verified. |
+| **Gemini CLI sign-in** | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `POST ...:retrieveUserQuota` (token from `~/.gemini/oauth_creds.json`; expired tokens refreshed in memory via `oauth2.googleapis.com/token`) | **Experimental, no API key.** Reads the Google sign-in the Gemini CLI already stores (read only, file never rewritten) and shows the supplied remaining quota per model from Gemini Code Assist. Requires an account eligible for Gemini CLI / Code Assist quota; an ineligible account reports Not entitled (HTTP 403). Built from the endpoint the Gemini CLI uses; token refresh and project lookup were live-checked by the publisher, but the quota read could not be verified with an eligible account. |
+| **Antigravity CLI** | Local command `agy --print /usage --print-timeout 20s --output-format json` (alternate `agy usage --json`); no plugin HTTP request | **Experimental, no API key.** Runs the read-only usage command of the Antigravity CLI installed and signed in on this computer and maps the supplied remaining quota buckets. The plugin never reads or writes credentials. Live-checked by the publisher on Windows on 2026-12-28 with the installed CLI: it returned the Gemini weekly quota (100 % remaining). Still labelled experimental until verified across plans. |
+| **Claude web session** | `GET https://claude.ai/api/organizations`, `GET https://claude.ai/api/organizations/{id}/usage` (pasted browser session cookie) | **Experimental, no API key.** Paste the claude.ai `Cookie` header (or a cURL copied from the dashboard). The cookie is stored encrypted in Macro Deck's secret field and sent only to claude.ai. Shows the supplied 5-hour, weekly and per-model weekly limits. The endpoint is unofficial, sessions expire after a few weeks and bot-check cookies may be required; not yet live-verified. |
+| **ChatGPT web session** | `GET https://chatgpt.com/api/auth/session`, `GET /backend-api/wham/usage` (optional `GET /backend-api/accounts/check/v4-2023-04-27`) with a pasted browser session cookie | **Experimental, no API key.** Paste the chatgpt.com `Cookie` header (or a cURL copied from the dashboard). The cookie is stored encrypted and sent only to chatgpt.com; the session token is kept in memory for the fetch. Shows the supplied 5-hour and weekly windows, extra rate limits and plan. The endpoints are unofficial; the session expires and the site may answer non-browser clients with a bot challenge; not yet live-verified. |
 
 Experimental providers are labelled "(experimental)" in the picker, descriptor and README. They are
 provided as best-effort adapters from published documentation; anything they cannot read is reported as
@@ -89,12 +98,14 @@ unsupported by the Store listing's tested scope. The generic connector covers ot
 
 **Providers that cannot be read honestly with this integration model are not built in.** A Google
 Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
-service account); Azure OpenAI usage and cost live in Azure Cost Management with OAuth credentials;
-Together and Fireworks return paginated line items or daily buckets that would need summing. This
-plugin never sums provider buckets into a total it was not given, so those are left to the generic
-connector when a single endpoint field is available; they are not faked by estimation. OpenAI is the
-one big provider that only returns daily buckets, so its adapter shows today's and yesterday's supplied
-buckets and today's token counts rather than inventing a monthly total.
+service account), so Gemini is covered by the **Gemini CLI sign-in** (Cloud Code Assist quota for
+eligible accounts) and the **Antigravity CLI** instead of an API-key adapter; the AI Studio web
+dashboard has no stable public endpoint. Azure OpenAI usage and cost live in Azure Cost Management with
+OAuth credentials; Together and Fireworks return paginated line items or daily buckets that would need
+summing. This plugin never sums provider buckets into a total it was not given, so those are left to the
+generic connector when a single endpoint field is available; they are not faked by estimation. OpenAI
+is the one big provider that only returns daily buckets, so its adapter shows today's and yesterday's
+supplied buckets and today's token counts rather than inventing a monthly total.
 
 ### OpenCode Go
 
@@ -193,6 +204,64 @@ dashboard requests that use a session cookie or bearer token instead of an API k
    saving. A hard failure (authentication, entitlement, unexpected response) returns to the request
    step with the reason and keeps your draft; a temporary failure lets you save anyway so the
    connection can retry.
+
+### No-API-key providers: local CLI sign-in and browser sessions
+
+These providers avoid API keys entirely. All six are **experimental** and labelled so in the picker and
+descriptions. You opt in by adding a connection for one of them; nothing is read until you do.
+
+**Local CLI sign-in** (Claude Code, Codex, Gemini CLI, Antigravity):
+
+1. Install and sign in with the provider's own CLI on this computer (Claude Code, Codex CLI, Gemini
+   CLI, or the Antigravity CLI `agy`). Sign in with your normal plan; API-key logins carry no plan
+   limits.
+2. In the AI Usage Hub integration setup choose the matching sign-in provider and a connection name.
+   No key field is shown; the setup flow validates by reading usage once.
+3. Each poll reads only what is needed from the CLI's own state, read only:
+   - **Claude Code:** `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`), with a
+     read-only macOS Keychain fallback (`Claude Code-credentials`), then
+     `GET https://api.anthropic.com/api/oauth/usage`. Expired or empty tokens report "Sign-in failed"
+     until you sign in with Claude Code again; the plugin never refreshes or writes the file.
+   - **Codex:** `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`), then
+     `GET https://chatgpt.com/backend-api/wham/usage`. The account id comes from the file or the
+     token's own claims.
+   - **Gemini CLI:** `~/.gemini/oauth_creds.json` (or `$GEMINI_CONFIG_DIR/oauth_creds.json`). An expired
+     access token is refreshed with the Gemini CLI's public OAuth client in memory only; the file is
+     never rewritten. The project comes from `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_PROJECT_ID` or
+     `loadCodeAssist`, then `retrieveUserQuota` returns the remaining quota per model. An account
+     without a Gemini Code Assist license reports **Not entitled** (HTTP 403), which is the provider's
+     answer, not an estimate.
+   - **Antigravity CLI:** runs the user's `agy` executable with `--print /usage --print-timeout 20s
+     --output-format json` (or `usage --json` on builds that support it) with auto-update disabled
+     (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
+     `PATH`, then `~/.gemini/bin/agy(.exe)`. The plugin never reads or writes Antigravity credentials;
+     the CLI performs its own authenticated request.
+4. The plugin never writes credential files, never copies CLI tokens into its own configuration, never
+   logs them and never reads conversation logs or other CLI history files. Remote endpoints are only
+   read when a local sign-in connection exists.
+
+**Browser session cookie** (Claude web, ChatGPT web, plus the generic connector):
+
+1. Sign in to the provider's own dashboard in your browser.
+2. Copy the `Cookie` request header from a dashboard request (developer tools → Network) or use
+   **Copy as cURL** on that request.
+3. In setup choose **Claude web session** or **ChatGPT web session** and paste it into the **Session
+   cookie** field. A cURL paste is parsed in memory; only the Cookie header value is kept, in Macro
+   Deck's encrypted `apiKey` secret field. The raw cURL paste is never stored or logged.
+4. The session cookie is sent only to that provider's host. The plugin never rotates or writes cookies
+   back to your browser, and expired sessions report **Sign-in failed** until you paste a fresh cookie.
+   - **Claude web session:** discovers one organization from `GET https://claude.ai/api/organizations`
+     (preferring a paid-plan capability) and reads `GET
+     https://claude.ai/api/organizations/{orgId}/usage` with the
+     `anthropic-client-platform: web_claude_ai` header. Never sums across organizations.
+   - **ChatGPT web session:** calls `GET https://chatgpt.com/api/auth/session` to obtain the web
+     session token, derives the ChatGPT account id from the token (or `GET
+     https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27` as a fallback) and reads `GET
+     https://chatgpt.com/backend-api/wham/usage`. The site may answer non-browser clients with a bot
+     challenge; that is reported as an error rather than retried around.
+5. For any other dashboard (or if these fixed adapters stop matching), the **Generic HTTP/JSON**
+   connector does the same job with a pasted cURL or `Cookie` header and a JSON mapping; see the
+   connector section above.
 
 ### Experimental adapters
 
@@ -367,15 +436,20 @@ problem. A transient failure on data that was previously fetched is a warning-le
 ## Privacy and security
 
 See [PRIVACY.md](PRIVACY.md). In short: the plugin talks only to the provider endpoints you configure,
-has no backend and no telemetry, keeps credentials only in Macro Deck's encrypted config secret fields,
-never logs secrets or response bodies, never follows redirects, caps response size and time, and
+has no backend and no telemetry, keeps API keys and pasted session cookies only in Macro Deck's
+encrypted config secret fields, reads local CLI sign-in files read-only without copying or rewriting
+them, never logs secrets or response bodies, never follows redirects, caps response size and time, and
 persists only extracted values and bounded history through Macro Deck's integration storage.
 
 ## Requirements
 
 - Macro Deck 3 (3.0.0 or newer).
 - .NET 10 runtime (supplied by Macro Deck).
-- No separate helper process, browser extension or CLI.
+- No browser extension is needed. API-key and generic connections need no separate software. The
+  experimental local sign-in providers additionally require the matching CLI (Claude Code, Codex,
+  Gemini CLI or Antigravity CLI) installed and signed in on the same computer; the Antigravity provider
+  runs that CLI's read-only usage command. Session-cookie providers only need a cookie you paste from
+  your browser.
 
 ## Building and testing
 
@@ -389,8 +463,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

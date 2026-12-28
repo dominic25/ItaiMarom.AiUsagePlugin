@@ -244,6 +244,84 @@
   <data name="Providers.Anthropic.RequestsThisMonth" xml:space="preserve">
     <value>Requests this month (UTC)</value>
   </data>
+  <data name="Providers.ClaudeCode.Name" xml:space="preserve">
+    <value>Claude Code sign-in (experimental)</value>
+  </data>
+  <data name="Providers.ClaudeCode.Description" xml:space="preserve">
+    <value>Experimental: reads the OAuth sign-in that Claude Code already stores on this computer (credential file or macOS Keychain, read only) and calls Anthropic's OAuth usage endpoint. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is needed; the plugin never writes or refreshes the credential and never reads conversation logs. The endpoint is unofficial and may change without notice.</value>
+  </data>
+  <data name="Providers.ClaudeCode.FiveHour" xml:space="preserve">
+    <value>5-hour limit</value>
+  </data>
+  <data name="Providers.ClaudeCode.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.ClaudeCode.WeeklyModelLimit" xml:space="preserve">
+    <value>{model} weekly limit</value>
+  </data>
+  <data name="Providers.Codex.Name" xml:space="preserve">
+    <value>Codex sign-in (experimental)</value>
+  </data>
+  <data name="Providers.Codex.Description" xml:space="preserve">
+    <value>Experimental: reads the sign-in that the Codex CLI already stores on this computer (read only) and calls the ChatGPT usage endpoint the Codex CLI uses. Shows the supplied 5-hour and weekly windows, any extra rate limits and the plan. No API key is needed; the plugin never writes credentials and never reads conversation logs. The endpoint is unofficial and may change without notice.</value>
+  </data>
+  <data name="Providers.Codex.FiveHour" xml:space="preserve">
+    <value>5-hour limit</value>
+  </data>
+  <data name="Providers.Codex.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.Codex.PrimaryWindow" xml:space="preserve">
+    <value>Primary window</value>
+  </data>
+  <data name="Providers.Codex.SecondaryWindow" xml:space="preserve">
+    <value>Secondary window</value>
+  </data>
+  <data name="Providers.Codex.ExtraLimit" xml:space="preserve">
+    <value>{name}: {window}</value>
+  </data>
+  <data name="Providers.GeminiCli.Name" xml:space="preserve">
+    <value>Gemini CLI sign-in (experimental)</value>
+  </data>
+  <data name="Providers.GeminiCli.Description" xml:space="preserve">
+    <value>Experimental: reads the Google sign-in that the Gemini CLI already stores on this computer (read only), refreshes an expired access token in memory only and calls the Cloud Code Assist quota endpoint the Gemini CLI uses. Shows the supplied remaining quota per model. No API key is needed; credential files are never written and conversation logs are never read. The endpoint is internal and may change without notice.</value>
+  </data>
+  <data name="Providers.GeminiCli.ModelRemaining" xml:space="preserve">
+    <value>{model} remaining</value>
+  </data>
+  <data name="Providers.Antigravity.Name" xml:space="preserve">
+    <value>Antigravity CLI (experimental)</value>
+  </data>
+  <data name="Providers.Antigravity.Description" xml:space="preserve">
+    <value>Experimental: runs the read-only usage command of the Antigravity CLI (agy) that is installed and signed in on this computer and maps the supplied remaining quotas. No API key is needed and the plugin never reads or writes credentials. Requires agy on PATH, in the user's .gemini/bin folder or set in AGY_BIN; its output format may change between versions.</value>
+  </data>
+  <data name="Providers.Antigravity.BucketRemaining" xml:space="preserve">
+    <value>{group} {limit} remaining</value>
+  </data>
+  <data name="Providers.Antigravity.GeminiFiveHour" xml:space="preserve">
+    <value>Gemini 5-hour remaining</value>
+  </data>
+  <data name="Providers.Antigravity.GeminiWeekly" xml:space="preserve">
+    <value>Gemini weekly remaining</value>
+  </data>
+  <data name="Providers.Antigravity.ThirdPartyFiveHour" xml:space="preserve">
+    <value>Third-party 5-hour remaining</value>
+  </data>
+  <data name="Providers.Antigravity.ThirdPartyWeekly" xml:space="preserve">
+    <value>Third-party weekly remaining</value>
+  </data>
+  <data name="Providers.ClaudeWeb.Name" xml:space="preserve">
+    <value>Claude web session (experimental)</value>
+  </data>
+  <data name="Providers.ClaudeWeb.Description" xml:space="preserve">
+    <value>Experimental: uses a claude.ai session cookie you paste from your signed-in browser (stored encrypted) to read the same organization usage endpoint the Claude web usage page calls. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is needed; the session expires after a few weeks. The endpoint is unofficial and may change without notice.</value>
+  </data>
+  <data name="Providers.ChatGptWeb.Name" xml:space="preserve">
+    <value>ChatGPT web session (experimental)</value>
+  </data>
+  <data name="Providers.ChatGptWeb.Description" xml:space="preserve">
+    <value>Experimental: uses a chatgpt.com session cookie you paste from your signed-in browser (stored encrypted) to read the same 5-hour and weekly usage windows the Codex CLI shows. No API key is needed; the session expires and the site may block non-browser requests with a bot challenge. The endpoints are unofficial and may change without notice.</value>
+  </data>
   <data name="Providers.Mistral.Name" xml:space="preserve">
     <value>Mistral AI (experimental)</value>
   </data>
@@ -1066,8 +1144,14 @@
   <data name="Setup.Name.Required" xml:space="preserve">
     <value>Enter a name for this connection.</value>
   </data>
+  <data name="Setup.LocalSignIn.Failed" xml:space="preserve">
+    <value>Could not read usage with the local sign-in: {reason}</value>
+  </data>
+  <data name="Setup.LocalSignIn.Instructions" xml:space="preserve">
+    <value>No API key is stored. Sign in with the provider's CLI on this computer first. The plugin reads that existing sign-in read only; it never writes credentials or reads conversation logs.</value>
+  </data>
   <data name="Setup.Provider.Description" xml:space="preserve">
-    <value>Where does this connection read usage from? OpenCode Go and the generic HTTP/JSON connector are live-tested; providers marked experimental are built from published API documentation and not yet live-verified.</value>
+    <value>Where does this connection read usage from? OpenCode Go and the generic HTTP/JSON connector are live-tested. API-key providers marked experimental, local CLI sign-in providers and browser-session providers are built from provider documentation or observed requests and not yet live-verified.</value>
   </data>
   <data name="Setup.Provider.Label" xml:space="preserve">
     <value>Provider</value>
@@ -1086,6 +1170,21 @@
   </data>
   <data name="Setup.Refresh.Range" xml:space="preserve">
     <value>Enter a number between {min} and {max} seconds.</value>
+  </data>
+  <data name="Setup.SessionCookie.Description" xml:space="preserve">
+    <value>Paste the Cookie header value from your signed-in browser session, or a Copy as cURL request from the provider's own dashboard. Stored encrypted by Macro Deck and only sent to the provider when usage is read; the raw cURL paste is never stored or logged.</value>
+  </data>
+  <data name="Setup.SessionCookie.Invalid" xml:space="preserve">
+    <value>That is not a usable session cookie. Paste the Cookie header value or a cURL command copied from the provider's dashboard.</value>
+  </data>
+  <data name="Setup.SessionCookie.Label" xml:space="preserve">
+    <value>Session cookie</value>
+  </data>
+  <data name="Setup.SessionCookie.Rejected" xml:space="preserve">
+    <value>The provider rejected this session: {reason}</value>
+  </data>
+  <data name="Setup.SessionCookie.Required" xml:space="preserve">
+    <value>Paste the session cookie.</value>
   </data>
   <data name="Setup.UnknownStep" xml:space="preserve">
     <value>Unknown setup step.</value>

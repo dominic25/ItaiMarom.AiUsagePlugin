@@ -121,7 +121,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		}
 
 		var name = FlowInput.Text(input, NameKey)?.Trim() ?? string.Empty;
-		var rawKey = FlowInput.Text(input, ApiKeyField);
+		var rawSecret = descriptor.Credential == ProviderCredentialKind.LocalSignIn ? null : FlowInput.Text(input, ApiKeyField);
 		var refresh = ReadRefresh(input, descriptor, out var refreshError);
 		_state.Name = name;
 		_state.RefreshSeconds = refresh;
@@ -136,31 +136,6 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			return FieldError(AccountStepDefinition(descriptor), RefreshKey, Strings.Setup.Refresh.Range(Literal(FlowInput.Invariant(descriptor.MinimumRefreshSeconds)), Literal("86400")));
 		}
 
-		var masked = rawKey == Masked;
-		var key = masked ? null : rawKey?.Trim();
-		if (!masked && string.IsNullOrEmpty(key))
-		{
-			return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Required());
-		}
-
-		if (key is not null)
-		{
-			var candidate = new ProviderConnection
-			{
-				Id = Guid.NewGuid(),
-				Name = name,
-				ProviderId = descriptor.Id,
-				Secrets = new Dictionary<string, string>(StringComparer.Ordinal) { [ConnectionKeys.ApiKey] = key }
-			};
-
-			var result = await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
-			if (!result.Succeeded && !result.Failure.IsTransient())
-			{
-				var reason = DescribeFailure(result.Failure, result.FailureDetail);
-				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Rejected(Literal(reason)));
-			}
-		}
-
 		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
 		{
 			[ProviderKey] = ConfigFlowValue.Plain(descriptor.Id),
@@ -168,9 +143,76 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			[RefreshKey] = ConfigFlowValue.Plain(FlowInput.Invariant(refresh))
 		};
 
-		if (key is not null)
+		if (descriptor.Credential == ProviderCredentialKind.LocalSignIn)
 		{
-			values[ApiKeyField] = ConfigFlowValue.Secret(key);
+			var candidate = new ProviderConnection
+			{
+				Id = Guid.NewGuid(),
+				Name = name,
+				ProviderId = descriptor.Id
+			};
+
+			var result = await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+			if (!result.Succeeded && !result.Failure.IsTransient())
+			{
+				var reason = DescribeFailure(result.Failure, result.FailureDetail);
+				return ConfigFlowResult.Error(AccountStepDefinition(descriptor), Strings.Setup.LocalSignIn.Failed(Literal(reason)));
+			}
+
+			return ConfigFlowResult.Complete(name, values);
+		}
+
+		var masked = rawSecret == Masked;
+		string? secret;
+		if (descriptor.Credential == ProviderCredentialKind.SessionCookie)
+		{
+			if (masked)
+			{
+				secret = null;
+			}
+			else if (string.IsNullOrWhiteSpace(rawSecret))
+			{
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.SessionCookie.Required());
+			}
+			else if (!SessionCookie.TryNormalize(rawSecret, out var normalized))
+			{
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.SessionCookie.Invalid());
+			}
+			else
+			{
+				secret = normalized;
+			}
+		}
+		else
+		{
+			secret = masked ? null : rawSecret?.Trim();
+			if (!masked && string.IsNullOrEmpty(secret))
+			{
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Required());
+			}
+		}
+
+		if (secret is not null)
+		{
+			var candidate = new ProviderConnection
+			{
+				Id = Guid.NewGuid(),
+				Name = name,
+				ProviderId = descriptor.Id,
+				Secrets = new Dictionary<string, string>(StringComparer.Ordinal) { [ConnectionKeys.ApiKey] = secret }
+			};
+
+			var result = await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+			if (!result.Succeeded && !result.Failure.IsTransient())
+			{
+				var reason = DescribeFailure(result.Failure, result.FailureDetail);
+				var message = descriptor.Credential == ProviderCredentialKind.SessionCookie
+					? Strings.Setup.SessionCookie.Rejected(Literal(reason))
+					: Strings.Setup.ApiKey.Rejected(Literal(reason));
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, message);
+			}
+
+			values[ApiKeyField] = ConfigFlowValue.Secret(secret);
 		}
 
 		return ConfigFlowResult.Complete(name, values);
@@ -600,15 +642,31 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			? LocalizedText.FromLiteral(LocalizedTexts.Resolve(descriptor.Description) + " " + LocalizedTexts.Resolve(Strings.Setup.ApiKey.Experimental()))
 			: descriptor.Description;
 
+		ActionParameter[] credentialFields = descriptor.Credential switch
+		{
+			ProviderCredentialKind.LocalSignIn => [],
+			ProviderCredentialKind.SessionCookie =>
+			[
+				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.SessionCookie.Label(), description: Strings.Setup.SessionCookie.Description())
+			],
+			_ =>
+			[
+				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.ApiKey.Label(), description: Strings.Setup.ApiKey.Description())
+			]
+		};
+
 		return new ConfigFlowStep
 		{
 			StepId = AccountStep,
 			Title = Strings.Setup.Account.Title(),
 			Description = description,
+			Instructions = descriptor.Credential == ProviderCredentialKind.LocalSignIn
+				? [new ConfigFlowInstruction { Text = Strings.Setup.LocalSignIn.Instructions() }]
+				: [],
 			Fields =
 			[
 				ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name),
-				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.ApiKey.Label(), description: Strings.Setup.ApiKey.Description())
+				.. credentialFields
 			],
 			AdvancedFields =
 			[

@@ -38,6 +38,12 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(Generic(), new GenericJsonProvider(httpClientFactory, time)),
 			new ProviderEntry(OpenAi(), new OpenAiProvider(httpClientFactory, time)),
 			new ProviderEntry(Anthropic(), new AnthropicProvider(httpClientFactory, time)),
+			new ProviderEntry(ClaudeCode(), new ClaudeCodeProvider(httpClientFactory, time)),
+			new ProviderEntry(Codex(), new CodexProvider(httpClientFactory, time)),
+			new ProviderEntry(GeminiCli(), new GeminiCliProvider(httpClientFactory, time)),
+			new ProviderEntry(Antigravity(), new AntigravityProvider()),
+			new ProviderEntry(ClaudeWeb(), new ClaudeWebProvider(httpClientFactory, time)),
+			new ProviderEntry(ChatGptWeb(), new ChatGptWebProvider(httpClientFactory, time)),
 			new ProviderEntry(Mistral(), new MistralProvider(httpClientFactory, time)),
 			new ProviderEntry(Xai(), new XaiProvider(httpClientFactory, time)),
 			new ProviderEntry(Kimi(), new KimiProvider(httpClientFactory, time)),
@@ -156,6 +162,106 @@ internal sealed class ProviderRegistry
 			ApiKeysUrl = "https://platform.claude.com/settings/admin-keys",
 			StatusPageUrl = "https://status.anthropic.com/",
 			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor ClaudeCode()
+	{
+		return new ProviderDescriptor
+		{
+			Id = ClaudeCodeProvider.ProviderId,
+			DisplayName = Strings.Providers.ClaudeCode.Name(),
+			Description = Strings.Providers.ClaudeCode.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://claude.ai/",
+			UsageDashboardUrl = "https://claude.ai/settings/usage",
+			StatusPageUrl = "https://status.anthropic.com/",
+			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor Codex()
+	{
+		return new ProviderDescriptor
+		{
+			Id = CodexProvider.ProviderId,
+			DisplayName = Strings.Providers.Codex.Name(),
+			Description = Strings.Providers.Codex.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://chatgpt.com/",
+			StatusPageUrl = "https://status.openai.com/",
+			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor GeminiCli()
+	{
+		return new ProviderDescriptor
+		{
+			Id = GeminiCliProvider.ProviderId,
+			DisplayName = Strings.Providers.GeminiCli.Name(),
+			Description = Strings.Providers.GeminiCli.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://gemini.google.com/"
+		};
+	}
+
+	internal static ProviderDescriptor Antigravity()
+	{
+		return new ProviderDescriptor
+		{
+			Id = AntigravityProvider.ProviderId,
+			DisplayName = Strings.Providers.Antigravity.Name(),
+			Description = Strings.Providers.Antigravity.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 120,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://antigravity.google/"
+		};
+	}
+
+	internal static ProviderDescriptor ClaudeWeb()
+	{
+		return new ProviderDescriptor
+		{
+			Id = ClaudeWebProvider.ProviderId,
+			DisplayName = Strings.Providers.ClaudeWeb.Name(),
+			Description = Strings.Providers.ClaudeWeb.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.SessionCookie,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://claude.ai/",
+			UsageDashboardUrl = "https://claude.ai/settings/usage",
+			StatusPageUrl = "https://status.anthropic.com/",
+			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor ChatGptWeb()
+	{
+		return new ProviderDescriptor
+		{
+			Id = ChatGptWebProvider.ProviderId,
+			DisplayName = Strings.Providers.ChatGptWeb.Name(),
+			Description = Strings.Providers.ChatGptWeb.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.SessionCookie,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://chatgpt.com/",
+			StatusPageUrl = "https://status.openai.com/",
+			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
 		};
 	}
 
