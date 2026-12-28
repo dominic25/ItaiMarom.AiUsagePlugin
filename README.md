@@ -406,7 +406,9 @@ templates as `{{ vars.<name> }}`.
 For a connection named "My Go" the names follow:
 
 - `ai_usage_my_go_rolling` - numeric value in provider units (percent for percent-only meters), with the
-  `%` unit and percentage semantic kind when the provider reports a percentage.
+  `%` unit and percentage semantic kind when the provider reports a percentage. For remaining-percent
+  metrics (Gemini CLI, Antigravity, Copilot percent fallback) the number is the supplied remaining
+  percent, never a used percent.
 - `ai_usage_my_go_rolling_text` - the formatted value text, for example `30% used`.
 - `ai_usage_my_go_rolling_reset` - time until the provider-supplied reset time, for example `2h 15m`
   (refreshed every minute while connected; unavailable when the provider gave no reset time).

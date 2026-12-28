@@ -14,11 +14,10 @@ Last updated: 2026-12-28
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.7.0 was installed and active (unsigned local build,
-  user-confirmed; 1.4.0–1.6.1 remain beside it); 1.7.1 is built/validated in `artifacts/` and needs the
-  usual user-confirmed install. The 1.7.0 log shows `Loaded 1 connection(s)` and **10 provided
-  variables** for the existing OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named
-  "OpenCode Go").
+- **Live in Macro Deck on this machine:** 1.7.1 is installed and active (unsigned local build,
+  user-confirmed; 1.4.0–1.7.0 remain beside it). The log shows "Activated plugin ... version 1.7.1,
+  replacing 1.7.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
+  OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
 - **1.7.1 independent review fixes (four parallel read-only reviewer subagents):**
   - Poll loop busy-spin fixed: when a scheduled poll becomes due while a manual fetch is still in flight,
     the loop now awaits that in-flight fetch instead of spinning; in-flight fetches cancelled by removal
