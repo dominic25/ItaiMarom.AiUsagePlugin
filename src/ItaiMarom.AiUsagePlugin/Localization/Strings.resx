@@ -322,6 +322,39 @@
   <data name="Providers.ChatGptWeb.Description" xml:space="preserve">
     <value>Experimental: uses a chatgpt.com session cookie you paste from your signed-in browser (stored encrypted) to read the same 5-hour and weekly usage windows the Codex CLI shows. No API key is needed; the session expires and the site may block non-browser requests with a bot challenge. The endpoints are unofficial and may change without notice.</value>
   </data>
+  <data name="Providers.GitHubCopilot.Name" xml:space="preserve">
+    <value>GitHub Copilot (experimental)</value>
+  </data>
+  <data name="Providers.GitHubCopilot.Description" xml:space="preserve">
+    <value>Experimental: reads the GitHub CLI (gh) sign-in on this computer (or GH_TOKEN / GITHUB_TOKEN when set) read only, keeps the token in memory only for the request and calls the GitHub Copilot user endpoint the Copilot clients use. Shows the plan and the supplied remaining premium request, chat and completion quotas. No API key is needed; the token is never stored, copied or logged. Requires GitHub CLI signed in with an account that has Copilot. The endpoint is unofficial and may change without notice.</value>
+  </data>
+  <data name="Providers.GitHubCopilot.PremiumRequestsRemaining" xml:space="preserve">
+    <value>Premium requests remaining</value>
+  </data>
+  <data name="Providers.GitHubCopilot.ChatRequestsRemaining" xml:space="preserve">
+    <value>Chat requests remaining</value>
+  </data>
+  <data name="Providers.GitHubCopilot.CompletionsRemaining" xml:space="preserve">
+    <value>Completions remaining</value>
+  </data>
+  <data name="Providers.GitHubCopilot.WindowMonthly" xml:space="preserve">
+    <value>Monthly quota</value>
+  </data>
+  <data name="Providers.Cursor.Name" xml:space="preserve">
+    <value>Cursor (experimental)</value>
+  </data>
+  <data name="Providers.Cursor.Description" xml:space="preserve">
+    <value>Experimental: uses a cursor.com session cookie you paste from your signed-in browser (stored encrypted) to read the same usage summary the Cursor dashboard calls. Shows the supplied total, auto-model and API-model usage percentages and the billing-cycle reset. No API key is needed; the session expires and the dashboard endpoint is unofficial and may change without notice.</value>
+  </data>
+  <data name="Providers.Cursor.TotalUsage" xml:space="preserve">
+    <value>Total usage</value>
+  </data>
+  <data name="Providers.Cursor.AutoUsage" xml:space="preserve">
+    <value>Auto model usage</value>
+  </data>
+  <data name="Providers.Cursor.ApiUsage" xml:space="preserve">
+    <value>API model usage</value>
+  </data>
   <data name="Providers.Mistral.Name" xml:space="preserve">
     <value>Mistral AI (experimental)</value>
   </data>

@@ -82,6 +82,22 @@ internal static class MetricCatalogue
 					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.Codex.Weekly()), "%", false)
 				];
 
+			case GitHubCopilotProvider.ProviderId:
+				return
+				[
+					new KnownMetric("premium_interactions", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.PremiumRequestsRemaining()), "requests", false),
+					new KnownMetric("chat", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.ChatRequestsRemaining()), "requests", false),
+					new KnownMetric("completions", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.CompletionsRemaining()), "requests", false)
+				];
+
+			case CursorProvider.ProviderId:
+				return
+				[
+					new KnownMetric("total", LocalizedTexts.Resolve(Strings.Providers.Cursor.TotalUsage()), "%", false),
+					new KnownMetric("auto", LocalizedTexts.Resolve(Strings.Providers.Cursor.AutoUsage()), "%", false),
+					new KnownMetric("api", LocalizedTexts.Resolve(Strings.Providers.Cursor.ApiUsage()), "%", false)
+				];
+
 			case AntigravityProvider.ProviderId:
 				return
 				[

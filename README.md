@@ -84,12 +84,14 @@ history. One plugin, one integration, as many saved connections as you need.
 | **Groq** | `GET https://api.groq.com/openai/v1/models` (response headers and model list) | **Experimental.** Requests-per-day and tokens-per-minute remaining/limit from Groq's documented rate-limit headers; API keys expose no spend or balance. Built from published API docs; not yet live-verified. |
 | **Z.AI** | `GET https://api.z.ai/api/monitor/usage/quota/limit` | **Experimental.** Coding-plan 5-hour and weekly quota percentages and tool-call quota, using the endpoint Z.AI's own coding-plan usage tools call. Built from Z.AI coding-plan usage documentation; not yet live-verified. |
 | **Z.AI BigModel China** | `GET https://open.bigmodel.cn/api/monitor/usage/quota/limit` | **Experimental.** Same coding-plan quota fields on the China region host, using a BigModel API key. Built from published documentation; not yet live-verified. |
-| **Claude Code sign-in** | `GET https://api.anthropic.com/api/oauth/usage` (token from Claude Code's own credential file or macOS Keychain) | **Experimental, no API key.** Reads the OAuth sign-in Claude Code already stores on this computer (read only; never refreshed or written by the plugin) and shows the supplied 5-hour, weekly and per-model weekly limits. Credential file is never copied, logged or stored by the plugin; conversation logs are never read. Built from the OAuth usage endpoint observed in Claude Code tooling; not yet live-verified by the publisher (the publisher's machine had no active Claude Code token). |
+| **Claude Code sign-in** | `GET https://api.anthropic.com/api/oauth/usage` (token from Claude Code's own credential file or macOS Keychain; expired tokens refreshed in memory via `platform.claude.com/v1/oauth/token`) | **Experimental, no API key.** Reads the OAuth sign-in Claude Code already stores on this computer (read only; the credential file is never rewritten by the plugin) and shows the supplied 5-hour, weekly and per-model weekly limits. An expired or empty access token is refreshed in memory only with Claude Code's public OAuth client. Credential file is never copied, logged or stored by the plugin; conversation logs are never read. Built from the OAuth usage endpoint observed in Claude Code tooling; not yet live-verified by the publisher (the publisher's machine had no active Claude Code token). |
 | **Codex sign-in** | `GET https://chatgpt.com/backend-api/wham/usage` (token from `~/.codex/auth.json`) | **Experimental, no API key.** Reads the Codex CLI's stored sign-in (read only) and shows the supplied 5-hour and weekly windows, extra rate limits and plan. Credentials are never refreshed, written, logged or copied; conversation logs are never read. Built from the endpoint the Codex CLI uses; not yet live-verified. |
 | **Gemini CLI sign-in** | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `POST ...:retrieveUserQuota` (token from `~/.gemini/oauth_creds.json`; expired tokens refreshed in memory via `oauth2.googleapis.com/token`) | **Experimental, no API key.** Reads the Google sign-in the Gemini CLI already stores (read only, file never rewritten) and shows the supplied remaining quota per model from Gemini Code Assist. Requires an account eligible for Gemini CLI / Code Assist quota; an ineligible account reports Not entitled (HTTP 403). Built from the endpoint the Gemini CLI uses; token refresh and project lookup were live-checked by the publisher, but the quota read could not be verified with an eligible account. |
 | **Antigravity CLI** | Local command `agy --print /usage --print-timeout 20s --output-format json` (alternate `agy usage --json`); no plugin HTTP request | **Experimental, no API key.** Runs the read-only usage command of the Antigravity CLI installed and signed in on this computer and maps the supplied remaining quota buckets. The plugin never reads or writes credentials. Live-checked by the publisher on Windows on 2026-12-28 with the installed CLI: it returned the Gemini weekly quota (100 % remaining). Still labelled experimental until verified across plans. |
 | **Claude web session** | `GET https://claude.ai/api/organizations`, `GET https://claude.ai/api/organizations/{id}/usage` (pasted browser session cookie) | **Experimental, no API key.** Paste the claude.ai `Cookie` header (or a cURL copied from the dashboard). The cookie is stored encrypted in Macro Deck's secret field and sent only to claude.ai. Shows the supplied 5-hour, weekly and per-model weekly limits. The endpoint is unofficial, sessions expire after a few weeks and bot-check cookies may be required; not yet live-verified. |
 | **ChatGPT web session** | `GET https://chatgpt.com/api/auth/session`, `GET /backend-api/wham/usage` (optional `GET /backend-api/accounts/check/v4-2023-04-27`) with a pasted browser session cookie | **Experimental, no API key.** Paste the chatgpt.com `Cookie` header (or a cURL copied from the dashboard). The cookie is stored encrypted and sent only to chatgpt.com; the session token is kept in memory for the fetch. Shows the supplied 5-hour and weekly windows, extra rate limits and plan. The endpoints are unofficial; the session expires and the site may answer non-browser clients with a bot challenge; not yet live-verified. |
+| **GitHub Copilot** | `GET https://api.github.com/copilot_internal/user` (token from `gh auth token`, or `GH_TOKEN` / `GITHUB_TOKEN` when set) | **Experimental, no AI API key.** Reads the GitHub CLI (`gh`) sign-in on this computer (read only; token kept in memory only for the request, never stored, copied or logged) and shows the plan plus the supplied remaining premium request, chat and completion quotas. Pools the plan does not include (`has_quota: false`) are omitted rather than shown as zero. Requires GitHub CLI signed in with an account that has Copilot. Live-checked by the publisher on 2026-12-28 with `gh` CLI: plan `individual`, chat 200/200 and completions 2000/2000 remaining. Still labelled experimental until verified across plans. |
+| **Cursor** | `GET https://cursor.com/api/usage-summary` (pasted cursor.com session cookie) | **Experimental, no API key.** Paste the cursor.com `Cookie` header (`WorkosCursorSessionToken=...`) or a cURL copied from the dashboard; a bare `WorkosCursorSessionToken` value is accepted too. The cookie is stored encrypted and sent only to cursor.com. Shows the supplied total, auto-model and API-model usage percentages and the billing-cycle reset. The dashboard endpoint is unofficial and may change; not yet live-verified. |
 
 Experimental providers are labelled "(experimental)" in the picker, descriptor and README. They are
 provided as best-effort adapters from published documentation; anything they cannot read is reported as
@@ -210,18 +212,21 @@ dashboard requests that use a session cookie or bearer token instead of an API k
 These providers avoid API keys entirely. All six are **experimental** and labelled so in the picker and
 descriptions. You opt in by adding a connection for one of them; nothing is read until you do.
 
-**Local CLI sign-in** (Claude Code, Codex, Gemini CLI, Antigravity):
+**Local CLI sign-in** (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot):
 
 1. Install and sign in with the provider's own CLI on this computer (Claude Code, Codex CLI, Gemini
-   CLI, or the Antigravity CLI `agy`). Sign in with your normal plan; API-key logins carry no plan
-   limits.
+   CLI, the Antigravity CLI `agy`, or GitHub CLI `gh auth login` for Copilot). Sign in with your normal
+   plan; API-key logins carry no plan limits.
 2. In the AI Usage Hub integration setup choose the matching sign-in provider and a connection name.
-   No key field is shown; the setup flow validates by reading usage once.
+   No secret field is shown; the setup flow validates by reading usage once.
 3. Each poll reads only what is needed from the CLI's own state, read only:
    - **Claude Code:** `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`), with a
      read-only macOS Keychain fallback (`Claude Code-credentials`), then
-     `GET https://api.anthropic.com/api/oauth/usage`. Expired or empty tokens report "Sign-in failed"
-     until you sign in with Claude Code again; the plugin never refreshes or writes the file.
+     `GET https://api.anthropic.com/api/oauth/usage`. If the access token is empty or expired and the
+     refresh token is still valid, the plugin refreshes it in memory only with Claude Code's public
+     OAuth client (`platform.claude.com/v1/oauth/token`) and never writes the credential file. A
+     rejected or expired refresh token reports "Sign-in failed" until you sign in with Claude Code
+     again.
    - **Codex:** `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`), then
      `GET https://chatgpt.com/backend-api/wham/usage`. The account id comes from the file or the
      token's own claims.
@@ -236,18 +241,24 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
      (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
      `PATH`, then `~/.gemini/bin/agy(.exe)`. The plugin never reads or writes Antigravity credentials;
      the CLI performs its own authenticated request.
+   - **GitHub Copilot:** runs `gh auth token --hostname github.com` (or uses `GH_TOKEN` /
+     `GITHUB_TOKEN` from the environment when set), keeps the token in memory only for the request and
+     calls `GET https://api.github.com/copilot_internal/user`. Lookup order for `gh`: `%GH_BIN%` (or
+     `GH_BIN`), then `gh` on `PATH`, then the standard GitHub CLI install folders. The token is never
+     stored by the plugin, never logged and never copied into configuration.
 4. The plugin never writes credential files, never copies CLI tokens into its own configuration, never
    logs them and never reads conversation logs or other CLI history files. Remote endpoints are only
    read when a local sign-in connection exists.
 
-**Browser session cookie** (Claude web, ChatGPT web, plus the generic connector):
+**Browser session cookie** (Claude web, ChatGPT web, Cursor, plus the generic connector):
 
 1. Sign in to the provider's own dashboard in your browser.
 2. Copy the `Cookie` request header from a dashboard request (developer tools → Network) or use
    **Copy as cURL** on that request.
-3. In setup choose **Claude web session** or **ChatGPT web session** and paste it into the **Session
-   cookie** field. A cURL paste is parsed in memory; only the Cookie header value is kept, in Macro
-   Deck's encrypted `apiKey` secret field. The raw cURL paste is never stored or logged.
+3. In setup choose **Claude web session**, **ChatGPT web session** or **Cursor** and paste it into the
+   **Session cookie** field. A cURL paste is parsed in memory; only the Cookie header value is kept, in
+   Macro Deck's encrypted `apiKey` secret field. The raw cURL paste is never stored or logged. For
+   Cursor, a bare `WorkosCursorSessionToken` value is also accepted and sent as that cookie.
 4. The session cookie is sent only to that provider's host. The plugin never rotates or writes cookies
    back to your browser, and expired sessions report **Sign-in failed** until you paste a fresh cookie.
    - **Claude web session:** discovers one organization from `GET https://claude.ai/api/organizations`
@@ -259,6 +270,8 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
      https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27` as a fallback) and reads `GET
      https://chatgpt.com/backend-api/wham/usage`. The site may answer non-browser clients with a bot
      challenge; that is reported as an error rather than retried around.
+   - **Cursor:** calls `GET https://cursor.com/api/usage-summary` with the cookie and maps the supplied
+     `totalPercentUsed`, `autoPercentUsed` and `apiPercentUsed` percentages and the billing-cycle end.
 5. For any other dashboard (or if these fixed adapters stop matching), the **Generic HTTP/JSON**
    connector does the same job with a pasted cURL or `Cookie` header and a JSON mapping; see the
    connector section above.
@@ -362,8 +375,8 @@ Picker samples and previews are static and read nothing live.
 ## Hub page and actions
 
 The integration page **AI Usage Hub** lists every connection and shows its status, meters, provider
-status (from a built-in verified Statuspage feed for OpenAI, Anthropic, Mistral AI, Groq and Vercel AI
-Gateway, or a configured generic status feed; "Unknown" otherwise), models, quick links, read-only
+status (from a built-in verified Statuspage feed for OpenAI, Anthropic, Mistral AI, Groq, Vercel AI
+Gateway and GitHub, or a configured generic status feed; "Unknown" otherwise), models, quick links, read-only
 credential inventory and recorded history. History export opens a window with the JSON ready to copy.
 
 | Action | What it does |
@@ -447,9 +460,9 @@ persists only extracted values and bounded history through Macro Deck's integrat
 - .NET 10 runtime (supplied by Macro Deck).
 - No browser extension is needed. API-key and generic connections need no separate software. The
   experimental local sign-in providers additionally require the matching CLI (Claude Code, Codex,
-  Gemini CLI or Antigravity CLI) installed and signed in on the same computer; the Antigravity provider
-  runs that CLI's read-only usage command. Session-cookie providers only need a cookie you paste from
-  your browser.
+  Gemini CLI, Antigravity CLI or GitHub CLI `gh`) installed and signed in on the same computer; the
+  Antigravity and Copilot providers run that CLI's read-only token/usage command. Session-cookie
+  providers only need a cookie you paste from your browser.
 
 ## Building and testing
 
@@ -463,8 +476,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

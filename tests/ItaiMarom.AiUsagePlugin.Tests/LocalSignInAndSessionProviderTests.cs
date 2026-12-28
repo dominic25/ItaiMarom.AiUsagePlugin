@@ -206,6 +206,106 @@ public sealed class LocalSignInAndSessionProviderTests
 		Assert.That(handler.CallCount, Is.EqualTo(0));
 	}
 
+	[Test]
+	public async Task Claude_code_refreshes_an_expired_access_token_in_memory_without_rewriting_the_file()
+	{
+		var dir = TempDir();
+		var path = Path.Combine(dir, ".credentials.json");
+		var original = $$"""
+			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "claude-refresh", "expiresAt": 0, "refreshTokenExpiresAt": {{_now.AddDays(20).ToUnixTimeMilliseconds()}} } }
+			""";
+		await File.WriteAllTextAsync(path, original);
+		var handler = new StubHandler(request => request.RequestUri!.Host switch
+		{
+			"platform.claude.com" => StubHandler.Json(HttpStatusCode.OK, """{ "access_token": "fresh-claude", "expires_in": 3600, "refresh_token": "rotated-refresh" }"""),
+			"api.anthropic.com" => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody),
+			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
+		});
+		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
+
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
+		{
+			var first = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			var second = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(first.Succeeded, Is.True, first.FailureDetail);
+			Assert.That(second.Succeeded, Is.True, second.FailureDetail);
+		});
+
+		Assert.That(handler.Requests.Count(request => request.RequestUri!.Host == "platform.claude.com"), Is.EqualTo(1), "the refreshed token is cached in memory");
+		Assert.That(handler.RequestBodies[0], Does.Contain("grant_type=refresh_token"));
+		Assert.That(handler.RequestBodies[0], Does.Contain("refresh_token=claude-refresh"));
+		Assert.That(handler.RequestBodies[0], Does.Contain("client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e"));
+		Assert.That(handler.Requests.Where(request => request.RequestUri!.Host == "api.anthropic.com").All(request => request.Headers.Authorization?.ToString() == "Bearer fresh-claude"), Is.True);
+		Assert.That(await File.ReadAllTextAsync(path), Is.EqualTo(original), "the credential file is read only");
+	}
+
+	[Test]
+	public async Task Claude_code_reports_sign_in_required_when_refresh_is_rejected_or_expired()
+	{
+		var dir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
+			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "dead-refresh", "refreshTokenExpiresAt": {{_now.AddDays(20).ToUnixTimeMilliseconds()}} } }
+			""");
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.BadRequest, """{ "error": "invalid_grant" }"""));
+		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
+
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
+		{
+			var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
+			Assert.That(rejected.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
+		});
+		Assert.That(handler.CallCount, Is.EqualTo(1));
+
+		var expiredDir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(expiredDir, ".credentials.json"), $$"""
+			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "old-refresh", "refreshTokenExpiresAt": {{_now.AddDays(-1).ToUnixTimeMilliseconds()}} } }
+			""");
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", expiredDir, async () =>
+		{
+			var expiredRefresh = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(expiredRefresh.Failure, Is.EqualTo(FailureCategory.Authentication));
+			Assert.That(expiredRefresh.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
+		});
+		Assert.That(handler.CallCount, Is.EqualTo(1), "an expired refresh token is not sent");
+	}
+
+	[Test]
+	public async Task Claude_code_retries_once_with_a_refresh_when_the_usage_endpoint_rejects_the_token()
+	{
+		var dir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
+			{ "claudeAiOauth": { "accessToken": "stale-access", "refreshToken": "claude-refresh", "expiresAt": {{_now.AddHours(4).ToUnixTimeMilliseconds()}}, "refreshTokenExpiresAt": {{_now.AddDays(20).ToUnixTimeMilliseconds()}} } }
+			""");
+		var usageCalls = 0;
+		var handler = new StubHandler(request =>
+		{
+			if (request.RequestUri!.Host == "platform.claude.com")
+			{
+				return StubHandler.Json(HttpStatusCode.OK, """{ "access_token": "fresh-claude", "expires_in": 3600 }""");
+			}
+
+			usageCalls++;
+			return usageCalls == 1
+				? StubHandler.Json(HttpStatusCode.Unauthorized, "{}")
+				: StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody);
+		});
+		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
+
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
+		{
+			var result = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(result.Succeeded, Is.True, result.FailureDetail);
+			Assert.That(result.Metrics, Has.Count.EqualTo(4));
+		});
+
+		Assert.That(usageCalls, Is.EqualTo(2));
+		Assert.That(handler.Requests.Single(request => request.RequestUri!.Host == "platform.claude.com").Headers.Authorization, Is.Null);
+	}
+
 	// ----- Codex (local sign-in) -----
 
 	[Test]

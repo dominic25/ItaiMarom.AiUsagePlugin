@@ -22,8 +22,9 @@ src/ItaiMarom.AiUsagePlugin/
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
                              Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Claude Code,
-                             Codex, Gemini CLI, Antigravity CLI), browser-session adapters (Claude web,
-                             ChatGPT web), SessionCookie/LocalSignIn helpers, Statuspage status feed
+                             Codex, Gemini CLI, Antigravity CLI, GitHub Copilot), browser-session
+                             adapters (Claude web, ChatGPT web, Cursor), SessionCookie/LocalSignIn
+                             helpers, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider picker, account flow (API key / session cookie / local sign-in),
                              generic import/preview flow
@@ -135,37 +136,46 @@ whether each point holds.
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
   Groq, Z.AI, Z.AI BigModel China, Claude Code sign-in, Codex sign-in, Gemini CLI sign-in, Antigravity
-  CLI, Claude web session and ChatGPT web session are **experimental**: labelled in descriptor names,
-  descriptions and README, built from published API docs, provider CLI tooling or observed requests
-  (and, for Z.AI / the local adapters, the usage endpoints those tools call), and must not be
-  advertised as live-verified until someone records a live test. The Antigravity CLI adapter has a
-  publisher live check with the installed `agy` CLI on Windows (2026-12-28, Gemini weekly remaining
-  bucket), recorded in HANDOFF; it stays labelled experimental until verified across plans.
-- Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity) are `ProviderCredentialKind.LocalSignIn`:
-  no secret field, no key stored by the plugin, and the setup flow validates by running one read-only
-  fetch. They read only provider-owned credential/state files (`~/.claude/.credentials.json` or the
-  read-only macOS Keychain item, `~/.codex/auth.json`, `~/.gemini/oauth_creds.json`) or run the
-  provider's read-only usage command (`agy --print /usage --print-timeout 20s --output-format json`,
-  alternate `agy usage --json`) with `AGY_CLI_DISABLE_AUTO_UPDATE=true`, a bounded timeout, no shell,
-  and a fixed argument list. They never write, rotate or refresh credential files on disk (Gemini CLI
-  access-token refresh stays in memory only), never copy CLI tokens into plugin configuration, never
-  log file contents or process output, and never read conversation logs/history. Environment overrides
-  `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CONFIG_DIR`, `AGY_BIN` and `GOOGLE_CLOUD_PROJECT` are
-  honoured. The Claude Code credential is never refreshed by the plugin; an expired/empty token reports
-  sign-in required.
-- Browser-session providers (Claude web, ChatGPT web) are `ProviderCredentialKind.SessionCookie`: the
-  normalized Cookie header value is stored only in the encrypted `apiKey` secret field (no new config
-  key), a pasted cURL is parsed in memory by `CurlImportParser.TryExtractCookie` and only the cookie is
-  kept, and `SessionCookie.TryNormalize` rejects control characters and oversized values. They send the
-  cookie only to the provider's fixed host (claude.ai / chatgpt.com), never write rotated cookies back,
-  and keep ChatGPT web session tokens in memory only. Claude web picks one organization from
-  `/api/organizations` (preferring a paid-plan capability, never summing organizations); ChatGPT web
-  derives the account id from the session token JWT claims or the accounts/check endpoint.
+  CLI, Claude web session, ChatGPT web session, GitHub Copilot and Cursor are **experimental**: labelled
+  in descriptor names, descriptions and README, built from published API docs, provider CLI tooling or
+  observed requests (and, for Z.AI / the local adapters, the usage endpoints those tools call), and must
+  not be advertised as live-verified until someone records a live test. Two adapters have a publisher
+  live check with the publisher's real local setup on 2026-12-28, recorded in HANDOFF: Antigravity CLI
+  (`agy`, Gemini weekly remaining bucket) and GitHub Copilot (`gh` CLI token, plan `individual`, chat
+  and completions remaining quotas). Both stay labelled experimental until verified across plans.
+- Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) are
+  `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
+  flow validates by running one read-only fetch. They read only provider-owned credential/state files
+  (`~/.claude/.credentials.json` or the read-only macOS Keychain item, `~/.codex/auth.json`,
+  `~/.gemini/oauth_creds.json`) or run the provider's read-only command (`agy --print /usage
+  --print-timeout 20s --output-format json`, alternate `agy usage --json`, with
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`; `gh auth token --hostname github.com`) with a bounded timeout, no
+  shell, and a fixed argument list. They never write, rotate or refresh credential files on disk
+  (Claude Code and Gemini CLI access-token refreshes use the provider's public OAuth client and stay in
+  memory only), never copy CLI tokens into plugin configuration, never log file contents or process
+  output (including `gh auth token` stdout), and never read conversation logs/history. Environment
+  overrides `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CONFIG_DIR`, `AGY_BIN`, `GH_BIN`,
+  `GH_TOKEN`/`GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_PROJECT_ID` are honoured. When
+  the Claude Code refresh token is rejected/expired, or no token exists, it reports sign-in required.
+- Browser-session providers (Claude web, ChatGPT web, Cursor) are
+  `ProviderCredentialKind.SessionCookie`: the normalized Cookie header value is stored only in the
+  encrypted `apiKey` secret field (no new config key), a pasted cURL is parsed in memory by
+  `CurlImportParser.TryExtractCookie` and only the cookie is kept, and `SessionCookie.TryNormalize`
+  rejects control characters and oversized values. They send the cookie only to the provider's fixed
+  host (claude.ai / chatgpt.com / cursor.com), never write rotated cookies back, and keep ChatGPT web
+  session tokens in memory only. Claude web picks one organization from `/api/organizations`
+  (preferring a paid-plan capability, never summing organizations); ChatGPT web derives the account id
+  from the session token JWT claims or the accounts/check endpoint; Cursor prefixes a bare
+  `WorkosCursorSessionToken` value with the cookie name and reads `/api/usage-summary` supplied
+  percentages only.
 - Provider adapters never sum buckets, invent totals or convert currency. Gemini CLI and Antigravity
   report quota buckets as supplied `remaining` percentages (fraction × 100) and never invert them into
   used percentages; Claude Code / Claude web report the supplied usage percentages for the 5-hour,
   weekly and scoped weekly windows; Codex / ChatGPT web report the supplied 5-hour, weekly and extra
-  rate-limit windows. OpenAI reads single supplied
+  rate-limit windows; GitHub Copilot shows the supplied remaining counts (or `percent_remaining` when
+  no counts exist) for pools with `has_quota` not false and skips unlimited pools, never converting
+  `percent_remaining` into a used percentage; Cursor shows only the supplied `totalPercentUsed`,
+  `autoPercentUsed` and `apiPercentUsed` values. OpenAI reads single supplied
   daily cost buckets (today and yesterday) and today's completions usage bucket, and omits a bucket
   with more than one result instead of adding results; it shows no monthly total. Anthropic uses the
   Analytics API without `group_by`/`time_bucket_width` so the provider returns one aggregate
@@ -183,9 +193,9 @@ whether each point holds.
   `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
-  OpenAI, Anthropic, Mistral AI, Groq and Vercel AI Gateway (`StatusFeedUrl`). Other providers stay
-  Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified status
-  hosts.
+  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). Other providers
+  stay Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified
+  status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
   controls are offered while no verified management API exists.
@@ -274,8 +284,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

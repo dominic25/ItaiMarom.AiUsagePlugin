@@ -10,8 +10,10 @@ namespace ItaiMarom.AiUsagePlugin.Providers;
 /// <summary>
 /// Claude Code, experimental local sign-in provider: uses the OAuth token Claude Code already stores on
 /// this computer (credential file or macOS Keychain, read only) and calls Anthropic's OAuth usage endpoint.
-/// No API key is needed. The endpoint is not a documented public API and the credential is never refreshed
-/// or written by this plugin; when the token expires, signing in with Claude Code again refreshes it.
+/// No API key is needed. An expired or missing access token is refreshed in memory with Claude Code's
+/// public OAuth client; the credential file is never written by this plugin. When the refresh token is
+/// also expired or rejected, signing in with Claude Code again is required. The endpoint is not a
+/// documented public API.
 /// </summary>
 internal sealed class ClaudeCodeProvider : IUsageProvider
 {
@@ -21,8 +23,20 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 
 	public const string OAuthBeta = "oauth-2025-04-20";
 
+	public const string TokenUrl = "https://platform.claude.com/v1/oauth/token";
+
+	// Claude Code's public OAuth client id; the token endpoint accepts refresh grants for it. Used only
+	// to refresh the user's own refresh token in memory; the refreshed token is never written anywhere.
+	private const string OAuthClientId = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+
+	private const long ExpiryLeewayMilliseconds = 60_000;
+
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly TimeProvider _time;
+	private readonly object _refreshGate = new();
+	private string? _cachedAccessToken;
+	private DateTimeOffset _cachedUntil;
+	private string? _cachedRefreshToken;
 
 	public ClaudeCodeProvider(IHttpClientFactory httpClientFactory, TimeProvider time)
 	{
@@ -36,11 +50,38 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 		ProviderConnection connection,
 		CancellationToken cancellationToken)
 	{
-		if (await ReadAccessTokenAsync(_time.GetUtcNow(), cancellationToken).ConfigureAwait(false) is not { } token)
+		var now = _time.GetUtcNow();
+		var credentials = await ReadCredentialsAsync(cancellationToken).ConfigureAwait(false);
+		var resolved = await ResolveAccessTokenAsync(credentials, now, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+		if (!resolved.Succeeded)
+		{
+			return resolved.Failure!;
+		}
+
+		var result = await SendUsageAsync(resolved.Token!, cancellationToken).ConfigureAwait(false);
+		if (!result.Succeeded &&
+			result.Failure == FailureCategory.Authentication &&
+			credentials?.RefreshToken is { Length: > 0 })
+		{
+			// A cached refreshed token may have been revoked before its lifetime ended; refresh once more.
+			InvalidateCachedToken();
+			var retry = await ResolveAccessTokenAsync(credentials, now, forceRefresh: true, cancellationToken).ConfigureAwait(false);
+			if (retry.Succeeded)
+			{
+				result = await SendUsageAsync(retry.Token!, cancellationToken).ConfigureAwait(false);
+			}
+		}
+
+		if (!result.Succeeded && result.Failure == FailureCategory.Authentication)
 		{
 			return ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required");
 		}
 
+		return result;
+	}
+
+	private async Task<ProviderUsageResult> SendUsageAsync(string token, CancellationToken cancellationToken)
+	{
 		using var request = ProviderHttp.JsonRequest(HttpMethod.Get, new Uri(UsageUrl));
 		request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 		request.Headers.TryAddWithoutValidation("anthropic-beta", OAuthBeta);
@@ -50,23 +91,21 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 
 		if (!response.Succeeded)
 		{
-			return response.Failure == FailureCategory.Authentication
-				? ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required")
-				: ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter);
+			return ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter);
 		}
 
 		return ParseUsage(response.Json!.RootElement);
 	}
 
-	private static async Task<string?> ReadAccessTokenAsync(DateTimeOffset now, CancellationToken cancellationToken)
+	private static async Task<ClaudeCredentials?> ReadCredentialsAsync(CancellationToken cancellationToken)
 	{
 		var configDir = LocalSignIn.Env("CLAUDE_CONFIG_DIR") ?? Path.Combine(LocalSignIn.HomeDirectory(), ".claude");
 		var path = Path.Combine(configDir, ".credentials.json");
 		using (var document = await LocalSignIn.ReadJsonFileAsync(path, cancellationToken).ConfigureAwait(false))
 		{
-			if (TokenFrom(document?.RootElement, now) is { } token)
+			if (CredentialsFrom(document?.RootElement) is { } credentials)
 			{
-				return token;
+				return credentials;
 			}
 		}
 
@@ -90,7 +129,7 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 		try
 		{
 			using var keychain = JsonDocument.Parse(output.StandardOutput);
-			return TokenFrom(keychain.RootElement, now);
+			return CredentialsFrom(keychain.RootElement);
 		}
 		catch (JsonException)
 		{
@@ -98,27 +137,146 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 		}
 	}
 
-	private static string? TokenFrom(JsonElement? root, DateTimeOffset now)
+	private static ClaudeCredentials? CredentialsFrom(JsonElement? root)
 	{
 		if (root is not { ValueKind: JsonValueKind.Object } document ||
 			!document.TryGetProperty("claudeAiOauth", out var oauth) ||
-			oauth.ValueKind != JsonValueKind.Object ||
-			!oauth.TryGetProperty("accessToken", out var tokenElement) ||
-			tokenElement.ValueKind != JsonValueKind.String ||
-			tokenElement.GetString() is not { Length: > 0 } token)
+			oauth.ValueKind != JsonValueKind.Object)
 		{
 			return null;
 		}
 
-		if (oauth.TryGetProperty("expiresAt", out var expiresElement) &&
-			ProviderHttp.ReadLong(expiresElement) is { } expiresAt &&
-			expiresAt > 0 &&
-			now.ToUnixTimeMilliseconds() >= expiresAt - 60_000)
+		var accessToken = ReadString(oauth, "accessToken");
+		var refreshToken = ReadString(oauth, "refreshToken");
+		if (accessToken is null && refreshToken is null)
 		{
 			return null;
 		}
 
-		return token;
+		long? expiresAt = ReadLong(oauth, "expiresAt");
+		long? refreshExpiresAt = ReadLong(oauth, "refreshTokenExpiresAt");
+		return new ClaudeCredentials(
+			accessToken,
+			refreshToken,
+			expiresAt is > 0 ? expiresAt : null,
+			refreshExpiresAt is > 0 ? refreshExpiresAt : null);
+	}
+
+	private static string? ReadString(JsonElement parent, string property)
+	{
+		return parent.TryGetProperty(property, out var element) &&
+			element.ValueKind == JsonValueKind.String &&
+			element.GetString() is { Length: > 0 } value
+			? value
+			: null;
+	}
+
+	private static long? ReadLong(JsonElement parent, string property)
+	{
+		return parent.TryGetProperty(property, out var element) ? ProviderHttp.ReadLong(element) : null;
+	}
+
+	private async Task<TokenResolution> ResolveAccessTokenAsync(
+		ClaudeCredentials? credentials,
+		DateTimeOffset now,
+		bool forceRefresh,
+		CancellationToken cancellationToken)
+	{
+		if (credentials is null)
+		{
+			return new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required"));
+		}
+
+		var nowMillis = now.ToUnixTimeMilliseconds();
+		var accessToken = credentials.Value.AccessToken;
+		var expiry = credentials.Value.ExpiresAt;
+		if (!forceRefresh &&
+			accessToken is { Length: > 0 } &&
+			(expiry is null || nowMillis < expiry - ExpiryLeewayMilliseconds))
+		{
+			return new TokenResolution(accessToken, null);
+		}
+
+		var refreshToken = credentials.Value.RefreshToken;
+		if (refreshToken is null)
+		{
+			return new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required"));
+		}
+
+		if (credentials.Value.RefreshTokenExpiresAt is { } refreshExpiry && nowMillis >= refreshExpiry - ExpiryLeewayMilliseconds)
+		{
+			return new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required"));
+		}
+
+		if (!forceRefresh)
+		{
+			lock (_refreshGate)
+			{
+				if (_cachedAccessToken is { Length: > 0 } cached &&
+					_cachedUntil > now.AddSeconds(30) &&
+					_cachedRefreshToken == refreshToken)
+				{
+					return new TokenResolution(cached, null);
+				}
+			}
+		}
+
+		using var request = ProviderHttp.JsonRequest(HttpMethod.Post, new Uri(TokenUrl));
+		request.Content = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal)
+		{
+			["grant_type"] = "refresh_token",
+			["refresh_token"] = refreshToken,
+			["client_id"] = OAuthClientId
+		});
+		using var response = await ProviderHttp
+			.SendJsonAsync(_httpClientFactory.CreateClient(HttpClientNames.Provider), request, _time, false, cancellationToken)
+			.ConfigureAwait(false);
+		if (!response.Succeeded)
+		{
+			return response.Failure == FailureCategory.Rejected
+				? new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required"))
+				: new TokenResolution(null, ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter));
+		}
+
+		var root = response.Json!.RootElement;
+		if (root.ValueKind != JsonValueKind.Object ||
+			ReadString(root, "access_token") is not { Length: > 0 } refreshed)
+		{
+			return new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required"));
+		}
+
+		var expiresIn = ReadLong(root, "expires_in") is { } seconds
+			? TimeSpan.FromSeconds(Math.Clamp(seconds, 60, 86400))
+			: TimeSpan.FromMinutes(50);
+		lock (_refreshGate)
+		{
+			_cachedAccessToken = refreshed;
+			_cachedUntil = now + expiresIn;
+			_cachedRefreshToken = refreshToken;
+		}
+
+		return new TokenResolution(refreshed, null);
+	}
+
+	private void InvalidateCachedToken()
+	{
+		lock (_refreshGate)
+		{
+			_cachedAccessToken = null;
+			_cachedUntil = default;
+			_cachedRefreshToken = null;
+		}
+	}
+
+	private readonly record struct ClaudeCredentials(
+		string? AccessToken,
+		string? RefreshToken,
+		long? ExpiresAt,
+		long? RefreshTokenExpiresAt);
+
+	private readonly record struct TokenResolution(string? Token, ProviderUsageResult? Failure)
+	{
+		public bool Succeeded => Failure is null && Token is not null;
 	}
 
 	internal static ProviderUsageResult ParseUsage(JsonElement root)

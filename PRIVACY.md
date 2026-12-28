@@ -56,21 +56,27 @@ connection you added:
   `https://chatgpt.com/backend-api/wham/usage` and, when the session token carries no account claim,
   `https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27`, with the chatgpt.com session cookie
   you paste into the encrypted secret field.
+- **GitHub Copilot (experimental, no AI API key):** the plugin runs the locally installed
+  `gh auth token --hostname github.com` command (or uses `GH_TOKEN` / `GITHUB_TOKEN` from the
+  environment when set) and sends `GET https://api.github.com/copilot_internal/user` with that token.
+  The token is held in memory only for the request.
+- **Cursor (experimental, no API key):** `https://cursor.com/api/usage-summary`, with the cursor.com
+  `WorkosCursorSessionToken` cookie you paste into the encrypted secret field.
 - **Status feeds (optional):** the Statuspage-compatible URL you entered for the generic connector, or
   the built-in verified Statuspage JSON feeds for OpenAI (`status.openai.com`), Anthropic
-  (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`) and Vercel
-  (`www.vercel-status.com`).
+  (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`), Vercel
+  (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.4` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.5` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
-inference key. For the two browser-session providers (Claude web session, ChatGPT web session) that
-same encrypted `apiKey` field holds the cookie you pasted; for the four local CLI sign-in providers it
-is unused. The local CLI sign-in providers read only the CLI-owned credential/state files named above
-(or run the CLI's read-only usage command) and never read conversation logs, prompts, history files or
-browser cookie databases.
+inference key. For the browser-session providers (Claude web session, ChatGPT web session, Cursor) that
+same encrypted `apiKey` field holds the cookie you pasted; for the local CLI sign-in providers (Claude
+Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) it is unused. The local CLI sign-in providers read
+only the CLI-owned credential/state files named above (or run the CLI's read-only usage/token command)
+and never read conversation logs, prompts, history files or browser cookie databases.
 
 ## Credentials
 
@@ -81,12 +87,14 @@ browser cookie databases.
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
 - Local CLI sign-in credentials (Claude Code credential file or Keychain item, Codex auth file, Gemini
-  CLI OAuth credentials) are read in memory only for the duration of a fetch. The plugin never copies
-  them into its configuration, never writes, refreshes or rotates the CLI's credential files, and never
-  logs them. A refreshed Gemini CLI access token is cached in memory only, for at most its stated
-  lifetime, and is discarded when the plugin stops; the credential file on disk is left unchanged. The
-  Antigravity provider runs the user's `agy` executable with fixed read-only usage arguments and does
-  not read or write its credentials.
+  CLI OAuth credentials, GitHub CLI token or `GH_TOKEN`/`GITHUB_TOKEN`) are read in memory only for the
+  duration of a fetch. The plugin never copies them into its configuration, never writes, refreshes or
+  rotates the CLI's credential files, and never logs them. Refreshed Claude Code or Gemini CLI access
+  tokens are cached in memory only, for at most their stated lifetime, and are discarded when the
+  plugin stops; the credential files on disk are left unchanged. The Antigravity provider runs the
+  user's `agy` executable with fixed read-only usage arguments and does not read or write its
+  credentials. The Copilot provider runs `gh auth token --hostname github.com` (or uses the environment
+  token) with a fixed argument list and never logs the command output.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
   For the browser-session providers only the normalized Cookie header value is kept, in the encrypted
   `apiKey` field.

@@ -44,6 +44,8 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(Antigravity(), new AntigravityProvider()),
 			new ProviderEntry(ClaudeWeb(), new ClaudeWebProvider(httpClientFactory, time)),
 			new ProviderEntry(ChatGptWeb(), new ChatGptWebProvider(httpClientFactory, time)),
+			new ProviderEntry(GitHubCopilot(), new GitHubCopilotProvider(httpClientFactory, time)),
+			new ProviderEntry(Cursor(), new CursorProvider(httpClientFactory, time)),
 			new ProviderEntry(Mistral(), new MistralProvider(httpClientFactory, time)),
 			new ProviderEntry(Xai(), new XaiProvider(httpClientFactory, time)),
 			new ProviderEntry(Kimi(), new KimiProvider(httpClientFactory, time)),
@@ -262,6 +264,40 @@ internal sealed class ProviderRegistry
 			ConsoleUrl = "https://chatgpt.com/",
 			StatusPageUrl = "https://status.openai.com/",
 			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor GitHubCopilot()
+	{
+		return new ProviderDescriptor
+		{
+			Id = GitHubCopilotProvider.ProviderId,
+			DisplayName = Strings.Providers.GitHubCopilot.Name(),
+			Description = Strings.Providers.GitHubCopilot.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://github.com/settings/copilot",
+			UsageDashboardUrl = "https://github.com/settings/copilot",
+			StatusPageUrl = "https://www.githubstatus.com/",
+			StatusFeedUrl = "https://www.githubstatus.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor Cursor()
+	{
+		return new ProviderDescriptor
+		{
+			Id = CursorProvider.ProviderId,
+			DisplayName = Strings.Providers.Cursor.Name(),
+			Description = Strings.Providers.Cursor.Description(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.SessionCookie,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://cursor.com/dashboard/usage",
+			UsageDashboardUrl = "https://cursor.com/dashboard/usage"
 		};
 	}
 

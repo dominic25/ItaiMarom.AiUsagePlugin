@@ -4,20 +4,41 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.4.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.5.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified after the 1.4.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
-  (265 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (and the
-  full project suite), `macrodeck-plugin build`, `inspect` and `validate --level publication`
-  (0 errors, 0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum
-  SDK 3.0.0, all used Macro Deck packages allowed; blocked packages: empty.
+- Verified after the 1.5.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
+  (276 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (32 pass / 0 fail / 18 skip),
+  `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
+  Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
+  Macro Deck packages allowed; blocked packages: empty.
 - **Live in Macro Deck on this machine:** 1.4.0 is installed and active (unsigned local build,
-  user-confirmed; 1.2.0–1.3.0 remain beside it). The log shows "Activated plugin ... version 1.4.0,
-  replacing 1.3.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
-  OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
-- **New in 1.4.0:** six experimental no-API-key providers (23 descriptors total):
+  user-confirmed; 1.2.0–1.3.0 remain beside it). 1.5.0 is built and validated in `artifacts/` and needs
+  the same user-confirmed install before its live check. The 1.4.0 log shows `Loaded 1 connection(s)`
+  and **10 provided variables** for the existing OpenCode Go connection
+  (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **New in 1.5.0 (more subscription coverage, 25 descriptors total):**
+  - **GitHub Copilot** (`github-copilot`, `ProviderCredentialKind.LocalSignIn`): runs
+    `gh auth token --hostname github.com` (or uses `GH_TOKEN` / `GITHUB_TOKEN` when set), holds the
+    token in memory only for the request and reads `GET https://api.github.com/copilot_internal/user`.
+    Maps the plan and the supplied remaining premium-request, chat and completion quotas; pools with
+    `has_quota: false` and unlimited pools are omitted. Verified built-in Statuspage feed:
+    `https://www.githubstatus.com/api/v2/status.json`.
+  - **Cursor** (`cursor`, `ProviderCredentialKind.SessionCookie`): pasted cursor.com
+    `WorkosCursorSessionToken` cookie (full Cookie header, cURL or bare token value) →
+    `GET https://cursor.com/api/usage-summary`; maps supplied `totalPercentUsed`, `autoPercentUsed` and
+    `apiPercentUsed` plus billing-cycle reset and membership type.
+  - **Claude Code sign-in** now refreshes an expired or empty access token in memory using Claude
+    Code's public OAuth client (`platform.claude.com/v1/oauth/token`, client id
+    `9d1c250a-e61b-44d9-88ed-5944d1962f5e`), never rewriting the credential file; a rejected/expired
+    refresh token reports sign-in required. This makes Claude Pro usage work without re-running Claude
+    Code while the refresh token is valid.
+- **Live probe on 2026-12-28 for 1.5.0:** GitHub Copilot succeeded with the publisher's real `gh` CLI
+  login: plan `individual`, `chat` 200/200 and `completions` 2000/2000 remaining (reset 2027-01-01),
+  `premium_interactions` omitted because `has_quota: false` under token-based billing. Cursor could not
+  be live-checked: the local Cursor state database token returned HTTP 401 on `/api/usage-summary`.
+- **New in 1.4.0:** six experimental no-API-key providers:
   - Local CLI sign-in (`ProviderCredentialKind.LocalSignIn`): **Claude Code sign-in** (`claude-code`),
     **Codex sign-in** (`codex`), **Gemini CLI sign-in** (`gemini-cli`), **Antigravity CLI**
     (`antigravity`). No secret is stored by the plugin.
@@ -51,13 +72,14 @@ Last updated: 2026-12-28
   1x1 tiles with accent colours, and a 2x1 wide monthly tile. Ready for screenshots/marketing material.
 - **Not yet done:** live checks of the experimental adapters with real credentials/eligible accounts
   (OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go,
-  MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, BigModel; Claude Code, Codex, Gemini CLI
-  quota, Claude web, ChatGPT web), Store screenshots/listing, Creator Portal project link, first tagged
-  release. No credentials were needed for the automated tests.
+  MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, BigModel; Claude Code with a real Pro token,
+  Codex, Gemini CLI quota, Claude web, ChatGPT web, Cursor; Copilot beyond the `individual` plan), Store
+  screenshots/listing, Creator Portal project link, first tagged release. No credentials were needed
+  for the automated tests.
 
 ## What ships
 
-- **Providers (23 descriptors):** OpenCode Go (reference adapter, live-tested: usage + models), Generic
+- **Providers (25 descriptors):** OpenCode Go (reference adapter, live-tested: usage + models), Generic
   HTTP/JSON connector (bearer/header/query/basic/cookie/custom auth, cURL-assisted setup with in-memory
   parsing only, JSON-path mapping, preview, optional models mapping, optional Statuspage status feed),
   and **experimental** adapters clearly labelled in picker, descriptor and README: OpenAI (Admin API
@@ -66,11 +88,13 @@ Last updated: 2026-12-28
   Management key prepaid balance, inverted cents ledger normalized to USD), Moonshot Kimi, Vercel AI
   Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM, OpenRouter, DeepSeek, Synthetic,
   Groq (rate-limit headers + models), Z.AI and Z.AI BigModel China (coding-plan quota monitor), Claude
-  Code sign-in (`/api/oauth/usage`, local credential file / macOS Keychain), Codex sign-in
-  (`chatgpt.com/backend-api/wham/usage`, `~/.codex/auth.json`), Gemini CLI sign-in (Cloud Code Assist
-  `loadCodeAssist` + `retrieveUserQuota`, `~/.gemini/oauth_creds.json`, in-memory token refresh),
-  Antigravity CLI (`agy` read-only usage command), Claude web session (`claude.ai/api/organizations` +
-  `/usage` with pasted cookie), ChatGPT web session (`chatgpt.com/api/auth/session` + `wham/usage` with
+  Code sign-in (`/api/oauth/usage`, local credential file / macOS Keychain, in-memory refresh), Codex
+  sign-in (`chatgpt.com/backend-api/wham/usage`, `~/.codex/auth.json`), Gemini CLI sign-in (Cloud Code
+  Assist `loadCodeAssist` + `retrieveUserQuota`, `~/.gemini/oauth_creds.json`, in-memory token
+  refresh), Antigravity CLI (`agy` read-only usage command), Claude web session
+  (`claude.ai/api/organizations` + `/usage` with pasted cookie), ChatGPT web session
+  (`chatgpt.com/api/auth/session` + `wham/usage` with pasted cookie), GitHub Copilot (`gh auth token` /
+  `GH_TOKEN` + `api.github.com/copilot_internal/user`), Cursor (`cursor.com/api/usage-summary` with
   pasted cookie). Provider adapters never sum buckets or convert currency.
 - **Widgets:** `usage-tile` (theme-aware ring gauge, value/qualifier inside the ring, reset countdown
   footer, safe-area padding, responsive wide layout, amber from 80% used / red at 100% or limit
@@ -78,8 +102,9 @@ Last updated: 2026-12-28
   threshold colours, optional guarded computed total), standard appearance, flows, default short-press
   `refresh-usage`, sample previews that read nothing live.
 - **Provider status feeds:** verified built-in Statuspage JSON feeds for OpenAI, Anthropic, Mistral AI,
-  Groq and Vercel AI Gateway, plus the generic connector's explicit `statusFeedUrl`. Claude Code /
-  Claude web inherit the Anthropic feed; Codex / ChatGPT web inherit the OpenAI feed.
+  Groq, Vercel AI Gateway and GitHub, plus the generic connector's explicit `statusFeedUrl`. Claude Code
+  / Claude web inherit the Anthropic feed; Codex / ChatGPT web inherit the OpenAI feed; GitHub Copilot
+  uses the GitHub feed.
 - **Hub page** (`hub`): status, usage, provider status, models, quick links, read-only credential
   inventory, recorded history with JSON export window.
 - **Variables:** eager variables per configured connection and static/documented metric
@@ -90,7 +115,8 @@ Last updated: 2026-12-28
   metrics (for example Gemini CLI per-model quota buckets). Reset variables refresh every 60 seconds.
   `InitializeAsync` notifies declaration changes; snapshot changes request an early variable read.
   Antigravity declares its four documented bucket ids statically; Claude Code/Claude web and
-  Codex/ChatGPT web declare `five_hour` and `weekly`.
+  Codex/ChatGPT web declare `five_hour` and `weekly`; GitHub Copilot declares `premium_interactions`,
+  `chat` and `completions`; Cursor declares `total`, `auto` and `api`.
 - **Events:** `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
   `stale-data`, `provider-status` (push, optional notification).
 - **Actions:** `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`. No prompt, inference,
@@ -127,8 +153,10 @@ Last updated: 2026-12-28
 - Local CLI state on this machine: `~/.gemini/bin/agy.exe` exists (not on PATH; `agy --print /usage
   --output-format json` works, `agy usage --json` is rejected by this build); `~/.gemini/oauth_creds.json`
   exists (refresh works, quota returns 403 for the current account); `~/.claude/.credentials.json`
-  exists with an empty access token; no `~/.codex/auth.json` and no `claude`/`codex`/`gemini` commands
-  on PATH.
+  exists with an empty access token and no refresh token; no `~/.codex/auth.json` and no
+  `claude`/`codex`/`gemini` commands on PATH; `gh` CLI is signed in (token works for the Copilot
+  endpoint); Cursor IDE is installed with `%APPDATA%\Cursor\User\globalStorage\state.vscdb` present
+  (its stored token returned 401 on the dashboard summary); no `grok` CLI or `~/.grok/auth.json`.
 - Commands:
 
 ```powershell
@@ -136,5 +164,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.4.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.5.0.macroDeckPlugin
 ```

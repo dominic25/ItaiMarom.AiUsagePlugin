@@ -42,7 +42,7 @@ internal static class ProviderHttp
 
 	public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
-	public const string UserAgent = "AI-Usage-Hub/1.4";
+	public const string UserAgent = "AI-Usage-Hub/1.5";
 
 	public static HttpRequestMessage JsonRequest(HttpMethod method, Uri uri)
 	{
