@@ -4,38 +4,41 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.1.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.2.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (228 tests),
+- Verified: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (235 tests),
   `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (passes; full project
   suite also passes), `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors,
   0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0,
   CLI 3.0.0, all used MacroDeck packages allowed; blocked packages: empty.
-- **Installed and live in Macro Deck:** unsigned local build 1.1.0 is active (v1.0.0 remains beside it).
-  The OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go") loaded and
-  the host registered **7 provided variables** (`ai_usage_opencode_go_status`, `_rolling`,
-  `_rolling_text`, `_weekly`, `_weekly_text`, `_monthly`, `_monthly_text`) with live values
-  (rolling 5%, weekly 3%, monthly 42%, status OK at first check; values update on subsequent polls).
+- **Installed and live in Macro Deck:** unsigned local build 1.2.0 is active (1.0.0 and 1.1.0 remain
+  beside it). The OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go")
+  loaded and the host registered **7 provided variables** (`ai_usage_opencode_go_status`, `_rolling`,
+  `_rolling_text`, `_weekly`, `_weekly_text`, `_monthly`, `_monthly_text`) with live values updating on
+  each poll (e.g. rolling 6%, weekly 4%, monthly 42%, status OK at last check).
 - **Test profile created via the `macro-deck` MCP tools:** profile **AI Usage Hub Demo**
   (`27743520-76c4-479d-a8c6-752f570b2bb1`, 4 rows x 5 columns, order 5), default folder **AI Usage**
   (`8a0c5311-3f21-4d57-8bcd-fce878bba489`, 7 widgets bound to the live OpenCode Go connection):
   2x2 tiles for rolling and weekly, a 1x2 tall monthly tile, a 3x2 Usage Board with the three meters,
   two 1x1 tiles with accent colours, and a 2x1 wide monthly tile. Ready for screenshots/marketing
   material; live values depend on the user's account.
-- **Not yet done:** live checks of the newer experimental adapters (Kimi, Vercel AI Gateway, MiniMax
-  M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, BigModel),
-  Store screenshots/listing, Creator Portal project link, first tagged release. No credentials were
-  entered or needed for the automated tests.
+- **Not yet done:** live checks of the experimental adapters (OpenAI, Anthropic, Mistral, xAI, Kimi,
+  Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
+  Groq, Z.AI, BigModel), Store screenshots/listing, Creator Portal project link, first tagged release.
+  No credentials were entered or needed for the automated tests.
 
 ## What ships
 
-- **Providers:** OpenCode Go (reference adapter, live-tested by the publisher: usage + models),
-  Generic HTTP/JSON connector (bearer/header/query/basic/cookie/custom auth, cURL-assisted setup with
-  in-memory parsing only, JSON-path mapping, preview, optional models mapping, optional Statuspage
-  status feed), and **experimental** adapters clearly labelled in picker, descriptor and README:
-  Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM,
+- **Providers (17 descriptors):** OpenCode Go (reference adapter, live-tested by the publisher: usage
+  + models), Generic HTTP/JSON connector (bearer/header/query/basic/cookie/custom auth, cURL-assisted
+  setup with in-memory parsing only, JSON-path mapping, preview, optional models mapping, optional
+  Statuspage status feed), and **experimental** adapters clearly labelled in picker, descriptor and
+  README: OpenAI (Admin API daily cost buckets + today's usage; no summed monthly total), Anthropic
+  (Analytics API month aggregate, cents normalized to USD), Mistral AI (`/v1/billing/budget`
+  percentages), xAI (team-scoped Management key prepaid balance, inverted cents ledger normalized to
+  USD), Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM,
   OpenRouter, DeepSeek, Synthetic, Groq (rate-limit headers + models), Z.AI and Z.AI BigModel China
   (coding-plan quota monitor). Provider adapters never sum buckets or convert currency.
 - **Widgets:** `usage-tile` (theme-aware ring gauge, value/qualifier inside the ring, safe-area padding,
@@ -90,5 +93,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.1.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
 ```

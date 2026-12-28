@@ -205,6 +205,66 @@
   <data name="Providers.DeepSeek.OwnedBy" xml:space="preserve">
     <value>Owner: {owner}</value>
   </data>
+  <data name="Providers.OpenAi.Name" xml:space="preserve">
+    <value>OpenAI (experimental)</value>
+  </data>
+  <data name="Providers.OpenAi.Description" xml:space="preserve">
+    <value>Experimental: reads the OpenAI organization Costs and Usage Admin APIs with an Admin API key. Shows today's and yesterday's supplied daily cost buckets and today's tokens and requests; it never sums daily buckets into a monthly total. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.OpenAi.SpendToday" xml:space="preserve">
+    <value>Spend today (UTC)</value>
+  </data>
+  <data name="Providers.OpenAi.SpendYesterday" xml:space="preserve">
+    <value>Spend yesterday (UTC)</value>
+  </data>
+  <data name="Providers.OpenAi.WindowYesterdayUtc" xml:space="preserve">
+    <value>Yesterday (UTC)</value>
+  </data>
+  <data name="Providers.OpenAi.InputTokensToday" xml:space="preserve">
+    <value>Input tokens today (UTC)</value>
+  </data>
+  <data name="Providers.OpenAi.OutputTokensToday" xml:space="preserve">
+    <value>Output tokens today (UTC)</value>
+  </data>
+  <data name="Providers.OpenAi.RequestsToday" xml:space="preserve">
+    <value>Requests today (UTC)</value>
+  </data>
+  <data name="Providers.Anthropic.Name" xml:space="preserve">
+    <value>Anthropic (experimental)</value>
+  </data>
+  <data name="Providers.Anthropic.Description" xml:space="preserve">
+    <value>Experimental: reads the Anthropic organization Usage and Cost Analytics API with an Admin API key or a read:analytics key. Shows month-to-date cost, tokens and requests from the provider's aggregate row. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Anthropic.SpendThisMonth" xml:space="preserve">
+    <value>Spend this month (UTC)</value>
+  </data>
+  <data name="Providers.Anthropic.TokensThisMonth" xml:space="preserve">
+    <value>Tokens this month (UTC)</value>
+  </data>
+  <data name="Providers.Anthropic.RequestsThisMonth" xml:space="preserve">
+    <value>Requests this month (UTC)</value>
+  </data>
+  <data name="Providers.Mistral.Name" xml:space="preserve">
+    <value>Mistral AI (experimental)</value>
+  </data>
+  <data name="Providers.Mistral.Description" xml:space="preserve">
+    <value>Experimental: reads the Mistral Beta Billing budget endpoint with a Mistral API key that can see organization inference usage. Shows the provider-supplied monthly API and Vibe budget percentages. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Mistral.ApiBudgetUsed" xml:space="preserve">
+    <value>API budget used</value>
+  </data>
+  <data name="Providers.Mistral.VibeBudgetUsed" xml:space="preserve">
+    <value>Vibe budget used</value>
+  </data>
+  <data name="Providers.Xai.Name" xml:space="preserve">
+    <value>xAI (experimental)</value>
+  </data>
+  <data name="Providers.Xai.Description" xml:space="preserve">
+    <value>Experimental: reads the xAI Management API prepaid credit balance with a team-scoped management key (not an inference API key). Shows the prepaid credit balance in USD. Built from published API docs and not yet live-verified by the publisher.</value>
+  </data>
+  <data name="Providers.Xai.PrepaidBalance" xml:space="preserve">
+    <value>Prepaid credit balance</value>
+  </data>
   <data name="Providers.Kimi.Name" xml:space="preserve">
     <value>Moonshot Kimi (experimental)</value>
   </data>
@@ -735,6 +795,9 @@
   </data>
   <data name="Inventory.Plan" xml:space="preserve">
     <value>Plan</value>
+  </data>
+  <data name="Inventory.Team" xml:space="preserve">
+    <value>Team</value>
   </data>
   <data name="Inventory.Workspace" xml:space="preserve">
     <value>Workspace</value>

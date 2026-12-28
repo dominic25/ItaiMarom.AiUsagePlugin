@@ -48,6 +48,37 @@ internal static class MetricCatalogue
 					? [.. mapping.Metrics.Select(metric => new KnownMetric(metric.Id, metric.Label, !string.IsNullOrEmpty(metric.Currency) ? metric.Currency : metric.Unit, false))]
 					: [];
 
+			case OpenAiProvider.ProviderId:
+				return
+				[
+					new KnownMetric("cost.today", LocalizedTexts.Resolve(Strings.Providers.OpenAi.SpendToday()), "USD", false),
+					new KnownMetric("cost.yesterday", LocalizedTexts.Resolve(Strings.Providers.OpenAi.SpendYesterday()), "USD", false),
+					new KnownMetric("tokens.input.today", LocalizedTexts.Resolve(Strings.Providers.OpenAi.InputTokensToday()), "tokens", false),
+					new KnownMetric("tokens.output.today", LocalizedTexts.Resolve(Strings.Providers.OpenAi.OutputTokensToday()), "tokens", false),
+					new KnownMetric("requests.today", LocalizedTexts.Resolve(Strings.Providers.OpenAi.RequestsToday()), "requests", false)
+				];
+
+			case AnthropicProvider.ProviderId:
+				return
+				[
+					new KnownMetric("cost.month", LocalizedTexts.Resolve(Strings.Providers.Anthropic.SpendThisMonth()), "USD", false),
+					new KnownMetric("tokens.month", LocalizedTexts.Resolve(Strings.Providers.Anthropic.TokensThisMonth()), "tokens", false),
+					new KnownMetric("requests.month", LocalizedTexts.Resolve(Strings.Providers.Anthropic.RequestsThisMonth()), "requests", false)
+				];
+
+			case MistralProvider.ProviderId:
+				return
+				[
+					new KnownMetric("api.budget", LocalizedTexts.Resolve(Strings.Providers.Mistral.ApiBudgetUsed()), "%", false),
+					new KnownMetric("vibe.budget", LocalizedTexts.Resolve(Strings.Providers.Mistral.VibeBudgetUsed()), "%", false)
+				];
+
+			case XaiProvider.ProviderId:
+				return
+				[
+					new KnownMetric("prepaid.balance", LocalizedTexts.Resolve(Strings.Providers.Xai.PrepaidBalance()), "USD", false)
+				];
+
 			case OpenRouterProvider.ProviderId:
 				return
 				[

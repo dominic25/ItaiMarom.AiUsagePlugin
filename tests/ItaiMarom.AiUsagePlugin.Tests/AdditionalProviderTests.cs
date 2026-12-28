@@ -400,10 +400,242 @@ public sealed class AdditionalProviderTests
 	}
 
 	[Test]
+	public async Task OpenAi_reads_todays_and_yesterdays_cost_buckets_and_todays_usage_without_summing()
+	{
+		var todayStart = new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero);
+		var todayUnix = todayStart.ToUnixTimeSeconds();
+		var yesterdayUnix = todayStart.AddDays(-1).ToUnixTimeSeconds();
+		var nowUnix = _now.ToUnixTimeSeconds();
+		var (provider, handler) = Create(
+			(factory, time) => new OpenAiProvider(factory, time),
+			request => request.RequestUri!.AbsolutePath switch
+			{
+				"/v1/organization/costs" when request.RequestUri!.Query.Contains("start_time=" + yesterdayUnix, StringComparison.Ordinal)
+					=> StubHandler.Json(HttpStatusCode.OK, Fixtures.OpenAiCostsYesterdayBody),
+				"/v1/organization/costs" => StubHandler.Json(HttpStatusCode.OK, Fixtures.OpenAiCostsTodayBody),
+				_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.OpenAiUsageTodayBody)
+			});
+
+		var result = await provider.FetchUsageAsync(Fixtures.Keyed(OpenAiProvider.ProviderId, "sk-admin"), CancellationToken.None);
+
+		Assert.That(result.Succeeded, Is.True);
+		Assert.That(handler.Requests, Has.Count.EqualTo(3));
+		Assert.Multiple(() =>
+		{
+			Assert.That(handler.Requests[0].RequestUri!.AbsolutePath, Is.EqualTo("/v1/organization/costs"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Contain($"start_time={todayUnix}"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Contain($"end_time={nowUnix}"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Contain("bucket_width=1d"));
+			Assert.That(handler.Requests[0].Headers.Authorization?.ToString(), Is.EqualTo("Bearer sk-admin"));
+			Assert.That(handler.Requests[1].RequestUri!.AbsolutePath, Is.EqualTo("/v1/organization/usage/completions"));
+			Assert.That(handler.Requests[2].RequestUri!.Query, Does.Contain($"start_time={yesterdayUnix}"));
+			Assert.That(handler.Requests[2].RequestUri!.Query, Does.Contain($"end_time={todayUnix}"));
+		});
+
+		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
+		Assert.Multiple(() =>
+		{
+			Assert.That(metrics["cost.today"].Value, Is.EqualTo(1.25m));
+			Assert.That(metrics["cost.today"].Currency, Is.EqualTo("USD"));
+			Assert.That(metrics["cost.today"].Direction, Is.EqualTo(MetricDirection.Used));
+			Assert.That(metrics["cost.today"].Label, Is.EqualTo("Spend today (UTC)"));
+			Assert.That(metrics["cost.yesterday"].Value, Is.EqualTo(0.75m));
+			Assert.That(metrics["cost.yesterday"].Label, Is.EqualTo("Spend yesterday (UTC)"));
+			Assert.That(metrics["tokens.input.today"].Value, Is.EqualTo(1200m));
+			Assert.That(metrics["tokens.input.today"].Unit, Is.EqualTo("tokens"));
+			Assert.That(metrics["tokens.output.today"].Value, Is.EqualTo(340m));
+			Assert.That(metrics["requests.today"].Value, Is.EqualTo(18m));
+			Assert.That(metrics["requests.today"].Unit, Is.EqualTo("requests"));
+		});
+	}
+
+	[Test]
+	public void OpenAi_omits_a_bucket_carrying_more_than_one_result_and_handles_empty_data()
+	{
+		using var grouped = System.Text.Json.JsonDocument.Parse("""
+			{
+			  "data": [ { "start_time": 1, "end_time": 2, "results": [
+			    { "amount": { "value": 1, "currency": "usd" } },
+			    { "amount": { "value": 2, "currency": "usd" } }
+			  ] } ]
+			}
+			""");
+		var multi = OpenAiProvider.ParseCosts(grouped.RootElement);
+		Assert.That(multi.Succeeded, Is.True);
+		Assert.That(multi.Metrics, Is.Empty, "two result rows are never added up");
+
+		using var empty = System.Text.Json.JsonDocument.Parse("""{ "data": [] }""");
+		Assert.That(OpenAiProvider.ParseCosts(empty.RootElement).Metrics, Is.Empty);
+		Assert.That(OpenAiProvider.ParseCounts(empty.RootElement).Metrics, Is.Empty);
+
+		using var bad = System.Text.Json.JsonDocument.Parse("{}");
+		Assert.That(OpenAiProvider.ParseCosts(bad.RootElement).Failure, Is.EqualTo(FailureCategory.InvalidResponse));
+	}
+
+	[Test]
+	public async Task Anthropic_reads_the_month_aggregate_cost_and_usage_rows()
+	{
+		var (provider, handler) = Create(
+			(factory, time) => new AnthropicProvider(factory, time),
+			request => request.RequestUri!.AbsolutePath switch
+			{
+				"/v1/organizations/analytics/cost" => StubHandler.Json(HttpStatusCode.OK, Fixtures.AnthropicCostMonthBody),
+				_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.AnthropicUsageMonthBody)
+			});
+
+		var result = await provider.FetchUsageAsync(Fixtures.Keyed(AnthropicProvider.ProviderId, "sk-ant-admin"), CancellationToken.None);
+
+		Assert.That(result.Succeeded, Is.True);
+		Assert.That(handler.Requests, Has.Count.EqualTo(2));
+		Assert.Multiple(() =>
+		{
+			Assert.That(handler.Requests[0].RequestUri!.AbsolutePath, Is.EqualTo("/v1/organizations/analytics/cost"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Contain("starting_at=2026-12-01T00%3A00%3A00Z"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Contain("ending_at=2026-12-28T12%3A00%3A00Z"));
+			Assert.That(handler.Requests[1].RequestUri!.AbsolutePath, Is.EqualTo("/v1/organizations/analytics/usage"));
+			Assert.That(handler.Requests[0].Headers.GetValues("x-api-key").Single(), Is.EqualTo("sk-ant-admin"));
+			Assert.That(handler.Requests[0].Headers.GetValues("anthropic-version").Single(), Is.EqualTo("2026-10-21"));
+			Assert.That(handler.Requests[0].Headers.GetValues("anthropic-beta").Single(), Is.EqualTo("analytics-usage-cost-2026-08-24"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Not.Contain("group_by"));
+			Assert.That(handler.Requests[0].RequestUri!.Query, Does.Not.Contain("time_bucket_width"));
+		});
+
+		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
+		Assert.Multiple(() =>
+		{
+			Assert.That(metrics["cost.month"].Value, Is.EqualTo(412.805m), "cents are normalized exactly to USD");
+			Assert.That(metrics["cost.month"].Currency, Is.EqualTo("USD"));
+			Assert.That(metrics["cost.month"].Unit, Is.EqualTo("USD"));
+			Assert.That(metrics["cost.month"].Direction, Is.EqualTo(MetricDirection.Used));
+			Assert.That(metrics["cost.month"].WindowLabel, Is.EqualTo("This month (UTC)"));
+			Assert.That(metrics["tokens.month"].Value, Is.EqualTo(5590800m));
+			Assert.That(metrics["tokens.month"].Unit, Is.EqualTo("tokens"));
+			Assert.That(metrics["requests.month"].Value, Is.EqualTo(4210m));
+		});
+	}
+
+	[Test]
+	public void Anthropic_refuses_multiple_aggregate_rows_and_tolerates_an_empty_range()
+	{
+		using var multiple = System.Text.Json.JsonDocument.Parse("""
+			{ "data": [ { "cost": { "amount": "100", "currency": "USD" } }, { "cost": { "amount": "200", "currency": "USD" } } ] }
+			""");
+		var failed = AnthropicProvider.ParseCostRows(multiple.RootElement);
+		Assert.That(failed.Succeeded, Is.False);
+		Assert.That(failed.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
+
+		using var empty = System.Text.Json.JsonDocument.Parse("""{ "data": [] }""");
+		Assert.That(AnthropicProvider.ParseCostRows(empty.RootElement).Succeeded, Is.True);
+		Assert.That(AnthropicProvider.ParseCostRows(empty.RootElement).Metrics, Is.Empty);
+		Assert.That(AnthropicProvider.ParseUsageRows(empty.RootElement).Metrics, Is.Empty);
+	}
+
+	[Test]
+	public async Task Mistral_reads_the_provider_budget_percentages()
+	{
+		var (provider, handler) = Create(
+			(factory, time) => new MistralProvider(factory, time),
+			_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.MistralBudgetBody));
+
+		var result = await provider.FetchUsageAsync(Fixtures.Keyed(MistralProvider.ProviderId, "mistral-key"), CancellationToken.None);
+
+		Assert.That(result.Succeeded, Is.True);
+		Assert.That(handler.Requests.Single().RequestUri!.ToString(), Is.EqualTo("https://api.mistral.ai/v1/billing/budget"));
+		Assert.That(handler.Requests.Single().Headers.GetValues("x-api-key").Single(), Is.EqualTo("mistral-key"));
+		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
+		Assert.Multiple(() =>
+		{
+			Assert.That(metrics["api.budget"].PercentUsed, Is.EqualTo(42.5m));
+			Assert.That(metrics["api.budget"].PercentIsSupplied, Is.True);
+			Assert.That(metrics["api.budget"].Unit, Is.EqualTo("%"));
+			Assert.That(metrics["api.budget"].Direction, Is.EqualTo(MetricDirection.Used));
+			Assert.That(metrics["api.budget"].ResetsAt, Is.EqualTo(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+			Assert.That(metrics["vibe.budget"].PercentUsed, Is.EqualTo(12m));
+			Assert.That(metrics["vibe.budget"].LimitReached, Is.False);
+		});
+
+		using var unconfigured = System.Text.Json.JsonDocument.Parse("""
+			{ "api_budget": { "usage_percentage": 0, "initial_budget": 0, "currency": null, "reset_at": "2027-01-01T00:00:00Z" }, "vibe_budget": null }
+			""");
+		var none = MistralProvider.ParseBudget(unconfigured.RootElement);
+		Assert.That(none.Succeeded, Is.True);
+		Assert.That(none.Metrics, Is.Empty);
+
+		using var empty = System.Text.Json.JsonDocument.Parse("{}");
+		Assert.That(MistralProvider.ParseBudget(empty.RootElement).Failure, Is.EqualTo(FailureCategory.InvalidResponse));
+	}
+
+	[Test]
+	public async Task Xai_resolves_the_team_from_a_team_scoped_management_key_and_reads_the_prepaid_balance()
+	{
+		var (provider, handler) = Create(
+			(factory, time) => new XaiProvider(factory, time),
+			request => request.RequestUri!.AbsolutePath switch
+			{
+				"/auth/management-keys/validation" => StubHandler.Json(HttpStatusCode.OK, Fixtures.XaiValidationBody),
+				_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.XaiBalanceBody)
+			});
+
+		var result = await provider.FetchUsageAsync(Fixtures.Keyed(XaiProvider.ProviderId, "xai-mgmt"), CancellationToken.None);
+
+		Assert.That(result.Succeeded, Is.True);
+		Assert.That(handler.Requests, Has.Count.EqualTo(2));
+		Assert.Multiple(() =>
+		{
+			Assert.That(handler.Requests[0].RequestUri!.ToString(), Is.EqualTo("https://management-api.x.ai/auth/management-keys/validation"));
+			Assert.That(handler.Requests[1].RequestUri!.AbsolutePath, Is.EqualTo("/v1/billing/teams/65c1e471-205f-4566-9c5a-07198badf4ce/prepaid/balance"));
+			Assert.That(handler.Requests.All(request => request.Headers.Authorization?.ToString() == "Bearer xai-mgmt"), Is.True);
+		});
+
+		var metric = result.Metrics.Single();
+		Assert.Multiple(() =>
+		{
+			Assert.That(metric.Id, Is.EqualTo("prepaid.balance"));
+			Assert.That(metric.Value, Is.EqualTo(24.33m), "the inverted ledger balance is negated and normalized from cents");
+			Assert.That(metric.Unit, Is.EqualTo("USD"));
+			Assert.That(metric.Direction, Is.EqualTo(MetricDirection.Remaining));
+			Assert.That(metric.LimitReached, Is.False);
+			Assert.That(result.Inventory.Select(item => $"{item.Kind}:{item.Label}"), Does.Contain("API key:Billing reader"));
+			Assert.That(result.Inventory.Select(item => $"{item.Kind}:{item.Label}"), Does.Contain("Team:65c1e471-205f-4566-9c5a-07198badf4ce"));
+		});
+	}
+
+	[Test]
+	public void Xai_refuses_an_organization_key_without_a_team_and_handles_zero_and_positive_ledgers()
+	{
+		using var organization = System.Text.Json.JsonDocument.Parse("""{ "scope": "SCOPE_ORGANIZATION", "scopeId": "org-123", "name": "Org key" }""");
+		var refused = XaiProvider.ParseValidation(organization.RootElement);
+		Assert.That(refused.Error, Is.Not.Null);
+		Assert.That(refused.Error!.Failure, Is.EqualTo(FailureCategory.Configuration));
+
+		using var legacy = System.Text.Json.JsonDocument.Parse("""{ "teamId": "legacy-team", "name": "Old key" }""");
+		Assert.That(XaiProvider.ParseValidation(legacy.RootElement).TeamId, Is.EqualTo("legacy-team"));
+
+		using var zero = System.Text.Json.JsonDocument.Parse("""{ "total": { "val": "0" } }""");
+		Assert.That(XaiProvider.ParseBalance(zero.RootElement).Metrics.Single().Value, Is.EqualTo(0m));
+
+		using var owed = System.Text.Json.JsonDocument.Parse("""{ "total": { "val": "500" } }""");
+		var owedMetric = XaiProvider.ParseBalance(owed.RootElement).Metrics.Single();
+		Assert.That(owedMetric.Value, Is.EqualTo(-5m));
+		Assert.That(owedMetric.LimitReached, Is.True);
+
+		using var malformed = System.Text.Json.JsonDocument.Parse("""{ "changes": [] }""");
+		Assert.That(XaiProvider.ParseBalance(malformed.RootElement).Failure, Is.EqualTo(FailureCategory.InvalidResponse));
+	}
+
+	[Test]
 	public void Every_provider_declares_static_metrics_matching_its_parser()
 	{
 		Assert.Multiple(() =>
 		{
+			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(OpenAiProvider.ProviderId)).Select(metric => metric.Id),
+				Is.EqualTo(new List<string> { "cost.today", "cost.yesterday", "tokens.input.today", "tokens.output.today", "requests.today" }));
+			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(AnthropicProvider.ProviderId)).Select(metric => metric.Id),
+				Is.EqualTo(new List<string> { "cost.month", "tokens.month", "requests.month" }));
+			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(MistralProvider.ProviderId)).Select(metric => metric.Id),
+				Is.EqualTo(new List<string> { "api.budget", "vibe.budget" }));
+			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(XaiProvider.ProviderId)).Select(metric => metric.Id),
+				Is.EqualTo(new List<string> { "prepaid.balance" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(OpenRouterProvider.ProviderId)).Select(metric => metric.Id),
 				Is.EquivalentTo(new List<string> { "usage.daily", "usage.weekly", "usage.monthly", "usage.all_time", "key.limit", "free.daily", "budget.remaining" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(KimiProvider.ProviderId)).Select(metric => metric.Id),
@@ -432,6 +664,10 @@ public sealed class AdditionalProviderTests
 	{
 		var experimental = new[]
 		{
+			ProviderRegistry.OpenAi(),
+			ProviderRegistry.Anthropic(),
+			ProviderRegistry.Mistral(),
+			ProviderRegistry.Xai(),
 			ProviderRegistry.Kimi(),
 			ProviderRegistry.VercelAiGateway(),
 			ProviderRegistry.Synthetic(),
@@ -456,6 +692,6 @@ public sealed class AdditionalProviderTests
 
 		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), new ManualTimeProvider(_now));
 		Assert.That(registry.Descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(registry.Descriptors.Count));
-		Assert.That(registry.Descriptors.Count, Is.EqualTo(13));
+		Assert.That(registry.Descriptors.Count, Is.EqualTo(17));
 	}
 }

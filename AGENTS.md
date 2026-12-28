@@ -19,9 +19,9 @@ src/ItaiMarom.AiUsagePlugin/
   PluginIntegration.cs       lifecycle and every capability opt-in
   Domain/                    MetricSnapshot, ConnectionSnapshot, models, status, inventory
   Providers/                 adapter contracts, HTTP, OpenCode Go, generic JSON connector, cURL parser,
-                             experimental Kimi, Vercel AI Gateway, MiniMax M Plan / pay-as-you-go, MartLLM,
-                             OpenRouter, DeepSeek, Synthetic, Groq and Z.AI / BigModel adapters,
-                             Statuspage status feed
+                             experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
+                             MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
+                             Groq and Z.AI / BigModel adapters, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider picker, key-based account flow, generic import/preview flow
   Widgets/                   Usage Tile and Usage Board views, configuration and session adapter
@@ -102,9 +102,12 @@ whether each point holds.
 
 ## Truthfulness rules (non-negotiable)
 
-- Show only provider-supplied values. The only allowed arithmetic is a percentage from a supplied used
+- Show only provider-supplied values. The allowed arithmetic is: a percentage from a supplied used
   value and supplied limit (`MetricSnapshot.PercentFrom` / `WithDerivedPercent`), preferring a
-  provider-supplied percentage. Never derive a percentage for a `remaining` metric.
+  provider-supplied percentage; the clearly labelled computed total of selected board rows; and exact
+  unit normalization where the provider documents the representation (Anthropic cost cents → currency
+  units by dividing by 100; xAI's inverted prepaid USD-cents ledger by negating and dividing by 100).
+  Never derive a percentage for a `remaining` metric and never sum provider buckets.
 - Never infer plan allowances from tier names or pricing, never estimate, never read local logs, never
   count tokens, never convert currency, never make inference requests.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
@@ -120,20 +123,29 @@ whether each point holds.
 ## Provider rules
 
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
-  against a local mock server) are presented as tested. OpenRouter, DeepSeek, Moonshot Kimi, Vercel AI
-  Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic, Groq, Z.AI and Z.AI BigModel
-  China are **experimental**: labelled in descriptor names, descriptions and README, built from
-  published API docs (or, for Z.AI, the coding-plan usage endpoint documented by the provider's own
-  usage tooling), and must not be advertised as live-verified until someone records a live test.
-- Provider adapters never sum buckets, invent totals or convert currency. Slice-shaped admin reports
-  (OpenAI/Anthropic costs, Together/Fireworks line items, xAI management billing) are not built in
-  because they would need arithmetic beyond the truthfulness rules; the generic connector covers any
-  single endpoint field.
+  against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
+  DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
+  Groq, Z.AI and Z.AI BigModel China are **experimental**: labelled in descriptor names, descriptions
+  and README, built from published API docs (or, for Z.AI, the coding-plan usage endpoint documented by
+  the provider's own usage tooling), and must not be advertised as live-verified until someone records
+  a live test.
+- Provider adapters never sum buckets, invent totals or convert currency. OpenAI reads single supplied
+  daily cost buckets (today and yesterday) and today's completions usage bucket, and omits a bucket
+  with more than one result instead of adding results; it shows no monthly total. Anthropic uses the
+  Analytics API without `group_by`/`time_bucket_width` so the provider returns one aggregate
+  month-to-date row (cents are normalized exactly to the supplied currency unit); multiple rows are
+  refused. Mistral reads `/v1/billing/budget` percentages and sends the key in `x-api-key` (and
+  bearer). xAI uses a team-scoped Management API key: validation resolves the team id, an
+  organization-scoped key without a legacy team id is refused, and the inverted prepaid USD-cents
+  ledger total is negated and divided by 100. Four providers whose only usage/cost data needs OAuth
+  (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line items
+  (Together, Fireworks) stay out of the built-in list; the generic connector covers any single
+  endpoint field.
 - Groq reads only documented rate-limit response headers from `GET /openai/v1/models` (requests/day,
   tokens/minute) and never shows spend. Z.AI/BigModel send the raw API key in `Authorization` (no
-  `Bearer` prefix, as that endpoint requires). MiniMax pay-as-you-go uses the encrypted `apiKey` field
-  for a MiniMax Admin API key; MiniMax M Plan uses an M Plan key. Vercel AI Gateway and Groq also read
-  models.
+  `Bearer` prefix, as that endpoint requires). MiniMax pay-as-you-go and OpenAI use the encrypted
+  `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
+  Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
   controls are offered while no verified management API exists.
@@ -216,8 +228,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.1.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.1.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

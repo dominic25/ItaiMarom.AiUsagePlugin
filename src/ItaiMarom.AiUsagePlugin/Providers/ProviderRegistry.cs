@@ -36,6 +36,10 @@ internal sealed class ProviderRegistry
 		[
 			new ProviderEntry(OpenCodeGo(), new OpenCodeGoProvider(httpClientFactory, time)),
 			new ProviderEntry(Generic(), new GenericJsonProvider(httpClientFactory, time)),
+			new ProviderEntry(OpenAi(), new OpenAiProvider(httpClientFactory, time)),
+			new ProviderEntry(Anthropic(), new AnthropicProvider(httpClientFactory, time)),
+			new ProviderEntry(Mistral(), new MistralProvider(httpClientFactory, time)),
+			new ProviderEntry(Xai(), new XaiProvider(httpClientFactory, time)),
 			new ProviderEntry(Kimi(), new KimiProvider(httpClientFactory, time)),
 			new ProviderEntry(VercelAiGateway(), new VercelAiGatewayProvider(httpClientFactory, time)),
 			new ProviderEntry(MiniMax(), new MiniMaxProvider(httpClientFactory, time)),
@@ -116,6 +120,67 @@ internal sealed class ProviderRegistry
 			ApiKeysUrl = "https://platform.deepseek.com/api_keys",
 			StatusPageUrl = "https://status.deepseek.com/",
 			SupportsModels = true
+		};
+	}
+
+	internal static ProviderDescriptor OpenAi()
+	{
+		return new ProviderDescriptor
+		{
+			Id = OpenAiProvider.ProviderId,
+			DisplayName = Strings.Providers.OpenAi.Name(),
+			Description = Strings.Providers.OpenAi.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://platform.openai.com/",
+			UsageDashboardUrl = "https://platform.openai.com/usage",
+			ApiKeysUrl = "https://platform.openai.com/settings/organization/admin-keys"
+		};
+	}
+
+	internal static ProviderDescriptor Anthropic()
+	{
+		return new ProviderDescriptor
+		{
+			Id = AnthropicProvider.ProviderId,
+			DisplayName = Strings.Providers.Anthropic.Name(),
+			Description = Strings.Providers.Anthropic.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://platform.claude.com/",
+			UsageDashboardUrl = "https://platform.claude.com/spending/api-usage",
+			ApiKeysUrl = "https://platform.claude.com/settings/admin-keys"
+		};
+	}
+
+	internal static ProviderDescriptor Mistral()
+	{
+		return new ProviderDescriptor
+		{
+			Id = MistralProvider.ProviderId,
+			DisplayName = Strings.Providers.Mistral.Name(),
+			Description = Strings.Providers.Mistral.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://console.mistral.ai/"
+		};
+	}
+
+	internal static ProviderDescriptor Xai()
+	{
+		return new ProviderDescriptor
+		{
+			Id = XaiProvider.ProviderId,
+			DisplayName = Strings.Providers.Xai.Name(),
+			Description = Strings.Providers.Xai.Description(),
+			Experimental = true,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://console.x.ai/",
+			UsageDashboardUrl = "https://console.x.ai/team/default/billing"
 		};
 	}
 

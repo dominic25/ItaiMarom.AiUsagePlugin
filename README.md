@@ -42,7 +42,11 @@ history. One plugin, one integration, as many saved connections as you need.
 ### Truthfulness rules
 
 - Only provider-supplied values are shown. The only arithmetic allowed is a percentage derived from a
-  supplied used value and a supplied limit; a percentage supplied by the provider is always preferred.
+  supplied used value and a supplied limit (a percentage supplied by the provider is always preferred);
+  the clearly labelled computed sum of selected board rows; and exact unit normalization where a
+  provider reports a figure in minor units or an inverted ledger sign (Anthropic cents → USD, xAI
+  inverted prepaid cents → USD), which the adapter documents. Provider buckets are never summed into a
+  total that the provider did not return.
 - Plan allowances are never inferred from tier names or prices, tokens are never counted locally and
   local logs are never read. No billable inference request is ever made to obtain rate-limit data.
 - Provider units, currency, window, scope and direction (`used` vs `remaining`) are preserved as
@@ -59,6 +63,10 @@ history. One plugin, one integration, as many saved connections as you need.
 | --- | --- | --- |
 | **OpenCode Go** | `GET /inference/go/v1/usage`, `GET /inference/go/v1/models` | Reference adapter, live-tested by the publisher against an OpenCode Go account. |
 | **Generic HTTP/JSON** | Any provider's own endpoint or dashboard request | Configurable read-only request with a JSON mapping, tested against a local mock HTTP server. |
+| **OpenAI** | `GET https://api.openai.com/v1/organization/costs`, `GET /v1/organization/usage/completions` | **Experimental.** Requires an organization Admin API key. Today's and yesterday's supplied daily cost buckets, plus today's input/output tokens and requests; daily buckets are never summed into a monthly total. Built from published API docs; not yet live-verified. |
+| **Anthropic** | `GET https://api.anthropic.com/v1/organizations/analytics/cost`, `GET /v1/organizations/analytics/usage` | **Experimental.** Requires an Admin API key or a key with the `read:analytics` scope for a Claude Console or Enterprise organization. Month-to-date cost, tokens and requests from the provider's aggregate row (cost normalized from cents to USD). Built from published API docs; not yet live-verified. |
+| **Mistral AI** | `GET https://api.mistral.ai/v1/billing/budget` | **Experimental.** Requires a Mistral API key that can see organization inference usage. Provider-supplied monthly API and Vibe budget used percentages and reset times. Built from published API docs; not yet live-verified. |
+| **xAI** | `GET https://management-api.x.ai/auth/management-keys/validation`, `GET /v1/billing/teams/{team_id}/prepaid/balance` | **Experimental.** Requires a team-scoped xAI Management API key (not an inference key). Prepaid credit balance in USD, normalized from the inverted USD-cents ledger. Built from published API docs; not yet live-verified. |
 | **Moonshot Kimi** | `GET https://api.moonshot.ai/v1/users/me/balance` | **Experimental.** Available, voucher and cash balances in USD. Built from published API docs; not yet live-verified by the publisher. |
 | **Vercel AI Gateway** | `GET https://ai-gateway.vercel.sh/v1/credits`, `GET /v1/models` | **Experimental.** Credit balance, total credits used, Token Pass credit and 5-hour window, and the model catalogue. Built from published API docs; not yet live-verified. |
 | **MiniMax M Plan** | `GET https://api.minimax.io/backend/account/token_plan/remains_percent` | **Experimental.** 5-hour and weekly used percentages and reset times from an M Plan key. Built from published API docs; not yet live-verified. |
@@ -76,11 +84,14 @@ provided as best-effort adapters from published documentation; anything they can
 an error or "Not supplied", never guessed. Until a live verification is recorded for one, treat it as
 unsupported by the Store listing's tested scope. The generic connector covers other providers today.
 
-**Providers that need a different integration model are not built in.** OpenAI and Anthropic expose
-cost/usage only through Admin APIs that return per-day buckets, Together and Fireworks return paginated
-line items or daily buckets, and xAI billing needs a separate management key and team id. This plugin
-never sums provider buckets into a total it was not given, so those are left to the generic connector
-when a single endpoint field is available; they are not faked by estimation.
+**Providers that cannot be read honestly with this integration model are not built in.** A Google
+Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
+service account); Azure OpenAI usage and cost live in Azure Cost Management with OAuth credentials;
+Together and Fireworks return paginated line items or daily buckets that would need summing. This
+plugin never sums provider buckets into a total it was not given, so those are left to the generic
+connector when a single endpoint field is available; they are not faked by estimation. OpenAI is the
+one big provider that only returns daily buckets, so its adapter shows today's and yesterday's supplied
+buckets and today's token counts rather than inventing a monthly total.
 
 ### OpenCode Go
 
@@ -182,6 +193,28 @@ dashboard requests that use a session cookie or bearer token instead of an API k
 
 ### Experimental adapters
 
+- **OpenAI (experimental):** reads the organization Costs and Usage Admin APIs with an Admin API key.
+  It requests today's UTC cost bucket, today's completions usage bucket (input tokens, output tokens,
+  requests) and yesterday's UTC cost bucket, each as the single provider-supplied result for that
+  bucket. A bucket carrying more than one result is omitted rather than summed. Monthly totals are not
+  shown because OpenAI does not return one. Admin keys are created in the OpenAI platform organization
+  settings with usage/costs read access.
+- **Anthropic (experimental):** reads the organization Usage and Cost Analytics API (beta) with an
+  Admin API key or a `read:analytics` key and the documented `anthropic-version` and
+  `anthropic-beta` headers. With no grouping and no time buckets, each endpoint returns one aggregate
+  row for month-to-date: cost (reported in cents; normalized exactly to USD by dividing by 100),
+  total tokens and requests. Multiple aggregate rows are refused rather than added.
+- **Mistral AI (experimental):** reads `GET https://api.mistral.ai/v1/billing/budget` with the API key
+  in `x-api-key` (and bearer) and maps the supplied monthly `api_budget` and `vibe_budget`
+  `usage_percentage` values, reset times and limits. A zero or missing budget is omitted; nothing is
+  converted from the budget currency.
+- **xAI (experimental):** reads
+  `GET https://management-api.x.ai/auth/management-keys/validation` with a team-scoped Management API
+  key to resolve the team id, then reads
+  `GET https://management-api.x.ai/v1/billing/teams/{team_id}/prepaid/balance`. The prepaid `total` is
+  reported in USD cents in xAI's inverted ledger (credit additions are negative), so the displayed
+  prepaid balance is the negated amount divided by 100. An organization-scoped key without a legacy
+  team id is refused with a configuration guidance error instead of calling an unrelated route.
 - **Moonshot Kimi (experimental):** reads `GET https://api.moonshot.ai/v1/users/me/balance` (global
   host, USD) and maps `available_balance`, `voucher_balance` and `cash_balance` as remaining values; an
   available balance of zero or less marks the limit reached. Keys are region-specific: a Kimi platform
@@ -347,8 +380,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.1.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.1.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

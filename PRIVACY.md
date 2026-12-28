@@ -12,6 +12,14 @@ connection you added:
   `https://opencode.ai/inference/go/v1/models`, with your key in the `Authorization` header.
 - **Generic HTTP/JSON:** the URL you entered in the connection's setup flow, with the authentication you
   selected.
+- **OpenAI (experimental):** `https://api.openai.com/v1/organization/costs` and
+  `https://api.openai.com/v1/organization/usage/completions` with an organization Admin API key.
+- **Anthropic (experimental):** `https://api.anthropic.com/v1/organizations/analytics/cost` and
+  `https://api.anthropic.com/v1/organizations/analytics/usage`.
+- **Mistral AI (experimental):** `https://api.mistral.ai/v1/billing/budget`.
+- **xAI (experimental):** `https://management-api.x.ai/auth/management-keys/validation` and
+  `https://management-api.x.ai/v1/billing/teams/{team_id}/prepaid/balance` with a team-scoped
+  Management API key.
 - **Moonshot Kimi (experimental):** `https://api.moonshot.ai/v1/users/me/balance`.
 - **Vercel AI Gateway (experimental):** `https://ai-gateway.vercel.sh/v1/credits` and
   `https://ai-gateway.vercel.sh/v1/models`.
@@ -29,10 +37,11 @@ connection you added:
 - **Status feed (optional):** the Statuspage-compatible URL you entered for the generic connector.
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.1` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.2` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
-same encrypted `apiKey` secret field; the MiniMax pay-as-you-go adapter expects a MiniMax Admin API key
-in that field, not an inference key.
+same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
+their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
+inference key.
 
 ## Credentials
 

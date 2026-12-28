@@ -278,6 +278,115 @@ internal static class Fixtures
 		{ "object": "balance", "balance_usd": 12.4, "held_usd": 0.35, "available_usd": 12.05 }
 		""";
 
+	public const string OpenAiCostsTodayBody = """
+		{
+		  "object": "page",
+		  "data": [
+		    {
+		      "object": "bucket",
+		      "start_time": 1798416000,
+		      "end_time": 1798502400,
+		      "results": [
+		        { "object": "organization.costs.result", "amount": { "value": 1.25, "currency": "usd" }, "line_item": null }
+		      ]
+		    }
+		  ],
+		  "has_more": false,
+		  "next_page": null
+		}
+		""";
+
+	public const string OpenAiCostsYesterdayBody = """
+		{
+		  "object": "page",
+		  "data": [
+		    {
+		      "object": "bucket",
+		      "start_time": 1798329600,
+		      "end_time": 1798416000,
+		      "results": [
+		        { "object": "organization.costs.result", "amount": { "value": 0.75, "currency": "usd" }, "line_item": null }
+		      ]
+		    }
+		  ],
+		  "has_more": false,
+		  "next_page": null
+		}
+		""";
+
+	public const string OpenAiUsageTodayBody = """
+		{
+		  "object": "page",
+		  "data": [
+		    {
+		      "object": "bucket",
+		      "start_time": 1798416000,
+		      "end_time": 1798502400,
+		      "results": [
+		        { "object": "organization.usage.completions.result", "input_tokens": 1200, "output_tokens": 340, "num_model_requests": 18 }
+		      ]
+		    }
+		  ],
+		  "has_more": false,
+		  "next_page": null
+		}
+		""";
+
+	public const string AnthropicCostMonthBody = """
+		{
+		  "data": [
+		    {
+		      "starting_at": "2026-12-01T00:00:00Z",
+		      "ending_at": "2026-12-28T12:00:00Z",
+		      "cost": { "amount": "41280.500000", "currency": "USD", "requests": 140 }
+		    }
+		  ],
+		  "has_more": false,
+		  "next_page": null
+		}
+		""";
+
+	public const string AnthropicUsageMonthBody = """
+		{
+		  "data": [
+		    {
+		      "starting_at": "2026-12-01T00:00:00Z",
+		      "ending_at": "2026-12-28T12:00:00Z",
+		      "usage": { "total_tokens": 5590800, "requests": 4210 }
+		    }
+		  ],
+		  "has_more": false,
+		  "next_page": null
+		}
+		""";
+
+	public const string MistralBudgetBody = """
+		{
+		  "api_budget": { "usage_percentage": "42.5", "initial_budget": "300", "currency": "USD", "reset_at": "2027-01-01T00:00:00Z", "payg_enabled": false },
+		  "vibe_budget": { "usage_percentage": 12, "initial_budget": 100, "currency": "USD", "reset_at": "2027-01-01T00:00:00Z", "payg_enabled": false }
+		}
+		""";
+
+	public const string XaiValidationBody = """
+		{
+		  "apiKeyId": "b86ba29d-9f47-4b3a-a6ae-e69432d5f0dc",
+		  "teamId": "legacy-team",
+		  "scope": "SCOPE_TEAM",
+		  "scopeId": "65c1e471-205f-4566-9c5a-07198badf4ce",
+		  "name": "Billing reader",
+		  "acls": ["team-token:endpoint:GetPrepaidBalance"]
+		}
+		""";
+
+	public const string XaiBalanceBody = """
+		{
+		  "changes": [
+		    { "teamId": "65c1e471-205f-4566-9c5a-07198badf4ce", "changeOrigin": "PURCHASE", "amount": { "val": "-1000" } }
+		  ],
+		  "total": { "val": "-2433" }
+		}
+		""";
+
 	public static ProviderConnection Keyed(string providerId, string? key = "test-key", string name = "Test connection", Guid? id = null)
 	{
 		return new ProviderConnection
