@@ -8,15 +8,19 @@ Last updated: 2026-12-28
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified after the 1.6.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
+- Verified after the 1.6.1 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
   (279 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (32 pass / 0 fail / 18 skip),
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.6.0 is installed and active (unsigned local build,
-  user-confirmed; 1.4.0–1.5.0 remain beside it). The log shows "Activated plugin ... version 1.6.0,
-  replacing 1.5.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
+- **Live in Macro Deck on this machine:** 1.6.1 is installed and active (unsigned local build,
+  user-confirmed; 1.4.0–1.6.0 remain beside it). The log shows "Activated plugin ... version 1.6.1,
+  replacing 1.6.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
   OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **1.6.1 fix:** the host rendered parameterized choice-option labels literally (`{label} (experimental)`).
+  Sign-in option labels are now composed as resolved literal text (`<method label> (experimental)`) and
+  the sign-in step description is resolved the same way; a ConfigFlow test asserts no `{label}`/`{provider}`
+  template text reaches the picker.
 - **New in 1.6.0 (organized setup flow):** the first setup step now selects the **provider group**
   (18 groups over the 25 descriptors), then a **sign-in** step selects how to sign in when the provider
   has several methods; single-method groups go straight to their sign-in form. Groups: OpenCode Go,
