@@ -14,11 +14,11 @@ Last updated: 2026-12-28
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.6.1 is installed and active (unsigned local build,
-  user-confirmed; 1.4.0–1.6.0 remain beside it). 1.7.0 is built and validated in `artifacts/` and needs
-  the same user-confirmed install before its live check. The 1.6.1 log shows `Loaded 1 connection(s)`
-  and **10 provided variables** for the existing OpenCode Go connection
-  (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **Live in Macro Deck on this machine:** 1.7.0 is installed and active (unsigned local build,
+  user-confirmed; 1.4.0–1.6.1 remain beside it). The log shows "Activated plugin ... version 1.7.0,
+  replacing 1.6.1", `Loaded 1 connection(s)` and **10 provided variables** registered (twice after the
+  update) for the existing OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named
+  "OpenCode Go").
 - **New in 1.7.0 (verification before publishing):**
   - [VERIFICATION.md](VERIFICATION.md): per-provider matrix (sign-in method, endpoint/command, contract
     source, automated tests, live status), recorded live checks, policy for testing providers without
