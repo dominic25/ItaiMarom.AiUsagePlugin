@@ -31,6 +31,7 @@ internal sealed class UsageService : IAsyncDisposable
 	private readonly SemaphoreSlim _concurrency = new(GlobalConcurrency, GlobalConcurrency);
 	private readonly object _gate = new();
 	private readonly Dictionary<Guid, ConnectionState> _states = [];
+	private readonly List<Task> _retired = [];
 
 	public UsageService(
 		ProviderRegistry providers,
@@ -123,6 +124,10 @@ internal sealed class UsageService : IAsyncDisposable
 		{
 			state.Cancellation.Cancel();
 			state.Wake.TryRelease();
+			lock (_gate)
+			{
+				_retired.Add(CleanupStateAsync(state));
+			}
 		}
 
 		foreach (var id in removed)
@@ -241,10 +246,13 @@ internal sealed class UsageService : IAsyncDisposable
 	public async Task StopAsync()
 	{
 		List<ConnectionState> states;
+		List<Task> retired;
 		lock (_gate)
 		{
 			states = [.. _states.Values];
+			retired = [.. _retired];
 			_states.Clear();
+			_retired.Clear();
 		}
 
 		foreach (var state in states)
@@ -255,20 +263,53 @@ internal sealed class UsageService : IAsyncDisposable
 
 		foreach (var state in states)
 		{
-			if (state.Loop is { } loop)
-			{
-				try
-				{
-					await loop.ConfigureAwait(false);
-				}
-				catch (OperationCanceledException)
-				{
-				}
-			}
-
+			await WaitForStateAsync(state).ConfigureAwait(false);
 			state.Cancellation.Dispose();
 			state.Wake.Dispose();
 		}
+
+		foreach (var cleanup in retired)
+		{
+			try
+			{
+				await cleanup.ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	private static async Task WaitForStateAsync(ConnectionState state)
+	{
+		if (state.Loop is { } loop)
+		{
+			try
+			{
+				await loop.ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+			}
+		}
+
+		if (state.InFlight is { } inFlight)
+		{
+			try
+			{
+				await inFlight.ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	private static async Task CleanupStateAsync(ConnectionState state)
+	{
+		await WaitForStateAsync(state).ConfigureAwait(false);
+		state.Cancellation.Dispose();
+		state.Wake.Dispose();
 	}
 
 	public async ValueTask DisposeAsync()
@@ -330,9 +371,14 @@ internal sealed class UsageService : IAsyncDisposable
 				cancellationToken.ThrowIfCancellationRequested();
 
 				Task<bool>? fetch = null;
+				Task<bool>? existing = null;
 				lock (_gate)
 				{
-					if (state.InFlight is null)
+					if (state.InFlight is { } running)
+					{
+						existing = running;
+					}
+					else
 					{
 						var now = _time.GetUtcNow();
 						state.LastAttemptAt = now;
@@ -341,11 +387,12 @@ internal sealed class UsageService : IAsyncDisposable
 					}
 				}
 
-				if (fetch is not null)
+				var awaited = fetch ?? existing;
+				if (awaited is not null)
 				{
 					try
 					{
-						await fetch.ConfigureAwait(false);
+						await awaited.ConfigureAwait(false);
 					}
 					catch (OperationCanceledException)
 					{
@@ -353,6 +400,10 @@ internal sealed class UsageService : IAsyncDisposable
 						{
 							break;
 						}
+					}
+					catch (Exception)
+					{
+						// A failed fetch is recorded by FetchAndApplyAsync; keep the loop alive.
 					}
 				}
 			}
@@ -412,6 +463,11 @@ internal sealed class UsageService : IAsyncDisposable
 		finally
 		{
 			_concurrency.Release();
+		}
+
+		if (cancellationToken.IsCancellationRequested)
+		{
+			return false;
 		}
 
 		var now = _time.GetUtcNow();
@@ -541,6 +597,11 @@ internal sealed class UsageService : IAsyncDisposable
 		finally
 		{
 			_concurrency.Release();
+		}
+
+		if (cancellationToken.IsCancellationRequested)
+		{
+			return;
 		}
 
 		if (result.Succeeded)

@@ -1,4 +1,4 @@
-# Provider verification
+﻿# Provider verification
 
 This matrix records how each provider adapter is verified and how confident the publisher can honestly
 be before a release. **Experimental** means the adapter is built from provider documentation, provider
@@ -89,7 +89,7 @@ live-verified without a real result.
 
 - [ ] `dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror`
 - [ ] `dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release` (includes the all-provider contract harness)
-- [ ] `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (required checks pass)
+- [ ] `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (required checks pass; run the full suite too before release)
 - [ ] `macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts`
 - [ ] `macrodeck-plugin validate --level publication --artifact ...` (0 errors, 0 warnings)
 - [ ] Re-fetch Creator Guidelines, SDK dependency policy and blocked-packages documents

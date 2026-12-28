@@ -52,8 +52,8 @@ public sealed class ProviderContractHarnessTests
 		  "status": "SUCCESS",
 		  "command": { "data": { "groups": [
 		    { "name": "Gemini", "buckets": [
-		      { "id": "gemini-5h", "name": "5-hour limit", "remaining_fraction": 0.8, "reset_time": "2030-01-01T00:00:00Z" },
-		      { "id": "gemini-weekly", "name": "Weekly limit", "remaining_fraction": 0.25 }
+		      { "id": "gemini-5h", "name": "5-hour limit", "window": "5h", "remaining_fraction": 0.8, "reset_time": "2030-01-01T00:00:00Z" },
+		      { "id": "gemini-weekly", "name": "Weekly limit", "window": "weekly", "remaining_fraction": 0.25 }
 		    ] }
 		  ] } }
 		}
@@ -87,7 +87,8 @@ public sealed class ProviderContractHarnessTests
 		IReadOnlyDictionary<string, string>? Settings = null,
 		IReadOnlyDictionary<string, string?>? Environment = null,
 		IReadOnlyList<string>? ExpectedMetrics = null,
-		bool ExpectsHttp = true);
+		bool ExpectsHttp = true,
+		Action<IReadOnlyDictionary<string, MetricSnapshot>>? Verify = null);
 
 	[Test]
 	public async Task Every_provider_descriptor_completes_a_read_through_the_plugin_pipeline_with_fixtures()
@@ -96,10 +97,10 @@ public sealed class ProviderContractHarnessTests
 		Directory.CreateDirectory(root);
 		try
 		{
-			var scenarios = CreateScenarios(root);
 			var registry = ProviderRegistry.CreateDefault(
 				new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}"))),
 				new ManualTimeProvider());
+			var scenarios = CreateScenarios(root);
 			Assert.That(
 				scenarios.Select(scenario => scenario.ProviderId).ToList(),
 				Is.EquivalentTo(registry.Descriptors.Select(descriptor => descriptor.Id).ToList()),
@@ -154,7 +155,11 @@ public sealed class ProviderContractHarnessTests
 			});
 
 			var entry = harness.Context.Config.AddEntry("Harness " + scenario.ProviderId);
-			harness.Context.Config.SeedString(entry, ConnectionKeys.ProviderGroup, scenario.ProviderId);
+			var registry = ProviderRegistry.CreateDefault(
+				new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}"))),
+				new ManualTimeProvider());
+			var groupId = registry.GroupOf(scenario.ProviderId)?.Id ?? scenario.ProviderId;
+			harness.Context.Config.SeedString(entry, ConnectionKeys.ProviderGroup, groupId);
 			harness.Context.Config.SeedString(entry, ConnectionKeys.Provider, scenario.ProviderId);
 			harness.Context.Config.SeedString(entry, ConnectionKeys.RefreshSeconds, "3600");
 			if (scenario.Settings is not null)
@@ -185,10 +190,13 @@ public sealed class ProviderContractHarnessTests
 				$"{scenario.ProviderId} failed: {snapshot.Failure} ({snapshot.FailureMessage})");
 			var ids = snapshot.Metrics.Select(metric => metric.Id).ToList();
 			Assert.That(ids, Is.Not.Empty, $"{scenario.ProviderId} returned no metrics from its fixture");
+			Assert.That(ids.Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(ids.Count), $"{scenario.ProviderId} returned duplicate metric ids");
 			foreach (var expected in scenario.ExpectedMetrics ?? [])
 			{
 				Assert.That(ids, Does.Contain(expected), $"{scenario.ProviderId} fixture did not map {expected}");
 			}
+
+			scenario.Verify?.Invoke(snapshot.Metrics.ToDictionary(metric => metric.Id, StringComparer.Ordinal));
 
 			if (scenario.ExpectsHttp)
 			{
@@ -225,11 +233,55 @@ public sealed class ProviderContractHarnessTests
 		var agyDir = Path.Combine(root, "agy");
 		Directory.CreateDirectory(agyDir);
 		File.WriteAllText(Path.Combine(agyDir, "agy-fixture.json"), AntigravityJson);
-		var agyPath = Path.Combine(agyDir, "agy.cmd");
-		File.WriteAllText(agyPath, "@echo off\r\ntype \"%~dp0agy-fixture.json\"\r\n");
+		string agyPath;
+		if (OperatingSystem.IsWindows())
+		{
+			agyPath = Path.Combine(agyDir, "agy.cmd");
+			File.WriteAllText(agyPath, "@echo off\r\ntype \"%~dp0agy-fixture.json\"\r\n");
+		}
+		else
+		{
+			agyPath = Path.Combine(agyDir, "agy");
+			File.WriteAllText(agyPath, "#!/bin/sh\nexec cat \"$(dirname \"$0\")/agy-fixture.json\"\n");
+			File.SetUnixFileMode(
+				agyPath,
+				UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+				UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+				UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+		}
 
 		static HttpResponseMessage Ok(string json) => StubHandler.Json(HttpStatusCode.OK, json);
 		static HttpResponseMessage NotFound() => StubHandler.Json(HttpStatusCode.NotFound, "{}");
+
+		static void Check(
+			MetricSnapshot metric,
+			decimal? value = null,
+			decimal? limit = null,
+			decimal? percentUsed = null,
+			string? unit = null,
+			MetricDirection? direction = null,
+			bool? percentIsSupplied = null,
+			bool? limitReached = null,
+			string? windowLabel = null)
+		{
+			if (value is not null) Assert.That(metric.Value, Is.EqualTo(value), $"{metric.Id}.Value");
+			if (limit is not null) Assert.That(metric.Limit, Is.EqualTo(limit), $"{metric.Id}.Limit");
+			if (percentUsed is not null) Assert.That(metric.PercentUsed, Is.EqualTo(percentUsed), $"{metric.Id}.PercentUsed");
+			if (unit is not null) Assert.That(metric.Unit, Is.EqualTo(unit), $"{metric.Id}.Unit");
+			if (direction is not null) Assert.That(metric.Direction, Is.EqualTo(direction), $"{metric.Id}.Direction");
+			if (percentIsSupplied is not null) Assert.That(metric.PercentIsSupplied, Is.EqualTo(percentIsSupplied), $"{metric.Id}.PercentIsSupplied");
+			if (limitReached is not null) Assert.That(metric.LimitReached, Is.EqualTo(limitReached), $"{metric.Id}.LimitReached");
+			if (windowLabel is not null) Assert.That(metric.WindowLabel, Is.EqualTo(windowLabel), $"{metric.Id}.WindowLabel");
+		}
+
+		static void CheckPercent(
+			IReadOnlyDictionary<string, MetricSnapshot> metrics,
+			string id,
+			decimal percent,
+			MetricDirection direction = MetricDirection.Used)
+		{
+			Check(metrics[id], percentUsed: percent, percentIsSupplied: true, direction: direction);
+		}
 
 		return
 		[
@@ -241,7 +293,8 @@ public sealed class ProviderContractHarnessTests
 					"/inference/go/v1/models" => Ok(Fixtures.GoModelsBody),
 					_ => NotFound()
 				},
-				ExpectedMetrics: ["rolling", "weekly", "monthly"]),
+				ExpectedMetrics: ["rolling", "weekly", "monthly"],
+				Verify: metrics => CheckPercent(metrics, "rolling", 30m)),
 			new Scenario(
 				GenericJsonProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath == "/usage" ? Ok("""{ "balance": 12.5 }""") : NotFound(),
@@ -253,7 +306,8 @@ public sealed class ProviderContractHarnessTests
 					[GenericKeys.Auth] = "none",
 					[GenericKeys.MappingJson] = """{"version":1,"metrics":[{"id":"balance","label":"Balance","path":"$.balance","unit":"USD"}]}"""
 				},
-				ExpectedMetrics: ["balance"]),
+				ExpectedMetrics: ["balance"],
+				Verify: metrics => Check(metrics["balance"], value: 12.5m, unit: "USD", direction: MetricDirection.Used)),
 			new Scenario(
 				OpenAiProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath switch
@@ -262,7 +316,8 @@ public sealed class ProviderContractHarnessTests
 					"/v1/organization/usage/completions" => Ok(Fixtures.OpenAiUsageTodayBody),
 					_ => NotFound()
 				},
-				ExpectedMetrics: ["cost.today", "cost.yesterday", "tokens.input.today", "tokens.output.today", "requests.today"]),
+				ExpectedMetrics: ["cost.today", "cost.yesterday", "tokens.input.today", "tokens.output.today", "requests.today"],
+				Verify: metrics => Check(metrics["cost.today"], value: 1.25m, unit: "USD", direction: MetricDirection.Used)),
 			new Scenario(
 				AnthropicProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath switch
@@ -271,19 +326,31 @@ public sealed class ProviderContractHarnessTests
 					"/v1/organizations/analytics/usage" => Ok(Fixtures.AnthropicUsageMonthBody),
 					_ => NotFound()
 				},
-				ExpectedMetrics: ["cost.month", "tokens.month", "requests.month"]),
+				ExpectedMetrics: ["cost.month", "tokens.month", "requests.month"],
+				Verify: metrics => Check(metrics["cost.month"], value: 412.805m, unit: "USD", direction: MetricDirection.Used)),
 			new Scenario(
 				ClaudeCodeProvider.ProviderId,
 				request => request.RequestUri!.Host == "api.anthropic.com" ? Ok(ClaudeUsageJson) : NotFound(),
 				Secret: null,
 				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["CLAUDE_CONFIG_DIR"] = claudeDir },
-				ExpectedMetrics: ["five_hour", "weekly", "weekly.fable"]),
+				ExpectedMetrics: ["five_hour", "weekly", "weekly.fable"],
+				Verify: metrics =>
+				{
+					CheckPercent(metrics, "five_hour", 66m);
+					CheckPercent(metrics, "weekly", 23m);
+					CheckPercent(metrics, "weekly.fable", 29m);
+				}),
 			new Scenario(
 				CodexProvider.ProviderId,
 				request => request.RequestUri!.Host == "chatgpt.com" ? Ok(WhamUsageJson) : NotFound(),
 				Secret: null,
 				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["CODEX_HOME"] = codexDir },
-				ExpectedMetrics: ["five_hour", "weekly"]),
+				ExpectedMetrics: ["five_hour", "weekly"],
+				Verify: metrics =>
+				{
+					CheckPercent(metrics, "five_hour", 4m);
+					CheckPercent(metrics, "weekly", 12m);
+				}),
 			new Scenario(
 				GeminiCliProvider.ProviderId,
 				request => request.RequestUri!.AbsoluteUri switch
@@ -294,14 +361,27 @@ public sealed class ProviderContractHarnessTests
 				},
 				Secret: null,
 				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["GEMINI_CONFIG_DIR"] = geminiDir },
-				ExpectedMetrics: ["gemini-2-5-pro"]),
+				ExpectedMetrics: ["gemini-2-5-pro"],
+				Verify: metrics =>
+				{
+					var metric = metrics["gemini-2-5-pro"];
+					Check(metric, value: 70m, unit: "%", direction: MetricDirection.Remaining, limitReached: false);
+					Assert.That(metric.PercentUsed, Is.Null, "a remaining fraction must never become a used percentage");
+				}),
 			new Scenario(
 				AntigravityProvider.ProviderId,
 				_ => NotFound(),
 				Secret: null,
 				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["AGY_BIN"] = agyPath },
 				ExpectedMetrics: ["gemini-5h", "gemini-weekly"],
-				ExpectsHttp: false),
+				ExpectsHttp: false,
+				Verify: metrics =>
+				{
+					Check(metrics["gemini-5h"], value: 80m, unit: "%", direction: MetricDirection.Remaining, windowLabel: "5h");
+					Check(metrics["gemini-weekly"], value: 25m, unit: "%", direction: MetricDirection.Remaining, windowLabel: "weekly");
+					Assert.That(metrics["gemini-5h"].PercentUsed, Is.Null);
+					Assert.That(metrics["gemini-weekly"].PercentUsed, Is.Null);
+				}),
 			new Scenario(
 				ClaudeWebProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath switch
@@ -311,7 +391,13 @@ public sealed class ProviderContractHarnessTests
 					_ => NotFound()
 				},
 				Secret: "sessionKey=harness",
-				ExpectedMetrics: ["five_hour", "weekly", "weekly.fable"]),
+				ExpectedMetrics: ["five_hour", "weekly", "weekly.fable"],
+				Verify: metrics =>
+				{
+					CheckPercent(metrics, "five_hour", 66m);
+					CheckPercent(metrics, "weekly", 23m);
+					CheckPercent(metrics, "weekly.fable", 29m);
+				}),
 			new Scenario(
 				ChatGptWebProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath switch
@@ -322,7 +408,12 @@ public sealed class ProviderContractHarnessTests
 					_ => NotFound()
 				},
 				Secret: "session=harness",
-				ExpectedMetrics: ["five_hour", "weekly"]),
+				ExpectedMetrics: ["five_hour", "weekly"],
+				Verify: metrics =>
+				{
+					CheckPercent(metrics, "five_hour", 4m);
+					CheckPercent(metrics, "weekly", 12m);
+				}),
 			new Scenario(
 				GitHubCopilotProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath == "/copilot_internal/user" ? Ok(CopilotJson) : NotFound(),
@@ -332,12 +423,25 @@ public sealed class ProviderContractHarnessTests
 					["GH_TOKEN"] = "harness-gh-token",
 					["GH_BIN"] = Path.Combine(root, "no-gh", "gh.exe")
 				},
-				ExpectedMetrics: ["chat", "completions"]),
+				ExpectedMetrics: ["chat", "completions"],
+				Verify: metrics =>
+				{
+					Check(metrics["chat"], value: 200m, limit: 200m, unit: "requests", direction: MetricDirection.Remaining, limitReached: false);
+					Check(metrics["completions"], value: 2000m, limit: 2000m, unit: "requests", direction: MetricDirection.Remaining);
+					Assert.That(metrics.ContainsKey("premium_interactions"), Is.False, "a pool with has_quota=false is omitted");
+					Assert.That(metrics["chat"].PercentUsed, Is.Null);
+				}),
 			new Scenario(
 				CursorProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath == "/api/usage-summary" ? Ok(CursorJson) : NotFound(),
 				Secret: "WorkosCursorSessionToken=harness",
-				ExpectedMetrics: ["total", "auto", "api"]),
+				ExpectedMetrics: ["total", "auto", "api"],
+				Verify: metrics =>
+				{
+					CheckPercent(metrics, "total", 15.48m);
+					CheckPercent(metrics, "auto", 0m);
+					CheckPercent(metrics, "api", 46.444m);
+				}),
 			new Scenario(
 				MistralProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath == "/v1/billing/budget" ? Ok(Fixtures.MistralBudgetBody) : NotFound(),

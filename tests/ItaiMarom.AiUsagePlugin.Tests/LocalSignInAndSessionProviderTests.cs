@@ -529,7 +529,8 @@ public sealed class LocalSignInAndSessionProviderTests
 			Assert.That(metrics["gemini-5h"].ResetsAt, Is.EqualTo(new DateTimeOffset(2026, 12, 28, 20, 0, 0, TimeSpan.Zero)));
 			Assert.That(metrics["gemini-5h"].Label, Is.EqualTo(LocalizedTexts.Resolve(
 				Strings.Providers.Antigravity.BucketRemaining(LocalizedText.FromLiteral("Gemini"), LocalizedText.FromLiteral("5-hour limit")))));
-			Assert.That(metrics["gemini-5h"].WindowLabel, Is.EqualTo("Gemini"));
+			Assert.That(metrics["gemini-5h"].WindowLabel, Is.EqualTo("5h"));
+			Assert.That(metrics["gemini-weekly"].WindowLabel, Is.EqualTo("Gemini"));
 			Assert.That(metrics["gemini-weekly"].Value, Is.EqualTo(25m));
 			Assert.That(metrics["3p-5h"].Value, Is.EqualTo(0m));
 			Assert.That(metrics["3p-5h"].LimitReached, Is.True);
@@ -547,6 +548,107 @@ public sealed class LocalSignInAndSessionProviderTests
 
 		using var array = JsonDocument.Parse("[]");
 		Assert.That(AntigravityProvider.ParseOutput(array.RootElement).Failure, Is.EqualTo(FailureCategory.InvalidResponse));
+	}
+
+	[Test]
+	public async Task Claude_code_and_gemini_cli_treat_a_403_from_the_token_endpoint_as_sign_in_required()
+	{
+		var claudeDir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(claudeDir, ".credentials.json"), $$"""
+			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "refresh", "refreshTokenExpiresAt": {{_now.AddDays(10).ToUnixTimeMilliseconds()}} } }
+			""");
+		var claudeHandler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Forbidden, "{}"));
+		var claude = new ClaudeCodeProvider(new FixedHttpClientFactory(claudeHandler), new ManualTimeProvider(_now));
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", claudeDir, async () =>
+		{
+			var result = await claude.FetchUsageAsync(new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId }, CancellationToken.None);
+			Assert.That(result.Failure, Is.EqualTo(FailureCategory.Authentication));
+			Assert.That(result.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
+		});
+
+		var geminiDir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(geminiDir, "oauth_creds.json"), $$"""
+			{ "access_token": "old", "refresh_token": "refresh", "expiry_date": {{_now.AddMinutes(-10).ToUnixTimeMilliseconds()}} }
+			""");
+		var geminiHandler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Forbidden, "{}"));
+		var gemini = new GeminiCliProvider(new FixedHttpClientFactory(geminiHandler), new ManualTimeProvider(_now));
+		await WithEnvAsync("GEMINI_CONFIG_DIR", geminiDir, async () =>
+		{
+			var result = await gemini.FetchUsageAsync(new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId }, CancellationToken.None);
+			Assert.That(result.Failure, Is.EqualTo(FailureCategory.Authentication));
+			Assert.That(result.FailureDetail, Is.EqualTo("gemini-cli-sign-in-required"));
+		});
+	}
+
+	[Test]
+	public async Task Gemini_cli_keeps_projects_separate_per_credential_and_keeps_a_transient_project_failure()
+	{
+		var dirA = TempDir();
+		var dirB = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(dirA, "oauth_creds.json"), $$"""
+			{ "access_token": "token-a", "refresh_token": "refresh-a", "expiry_date": {{_now.AddHours(1).ToUnixTimeMilliseconds()}} }
+			""");
+		await File.WriteAllTextAsync(Path.Combine(dirB, "oauth_creds.json"), $$"""
+			{ "access_token": "token-b", "refresh_token": "refresh-b", "expiry_date": {{_now.AddHours(1).ToUnixTimeMilliseconds()}} }
+			""");
+		var handler = new StubHandler(request => request.RequestUri!.AbsoluteUri switch
+		{
+			"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => StubHandler.Json(
+				HttpStatusCode.OK,
+				request.Headers.Authorization?.Parameter == "token-a"
+					? """{ "cloudaicompanionProject": "proj-a" }"""
+					: """{ "cloudaicompanionProject": "proj-b" }"""),
+			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => StubHandler.Json(HttpStatusCode.OK, GeminiQuotaBody),
+			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
+		});
+		var provider = new GeminiCliProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId };
+
+		await WithEnvAsync("GEMINI_CONFIG_DIR", dirA, async () =>
+		{
+			var first = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(first.Succeeded, Is.True, first.FailureDetail);
+		});
+		await WithEnvAsync("GEMINI_CONFIG_DIR", dirB, async () =>
+		{
+			var second = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(second.Succeeded, Is.True, second.FailureDetail);
+		});
+
+		Assert.That(handler.RequestBodies.Count(body => body.Contains("\"project\":\"proj-a\"", StringComparison.Ordinal)), Is.EqualTo(1));
+		Assert.That(handler.RequestBodies.Count(body => body.Contains("\"project\":\"proj-b\"", StringComparison.Ordinal)), Is.EqualTo(1));
+
+		// A transient loadCodeAssist failure that leaves quota unusable must surface as the original transient
+		// failure (so the previous snapshot is kept stale) rather than an endpoint-changed error.
+		var failingHandler = new StubHandler(request => request.RequestUri!.AbsoluteUri switch
+		{
+			"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => StubHandler.Json(HttpStatusCode.ServiceUnavailable, "{}"),
+			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => StubHandler.Json(HttpStatusCode.NotFound, "{}"),
+			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
+		});
+		var failing = new GeminiCliProvider(new FixedHttpClientFactory(failingHandler), new ManualTimeProvider(_now));
+		await WithEnvAsync("GEMINI_CONFIG_DIR", dirA, async () =>
+		{
+			var result = await failing.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(result.Failure, Is.EqualTo(FailureCategory.ProviderError));
+		});
+	}
+
+	[Test]
+	public async Task Local_sign_in_readers_are_bounded()
+	{
+		var (text, exceeded) = await LocalSignIn.ReadBoundedAsync(new StringReader(new string('a', 80)), 50, CancellationToken.None);
+		Assert.That(exceeded, Is.True);
+		Assert.That(text, Has.Length.EqualTo(50));
+
+		var (shortText, shortExceeded) = await LocalSignIn.ReadBoundedAsync(new StringReader("ok"), 50, CancellationToken.None);
+		Assert.That(shortExceeded, Is.False);
+		Assert.That(shortText, Is.EqualTo("ok"));
+
+		var dir = TempDir();
+		var big = Path.Combine(dir, "big.json");
+		await File.WriteAllTextAsync(big, "{\"a\":\"" + new string('x', 512 * 1024) + "\"}");
+		Assert.That(await LocalSignIn.ReadJsonFileAsync(big, CancellationToken.None), Is.Null);
 	}
 
 	// ----- Session cookie helpers -----
@@ -758,7 +860,7 @@ public sealed class LocalSignInAndSessionProviderTests
 				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(GeminiCliProvider.ProviderId, null)), Is.Empty);
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(AntigravityProvider.ProviderId, null)).Select(metric => metric.Id),
-				Is.EqualTo(new List<string> { "gemini-5h", "gemini-weekly", "3p-5h", "3p-weekly" }));
+				Is.EqualTo(new List<string> { "gemini-weekly" }));
 		});
 	}
 

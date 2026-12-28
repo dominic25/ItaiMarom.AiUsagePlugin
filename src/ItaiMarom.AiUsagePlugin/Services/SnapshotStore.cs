@@ -34,7 +34,7 @@ internal sealed class SnapshotStore
 			_snapshots[snapshot.ConnectionId] = snapshot;
 		}
 
-		Changed?.Invoke(snapshot.ConnectionId);
+		RaiseChanged(snapshot.ConnectionId);
 	}
 
 	public void Remove(Guid connectionId)
@@ -47,7 +47,27 @@ internal sealed class SnapshotStore
 
 		if (removed)
 		{
-			Changed?.Invoke(connectionId);
+			RaiseChanged(connectionId);
+		}
+	}
+
+	private void RaiseChanged(Guid connectionId)
+	{
+		if (Changed is not { } handlers)
+		{
+			return;
+		}
+
+		foreach (var handler in handlers.GetInvocationList())
+		{
+			try
+			{
+				((Action<Guid>)handler)(connectionId);
+			}
+			catch (Exception)
+			{
+				// A failing UI/variable subscriber must never stop polling or another subscriber.
+			}
 		}
 	}
 }
@@ -86,7 +106,7 @@ internal sealed class ModelCatalogueStore
 			_errors.Remove(catalogue.ConnectionId);
 		}
 
-		Changed?.Invoke(catalogue.ConnectionId);
+		RaiseChanged(catalogue.ConnectionId);
 	}
 
 	public void SetError(Guid connectionId, string? detail)
@@ -103,7 +123,7 @@ internal sealed class ModelCatalogueStore
 			}
 		}
 
-		Changed?.Invoke(connectionId);
+		RaiseChanged(connectionId);
 	}
 
 	public void Remove(Guid connectionId)
@@ -116,7 +136,27 @@ internal sealed class ModelCatalogueStore
 
 		if (changed)
 		{
-			Changed?.Invoke(connectionId);
+			RaiseChanged(connectionId);
+		}
+	}
+
+	private void RaiseChanged(Guid connectionId)
+	{
+		if (Changed is not { } handlers)
+		{
+			return;
+		}
+
+		foreach (var handler in handlers.GetInvocationList())
+		{
+			try
+			{
+				((Action<Guid>)handler)(connectionId);
+			}
+			catch (Exception)
+			{
+				// A failing subscriber must never stop polling or another subscriber.
+			}
 		}
 	}
 }
@@ -152,7 +192,7 @@ internal sealed class ProviderStatusStore
 			_statuses[connectionId] = status;
 		}
 
-		Changed?.Invoke(connectionId);
+		RaiseChanged(connectionId);
 	}
 
 	public void Remove(Guid connectionId)
@@ -165,7 +205,27 @@ internal sealed class ProviderStatusStore
 
 		if (removed)
 		{
-			Changed?.Invoke(connectionId);
+			RaiseChanged(connectionId);
+		}
+	}
+
+	private void RaiseChanged(Guid connectionId)
+	{
+		if (Changed is not { } handlers)
+		{
+			return;
+		}
+
+		foreach (var handler in handlers.GetInvocationList())
+		{
+			try
+			{
+				((Action<Guid>)handler)(connectionId);
+			}
+			catch (Exception)
+			{
+				// A failing subscriber must never stop the status loop or another subscriber.
+			}
 		}
 	}
 }

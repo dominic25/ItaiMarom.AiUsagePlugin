@@ -85,6 +85,18 @@ internal static class ProviderGroups
 		Single(SyntheticProvider.ProviderId);
 		Single(GroqProvider.ProviderId);
 		Single(MartLlmProvider.ProviderId);
+
+		// Never hide a descriptor that was added to the registry without being placed in a named group:
+		// it still gets its own single-method group until someone groups it intentionally.
+		var grouped = groups.SelectMany(group => group.ProviderIds).ToHashSet(StringComparer.Ordinal);
+		foreach (var descriptor in descriptors)
+		{
+			if (grouped.Add(descriptor.Id))
+			{
+				groups.Add(new ProviderGroup(descriptor.Id, descriptor.DisplayName, descriptor.Description, [descriptor.Id]));
+			}
+		}
+
 		return groups;
 	}
 }

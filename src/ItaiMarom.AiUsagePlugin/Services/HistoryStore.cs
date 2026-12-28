@@ -45,6 +45,8 @@ internal sealed class HistoryStore : IDisposable
 	private readonly Dictionary<Guid, ConnectionRecord> _records = [];
 	private readonly object _viewGate = new();
 	private readonly Dictionary<Guid, ConnectionHistory> _view = [];
+	private readonly object _forgetGate = new();
+	private Task _pendingForget = Task.CompletedTask;
 
 	public HistoryStore(ILogger logger)
 	{
@@ -62,6 +64,7 @@ internal sealed class HistoryStore : IDisposable
 	/// <summary>Loads any stored history for the given connections and drops records for removed ones.</summary>
 	public async Task ConfigureAsync(IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
 	{
+		await WaitForPendingForgetAsync().ConfigureAwait(false);
 		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 		try
 		{
@@ -91,6 +94,7 @@ internal sealed class HistoryStore : IDisposable
 	/// <summary>Appends one sample per metric present in a successful snapshot and persists the record.</summary>
 	public async Task RecordAsync(ConnectionSnapshot snapshot, CancellationToken cancellationToken)
 	{
+		await WaitForPendingForgetAsync().ConfigureAwait(false);
 		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 		try
 		{
@@ -125,23 +129,63 @@ internal sealed class HistoryStore : IDisposable
 		}
 	}
 
-	/// <summary>Forgets a removed connection and deletes its stored history.</summary>
+	/// <summary>
+	/// Forgets a removed connection and deletes its stored history. The deletion is serialized behind
+	/// earlier forgets and observed by later reads/writes, so a re-added connection cannot be deleted
+	/// after it was loaded again; exceptions are caught inside the task.
+	/// </summary>
 	public void Forget(Guid connectionId)
 	{
-		_ = Task.Run(async () =>
+		lock (_forgetGate)
 		{
-			await _gate.WaitAsync().ConfigureAwait(false);
-			try
+			var previous = _pendingForget;
+			_pendingForget = Task.Run(async () =>
 			{
-				_records.Remove(connectionId);
-				await SafeDeleteAsync(connectionId, CancellationToken.None).ConfigureAwait(false);
-				PublishView();
-			}
-			finally
-			{
-				_gate.Release();
-			}
-		});
+				try
+				{
+					await previous.ConfigureAwait(false);
+				}
+				catch (Exception)
+				{
+				}
+
+				try
+				{
+					await _gate.WaitAsync().ConfigureAwait(false);
+					try
+					{
+						_records.Remove(connectionId);
+						await SafeDeleteAsync(connectionId, CancellationToken.None).ConfigureAwait(false);
+						PublishView();
+					}
+					finally
+					{
+						_gate.Release();
+					}
+				}
+				catch (Exception exception)
+				{
+					_logger.Debug("Stored history for {ConnectionId} was not forgotten: {Reason}.", connectionId, exception.Message);
+				}
+			});
+		}
+	}
+
+	private async Task WaitForPendingForgetAsync()
+	{
+		Task pending;
+		lock (_forgetGate)
+		{
+			pending = _pendingForget;
+		}
+
+		try
+		{
+			await pending.ConfigureAwait(false);
+		}
+		catch (Exception)
+		{
+		}
 	}
 
 	/// <summary>In-memory history for one connection, oldest sample first per metric.</summary>

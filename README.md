@@ -216,7 +216,7 @@ dashboard requests that use a session cookie or bearer token instead of an API k
 
 ### No-API-key providers: local CLI sign-in and browser sessions
 
-These providers avoid API keys entirely. All six are **experimental** and labelled so in the picker and
+These providers avoid API keys entirely. All eight are **experimental** and labelled so in the picker and
 descriptions. You opt in by adding a connection for one of them; nothing is read until you do.
 
 **Local CLI sign-in** (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot):
@@ -494,8 +494,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

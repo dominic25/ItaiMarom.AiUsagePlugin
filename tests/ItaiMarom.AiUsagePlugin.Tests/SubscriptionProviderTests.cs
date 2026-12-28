@@ -103,6 +103,11 @@ public sealed class SubscriptionProviderTests
 			""");
 		Assert.That(GitHubCopilotProvider.ParseUsage(zero.RootElement).Metrics.Single().LimitReached, Is.True);
 
+		using var zeroWithoutEntitlement = JsonDocument.Parse("""
+			{ "copilot_plan": "pro", "quota_snapshots": { "premium_interactions": { "remaining": 0, "has_quota": true } } }
+			""");
+		Assert.That(GitHubCopilotProvider.ParseUsage(zeroWithoutEntitlement.RootElement).Metrics.Single().LimitReached, Is.True, "a zero remaining count is exhausted even when no entitlement is supplied");
+
 		using var empty = JsonDocument.Parse("{}");
 		Assert.That(GitHubCopilotProvider.ParseUsage(empty.RootElement).Failure, Is.EqualTo(FailureCategory.InvalidResponse));
 	}
@@ -208,6 +213,15 @@ public sealed class SubscriptionProviderTests
 		Assert.That(CursorProvider.NormalizeCookie("WorkosCursorSessionToken=abc; workos_id=1"), Is.EqualTo("WorkosCursorSessionToken=abc; workos_id=1"));
 		Assert.That(CursorProvider.NormalizeCookie("user_abc%3A%3Ajwt"), Is.EqualTo("WorkosCursorSessionToken=user_abc%3A%3Ajwt"));
 		Assert.That(CursorProvider.NormalizeCookie("user_abc::jwt"), Is.EqualTo("WorkosCursorSessionToken=user_abc::jwt"));
+		Assert.That(CursorProvider.NormalizeCookie("workos_id=1; foo=a::b"), Is.EqualTo("workos_id=1; foo=a::b"), "a full cookie header is never prefixed");
+
+		using var perPoolLimit = JsonDocument.Parse("""
+			{ "membershipType": "pro", "individualUsage": { "plan": { "autoPercentUsed": 100, "apiPercentUsed": 50, "totalPercentUsed": 60 } } }
+			""");
+		var perPool = CursorProvider.ParseUsage(perPoolLimit.RootElement).Metrics.ToDictionary(metric => metric.Id);
+		Assert.That(perPool["auto"].LimitReached, Is.True, "any supplied per-pool 100% marks that pool reached");
+		Assert.That(perPool["api"].LimitReached, Is.False);
+		Assert.That(perPool["total"].LimitReached, Is.False);
 
 		using var currentShape = JsonDocument.Parse("""
 			{ "membershipType": "pro", "billingCycleEnd": "2027-01-01T00:00:00Z", "planUsage": { "totalPercentUsed": 100, "apiPercentUsed": 72.5 } }

@@ -33,7 +33,7 @@ internal sealed class GeminiCliProvider : IUsageProvider
 	private string? _cachedAccessToken;
 	private DateTimeOffset _cachedUntil;
 	private string? _cachedRefreshToken;
-	private string? _projectId;
+	private readonly Dictionary<string, string> _projectIds = new(StringComparer.Ordinal);
 
 	public GeminiCliProvider(IHttpClientFactory httpClientFactory, TimeProvider time)
 	{
@@ -61,7 +61,8 @@ internal sealed class GeminiCliProvider : IUsageProvider
 		}
 
 		var token = resolved.Token!;
-		var project = await ResolveProjectAsync(token, cancellationToken).ConfigureAwait(false);
+		var credentialKey = credentials.Value.RefreshToken ?? credentials.Value.AccessToken ?? string.Empty;
+		var project = await ResolveProjectAsync(token, credentialKey, cancellationToken).ConfigureAwait(false);
 		if (project.Error is not null)
 		{
 			return project.Error;
@@ -82,12 +83,16 @@ internal sealed class GeminiCliProvider : IUsageProvider
 
 		if (quota.Error is not null)
 		{
-			return quota.Error.Failure == FailureCategory.Authentication
-				? ProviderUsageResult.Failed(FailureCategory.Authentication, "gemini-cli-sign-in-required")
-				: quota.Error;
+			if (quota.Error.Failure == FailureCategory.Authentication)
+			{
+				return ProviderUsageResult.Failed(FailureCategory.Authentication, "gemini-cli-sign-in-required");
+			}
+
+			return project.DeferredFailure ?? quota.Error;
 		}
 
-		return ParseQuota(quota.RootElement);
+		var parsed = ParseQuota(quota.RootElement);
+		return !parsed.Succeeded && project.DeferredFailure is not null ? project.DeferredFailure : parsed;
 	}
 
 	private static async Task<GeminiCredentials?> ReadCredentialsAsync(CancellationToken cancellationToken)
@@ -129,13 +134,13 @@ internal sealed class GeminiCliProvider : IUsageProvider
 			return new TokenResolution(fileToken, null);
 		}
 
-		if (!forceRefresh)
+		if (!forceRefresh && credentials.RefreshToken is { Length: > 0 })
 		{
 			lock (_refreshGate)
 			{
 				if (_cachedAccessToken is { Length: > 0 } cached &&
 					_cachedUntil > now.AddSeconds(30) &&
-					(credentials.RefreshToken is null || string.Equals(_cachedRefreshToken, credentials.RefreshToken, StringComparison.Ordinal)))
+					string.Equals(_cachedRefreshToken, credentials.RefreshToken, StringComparison.Ordinal))
 				{
 					return new TokenResolution(cached, null);
 				}
@@ -163,7 +168,7 @@ internal sealed class GeminiCliProvider : IUsageProvider
 			.ConfigureAwait(false);
 		if (!response.Succeeded)
 		{
-			return response.Failure == FailureCategory.Rejected
+			return response.Failure is FailureCategory.Rejected or FailureCategory.Entitlement or FailureCategory.Authentication
 				? new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "gemini-cli-sign-in-required"))
 				: new TokenResolution(null, ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter));
 		}
@@ -190,21 +195,24 @@ internal sealed class GeminiCliProvider : IUsageProvider
 		return new TokenResolution(accessToken, null);
 	}
 
-	private async Task<(string? ProjectId, ProviderUsageResult? Error)> ResolveProjectAsync(string token, CancellationToken cancellationToken)
+	private async Task<ProjectResolution> ResolveProjectAsync(string token, string credentialKey, CancellationToken cancellationToken)
 	{
 		if (LocalSignIn.Env("GOOGLE_CLOUD_PROJECT") is { } envProject)
 		{
-			return (envProject, null);
+			return new ProjectResolution(envProject, null, null);
 		}
 
 		if (LocalSignIn.Env("GOOGLE_CLOUD_PROJECT_ID") is { } envProjectId)
 		{
-			return (envProjectId, null);
+			return new ProjectResolution(envProjectId, null, null);
 		}
 
-		if (_projectId is { Length: > 0 } cached)
+		lock (_refreshGate)
 		{
-			return (cached, null);
+			if (_projectIds.TryGetValue(credentialKey, out var cached) && cached.Length > 0)
+			{
+				return new ProjectResolution(cached, null, null);
+			}
 		}
 
 		var body = """{"metadata":{"ideType":"IDE_UNSPECIFIED","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}""";
@@ -218,11 +226,12 @@ internal sealed class GeminiCliProvider : IUsageProvider
 		{
 			if (response.Failure == FailureCategory.Authentication)
 			{
-				return (null, ProviderUsageResult.Failed(FailureCategory.Authentication, "gemini-cli-sign-in-required"));
+				return new ProjectResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "gemini-cli-sign-in-required"), null);
 			}
 
-			// A missing project is not always fatal: retrieveUserQuota may still answer with an empty body.
-			return (null, null);
+			// A missing project is not always fatal: retrieveUserQuota may still answer. Remember the
+			// original failure so a later empty/failed quota response stays a transient (stale-capable) error.
+			return new ProjectResolution(null, null, ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter));
 		}
 
 		if (response.Json!.RootElement.ValueKind == JsonValueKind.Object &&
@@ -230,12 +239,21 @@ internal sealed class GeminiCliProvider : IUsageProvider
 			projectElement.ValueKind == JsonValueKind.String &&
 			projectElement.GetString() is { Length: > 0 } project)
 		{
-			_projectId = project;
-			return (project, null);
+			lock (_refreshGate)
+			{
+				_projectIds[credentialKey] = project;
+			}
+
+			return new ProjectResolution(project, null, null);
 		}
 
-		return (null, null);
+		return new ProjectResolution(null, null, null);
 	}
+
+	private readonly record struct ProjectResolution(
+		string? ProjectId,
+		ProviderUsageResult? Error,
+		ProviderUsageResult? DeferredFailure);
 
 	private async Task<QuotaResponse> FetchQuotaAsync(string token, string? projectId, CancellationToken cancellationToken)
 	{

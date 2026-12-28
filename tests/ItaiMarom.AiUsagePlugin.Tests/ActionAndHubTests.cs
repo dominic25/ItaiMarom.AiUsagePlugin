@@ -213,6 +213,21 @@ public sealed class ActionTests
 	}
 
 	[Test]
+	public void The_export_view_handles_missing_surface_data()
+	{
+		var surface = new UiSurface
+		{
+			Kind = UiSurfaceKinds.Dialog,
+			SessionMode = UiSessionModes.Exclusive,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+		};
+
+		var root = ExportViews.Build(surface);
+
+		Assert.That(SessionTestText.All(root), Has.Some.EqualTo("Recorded history export"));
+	}
+
+	[Test]
 	public async Task A_link_session_routes_registered_buttons_to_the_origin_and_leaves_other_events_alone()
 	{
 		var surface = new UiSurface { Kind = UiSurfaceKinds.Dialog, SessionMode = UiSessionModes.Exclusive, Attributes = new Dictionary<string, JsonElement>() };

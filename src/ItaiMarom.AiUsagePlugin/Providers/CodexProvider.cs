@@ -192,8 +192,10 @@ internal sealed class CodexProvider : IUsageProvider
 				}
 
 				var slug = ClaudeCodeProvider.ModelSlug(limitName);
-				AddWindow(metrics, seen, extraLimit, "primary_window", "primary", "extra." + slug + ".", limitName, LocalizedTexts.Resolve(Strings.Providers.Codex.PrimaryWindow()), limitReached, now, scope);
-				AddWindow(metrics, seen, extraLimit, "secondary_window", "secondary", "extra." + slug + ".", limitName, LocalizedTexts.Resolve(Strings.Providers.Codex.SecondaryWindow()), limitReached, now, scope);
+				var extraReached = extraLimit.TryGetProperty("limit_reached", out var extraReachedElement) &&
+					extraReachedElement.ValueKind == JsonValueKind.True;
+				AddWindow(metrics, seen, extraLimit, "primary_window", "primary", "extra." + slug + ".", limitName, LocalizedTexts.Resolve(Strings.Providers.Codex.PrimaryWindow()), extraReached, now, scope);
+				AddWindow(metrics, seen, extraLimit, "secondary_window", "secondary", "extra." + slug + ".", limitName, LocalizedTexts.Resolve(Strings.Providers.Codex.SecondaryWindow()), extraReached, now, scope);
 			}
 		}
 

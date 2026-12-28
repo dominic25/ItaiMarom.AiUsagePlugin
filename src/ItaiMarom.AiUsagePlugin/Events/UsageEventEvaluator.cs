@@ -488,7 +488,7 @@ internal sealed class UsageEventEvaluator
 				if (status.Indicator == StatusIndicator.None)
 				{
 					Dismiss(binding, snapshot.ConnectionId);
-					return;
+					continue;
 				}
 			}
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 
 namespace ItaiMarom.AiUsagePlugin.Providers;
@@ -13,6 +14,8 @@ internal sealed record ProcessOutput(bool Started, bool TimedOut, int ExitCode, 
 internal static class LocalSignIn
 {
 	private const long MaxCredentialFileBytes = 512 * 1024;
+
+	private const int MaxProcessOutputChars = 1024 * 1024;
 
 	public static string HomeDirectory()
 	{
@@ -52,12 +55,6 @@ internal static class LocalSignIn
 	{
 		try
 		{
-			var info = new FileInfo(path);
-			if (!info.Exists || info.Length <= 0 || info.Length > MaxCredentialFileBytes)
-			{
-				return null;
-			}
-
 			await using var stream = new FileStream(
 				path,
 				FileMode.Open,
@@ -65,11 +62,22 @@ internal static class LocalSignIn
 				FileShare.ReadWrite | FileShare.Delete,
 				4096,
 				FileOptions.Asynchronous | FileOptions.SequentialScan);
-			using var buffer = new MemoryStream();
-			await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-			if (buffer.Length > MaxCredentialFileBytes)
+			if (!stream.CanSeek || stream.Length <= 0 || stream.Length > MaxCredentialFileBytes)
 			{
 				return null;
+			}
+
+			using var buffer = new MemoryStream();
+			var chunk = new byte[16 * 1024];
+			int read;
+			while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+			{
+				if (buffer.Length + read > MaxCredentialFileBytes)
+				{
+					return null;
+				}
+
+				buffer.Write(chunk, 0, read);
 			}
 
 			buffer.Position = 0;
@@ -89,12 +97,18 @@ internal static class LocalSignIn
 		TimeSpan timeout,
 		CancellationToken cancellationToken)
 	{
+		var resolved = ResolveExecutable(fileName);
+		if (resolved is null)
+		{
+			return new ProcessOutput(false, false, -1, string.Empty, string.Empty);
+		}
+
 		Process? process;
 		try
 		{
 			var startInfo = new ProcessStartInfo
 			{
-				FileName = fileName,
+				FileName = resolved,
 				RedirectStandardOutput = true,
 				RedirectStandardError = true,
 				UseShellExecute = false,
@@ -128,27 +142,33 @@ internal static class LocalSignIn
 		{
 			using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 			timeoutSource.CancelAfter(timeout);
-			var outputTask = process.StandardOutput.ReadToEndAsync(timeoutSource.Token);
-			var errorTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
+			var outputTask = ReadBoundedAsync(process.StandardOutput, MaxProcessOutputChars, timeoutSource.Token);
+			var errorTask = ReadBoundedAsync(process.StandardError, MaxProcessOutputChars, timeoutSource.Token);
+			var exitTask = process.WaitForExitAsync(timeoutSource.Token);
 			try
 			{
-				await process.WaitForExitAsync(timeoutSource.Token).ConfigureAwait(false);
+				var first = await Task.WhenAny(exitTask, outputTask, errorTask).ConfigureAwait(false);
+				if ((first == outputTask && (await outputTask.ConfigureAwait(false)).Exceeded) ||
+					(first == errorTask && (await errorTask.ConfigureAwait(false)).Exceeded))
+				{
+					Kill(process);
+				}
+
+				await exitTask.ConfigureAwait(false);
 			}
 			catch (OperationCanceledException)
 			{
-				try
-				{
-					process.Kill(entireProcessTree: true);
-				}
-				catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-				{
-				}
+				Kill(process);
 
 				if (cancellationToken.IsCancellationRequested)
 				{
+					await ObserveAsync(outputTask).ConfigureAwait(false);
+					await ObserveAsync(errorTask).ConfigureAwait(false);
 					throw;
 				}
 
+				await ObserveAsync(outputTask).ConfigureAwait(false);
+				await ObserveAsync(errorTask).ConfigureAwait(false);
 				return new ProcessOutput(true, true, -1, string.Empty, string.Empty);
 			}
 
@@ -160,8 +180,8 @@ internal static class LocalSignIn
 					true,
 					false,
 					process.ExitCode,
-					Truncate(output),
-					Truncate(error));
+					output.Exceeded ? string.Empty : output.Text,
+					error.Exceeded ? string.Empty : error.Text);
 			}
 			catch (OperationCanceledException)
 			{
@@ -170,9 +190,98 @@ internal static class LocalSignIn
 		}
 	}
 
-	private static string Truncate(string text)
+	internal static async Task<(string Text, bool Exceeded)> ReadBoundedAsync(TextReader reader, int maxChars, CancellationToken cancellationToken)
 	{
-		const int limit = 1024 * 1024;
-		return text.Length <= limit ? text : text[..limit];
+		var builder = new StringBuilder();
+		var buffer = new char[4096];
+		var exceeded = false;
+		while (true)
+		{
+			var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+			if (read <= 0)
+			{
+				break;
+			}
+
+			if (builder.Length + read > maxChars)
+			{
+				var remaining = Math.Max(0, maxChars - builder.Length);
+				if (remaining > 0)
+				{
+					builder.Append(buffer, 0, remaining);
+				}
+
+				exceeded = true;
+				break;
+			}
+
+			builder.Append(buffer, 0, read);
+		}
+
+		return (builder.ToString(), exceeded);
+	}
+
+	private static async Task ObserveAsync(Task task)
+	{
+		try
+		{
+			await task.ConfigureAwait(false);
+		}
+		catch (Exception)
+		{
+		}
+	}
+
+	private static void Kill(Process process)
+	{
+		try
+		{
+			process.Kill(entireProcessTree: true);
+		}
+		catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+		{
+		}
+	}
+
+	/// <summary>
+	/// Resolves a bare command name on PATH to an absolute file path so the process launcher never
+	/// falls back to searching the current directory. Explicit paths are used as given.
+	/// </summary>
+	internal static string? ResolveExecutable(string fileName)
+	{
+		if (string.IsNullOrWhiteSpace(fileName))
+		{
+			return null;
+		}
+
+		if (Path.IsPathRooted(fileName) ||
+			fileName.Contains(Path.DirectorySeparatorChar) ||
+			fileName.Contains(Path.AltDirectorySeparatorChar))
+		{
+			return fileName;
+		}
+
+		var path = Environment.GetEnvironmentVariable("PATH");
+		if (string.IsNullOrWhiteSpace(path))
+		{
+			return null;
+		}
+
+		foreach (var segment in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+		{
+			try
+			{
+				var candidate = Path.Combine(segment.Trim(), fileName);
+				if (File.Exists(candidate))
+				{
+					return candidate;
+				}
+			}
+			catch (ArgumentException)
+			{
+			}
+		}
+
+		return null;
 	}
 }

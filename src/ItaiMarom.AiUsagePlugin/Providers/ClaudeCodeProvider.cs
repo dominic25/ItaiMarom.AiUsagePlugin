@@ -116,7 +116,7 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 
 		// Claude Code on macOS stores the same JSON in the login Keychain. Reading it never writes it.
 		var output = await LocalSignIn.RunAsync(
-			"security",
+			"/usr/bin/security",
 			["find-generic-password", "-s", "Claude Code-credentials", "-w"],
 			null,
 			TimeSpan.FromSeconds(4),
@@ -233,7 +233,7 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 			.ConfigureAwait(false);
 		if (!response.Succeeded)
 		{
-			return response.Failure == FailureCategory.Rejected
+			return response.Failure is FailureCategory.Rejected or FailureCategory.Entitlement or FailureCategory.Authentication
 				? new TokenResolution(null, ProviderUsageResult.Failed(FailureCategory.Authentication, "claude-code-sign-in-required"))
 				: new TokenResolution(null, ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter));
 		}
@@ -326,8 +326,7 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 				}
 				else if (kind == "weekly_scoped")
 				{
-					var modelName = ScopedModelName(limit);
-					if (modelName is null)
+					if (ScopedLimit(limit) is not { } scoped)
 					{
 						continue;
 					}
@@ -335,8 +334,8 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 					AddPercent(
 						metrics,
 						seen,
-						"weekly." + ModelSlug(modelName),
-						LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.WeeklyModelLimit(LocalizedText.FromLiteral(modelName))),
+						"weekly." + ModelSlug(scoped.IdSource),
+						LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.WeeklyModelLimit(LocalizedText.FromLiteral(scoped.Name))),
 						percent,
 						resetsAt,
 						scope);
@@ -416,30 +415,24 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 		});
 	}
 
-	private static string? ScopedModelName(JsonElement limit)
+	private static (string Name, string IdSource)? ScopedLimit(JsonElement limit)
 	{
 		if (!limit.TryGetProperty("scope", out var scope) || scope.ValueKind != JsonValueKind.Object)
 		{
 			return null;
 		}
 
-		if (scope.TryGetProperty("model", out var model) &&
-			model.ValueKind == JsonValueKind.Object &&
-			model.TryGetProperty("display_name", out var name) &&
-			name.ValueKind == JsonValueKind.String &&
-			name.GetString() is { Length: > 0 } displayName)
+		string? modelId = null;
+		string? displayName = null;
+		if (scope.TryGetProperty("model", out var model) && model.ValueKind == JsonValueKind.Object)
 		{
-			return displayName.Trim();
+			modelId = ReadString(model, "id");
+			displayName = ReadString(model, "display_name");
 		}
 
-		if (scope.TryGetProperty("surface", out var surface) &&
-			surface.ValueKind == JsonValueKind.String &&
-			surface.GetString() is { Length: > 0 } surfaceName)
-		{
-			return surfaceName.Trim();
-		}
-
-		return null;
+		var surface = ReadString(scope, "surface");
+		var name = displayName ?? surface;
+		return name is null ? null : (name, modelId ?? name);
 	}
 
 	internal static string ModelSlug(string text)

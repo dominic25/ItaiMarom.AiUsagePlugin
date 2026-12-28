@@ -80,7 +80,7 @@ internal sealed class UsageWidgetSession : IUiSession, IAsyncDisposable
 				{
 					await _tickTask.ConfigureAwait(false);
 				}
-				catch (OperationCanceledException)
+				catch (Exception)
 				{
 				}
 			}

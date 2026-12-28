@@ -28,7 +28,8 @@ internal static class ExportViews
 	{
 		var data = UiWidgetData(surface, JsonKey);
 		var name = UiWidgetData(surface, NameKey);
-		var json = data.GetString() ?? string.Empty;
+		var json = data.ValueKind == JsonValueKind.String ? data.GetString() ?? string.Empty : string.Empty;
+		var connectionName = name.ValueKind == JsonValueKind.String ? name.GetString() ?? string.Empty : string.Empty;
 
 		return new UiConfigStack
 		{
@@ -54,7 +55,7 @@ internal static class ExportViews
 				new UiTextRun
 				{
 					Key = "export-connection",
-					Text = UiText.From(() => name.GetString() ?? string.Empty),
+					Text = UiText.From(() => connectionName),
 					Size = 0.045,
 					MinSize = 0.03,
 					Weight = UiValue.Of(UiComponentTextWeights.Bold),

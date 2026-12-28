@@ -424,6 +424,31 @@ public sealed class GenericRequestTests
 	}
 
 	[Test]
+	public void Control_characters_in_plain_headers_secrets_or_extra_headers_are_rejected()
+	{
+		Assert.That(GenericRequest.TryParsePlainHeaders("""{ "X-Test": "a\r\nX-Evil: 1" }""", out _, out var error), Is.False);
+		Assert.That(error, Is.EqualTo("headers-invalid"));
+
+		var badSecret = Connection("https://api.example.com/usage", "header", secret: "a\r\nX-Evil: 1", settings: new()
+		{
+			[GenericKeys.HeaderName] = "X-Key"
+		});
+		Assert.That(GenericRequest.TryBuild(badSecret, out _, out error), Is.False);
+		Assert.That(error, Is.EqualTo("auth-invalid"));
+
+		var badCookie = Connection("https://api.example.com/usage", "cookie", secret: "session=abc\r\nX-Evil: 1");
+		Assert.That(GenericRequest.TryBuild(badCookie, out _, out error), Is.False);
+		Assert.That(error, Is.EqualTo("auth-invalid"));
+
+		var badExtra = Connection("https://api.example.com/usage", "bearer", "tok", secrets: new()
+		{
+			[GenericKeys.ExtraSecretHeaders] = """{ "X-Token": "a\r\nX-Evil: 1" }"""
+		});
+		Assert.That(GenericRequest.TryBuild(badExtra, out _, out error), Is.False);
+		Assert.That(error, Is.EqualTo("headers-invalid"));
+	}
+
+	[Test]
 	public void A_post_body_is_sent_with_the_content_type()
 	{
 		var connection = Connection("https://api.example.com/usage", settings: new()

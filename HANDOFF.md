@@ -4,21 +4,50 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.7.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit, contract-harness and
+- Version **1.7.1** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit, contract-harness and
   integration tests under `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS,
   [VERIFICATION.md](VERIFICATION.md), NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified after the 1.7.0 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
-  (280 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (32 pass / 0 fail / 18 skip),
+- Verified after the 1.7.1 changes: `dotnet build -c Release -warnaserror`, `dotnet test -c Release`
+  (288 tests), `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin` (33 pass / 0 fail / 17 skip),
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.7.0 is installed and active (unsigned local build,
-  user-confirmed; 1.4.0–1.6.1 remain beside it). The log shows "Activated plugin ... version 1.7.0,
-  replacing 1.6.1", `Loaded 1 connection(s)` and **10 provided variables** registered (twice after the
-  update) for the existing OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named
+- **Live in Macro Deck on this machine:** 1.7.0 was installed and active (unsigned local build,
+  user-confirmed; 1.4.0–1.6.1 remain beside it); 1.7.1 is built/validated in `artifacts/` and needs the
+  usual user-confirmed install. The 1.7.0 log shows `Loaded 1 connection(s)` and **10 provided
+  variables** for the existing OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named
   "OpenCode Go").
+- **1.7.1 independent review fixes (four parallel read-only reviewer subagents):**
+  - Poll loop busy-spin fixed: when a scheduled poll becomes due while a manual fetch is still in flight,
+    the loop now awaits that in-flight fetch instead of spinning; in-flight fetches cancelled by removal
+    are not applied; retired states are cleaned up and awaited before disposing the concurrency gate.
+    Snapshot/model/status stores now isolate throwing subscribers so a UI fault cannot kill polling.
+  - Cross-platform contract harness: the Antigravity `agy` fixture is a `.cmd` on Windows and an
+    executable `#!/bin/sh` script on Unix; scenarios seed the real provider group id, assert unique ids
+    and check key semantics (direction/unit/percent/duration/window) for the local, session and core API
+    providers.
+  - Local CLI hardening: bounded stdout/stderr capture (1 MiB per stream, kills the process on overflow),
+    bounded credential-file reads on the opened stream, PATH-resolved executables (no current-directory
+    lookup), absolute `/usr/bin/security` on macOS.
+  - HTTP/connector hardening: only `x-ratelimit-*` response headers are retained; control characters in
+    generic header values, secrets and extra headers/query are rejected; validation exceptions in the
+    config flow become field errors; `PendingImport`/draft secrets are cleared after completion.
+  - Provider correctness: Copilot zero remaining without entitlement marks reached; Cursor marks any
+    supplied 100% pool reached and only prefixes bare `WorkosCursorSessionToken` tokens; Gemini token and
+    project caches are keyed per credential and a transient `loadCodeAssist` failure is preserved when
+    quota fails; Claude Code/Gemini token endpoint 400/401/403 maps to sign-in required; Claude scoped
+    limits key ids from `scope.model.id`; Codex extra limits use their own `limit_reached`; Antigravity
+    uses the bucket `window` as its window label and only statically declares the live-confirmed
+    `gemini-weekly` bucket id (other buckets remain live-only catalog entries).
+  - Lifecycle/UI: HistoryStore forgets are serialized and observed; PluginIntegration detaches store
+    subscriptions on dispose; export view tolerates missing surface data; reset countdowns and widget
+    recalculation use the injected `TimeProvider`; provider-status "any connection" evaluation no
+    longer returns early; config-flow placeholders moved into `Strings.resx`.
+  - Docs: PRIVACY lists the Claude Code token-refresh endpoint; README says all eight (not six) no-key
+    providers; VERIFICATION uses `--required-only`; AGENTS documents inherited vendor status feeds and
+    the Claude Code description no longer claims the plugin never refreshes a token.
 - **New in 1.7.0 (verification before publishing):**
   - [VERIFICATION.md](VERIFICATION.md): per-provider matrix (sign-in method, endpoint/command, contract
     source, automated tests, live status), recorded live checks, policy for testing providers without
@@ -36,7 +65,7 @@ Last updated: 2026-12-28
     plus the already-existing live validation on save. (No embedded browser or cookie-database access is
     used; `ConfigFlowResult.External`/`IOAuthSession` OAuth handoff only works for real OAuth providers,
     which these consumer dashboards are not.)
-  - Test suite now 280 tests; the full run takes ~42 s because the contract harness spins up one
+  - Test suite now 288 tests; the full run takes ~42 s because the contract harness spins up one
     harness per provider.
 - **1.6.1 fix:** the host rendered parameterized choice-option labels literally (`{label} (experimental)`).
   Sign-in option labels are now composed as resolved literal text (`<method label> (experimental)`) and
@@ -199,5 +228,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
 ```

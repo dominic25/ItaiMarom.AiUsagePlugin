@@ -30,15 +30,17 @@ internal sealed class UsageVariableProvider
 	private readonly UsageService _usage;
 	private readonly SnapshotStore _snapshots;
 	private readonly ProviderRegistry _providers;
+	private readonly TimeProvider _time;
 	private readonly object _planGate = new();
 	private IReadOnlyList<ProviderConnection> _planConnections = [];
 	private Plan? _plan;
 
-	public UsageVariableProvider(UsageService usage, SnapshotStore snapshots, ProviderRegistry providers)
+	public UsageVariableProvider(UsageService usage, SnapshotStore snapshots, ProviderRegistry providers, TimeProvider? time = null)
 	{
 		_usage = usage;
 		_snapshots = snapshots;
 		_providers = providers;
+		_time = time ?? TimeProvider.System;
 	}
 
 	/// <summary>
@@ -212,7 +214,7 @@ internal sealed class UsageVariableProvider
 		if (isReset)
 		{
 			return metric.ResetsAt is { } resetsAt
-				? VariableReading.Of(UsageText.Countdown(resetsAt, DateTimeOffset.UtcNow))
+				? VariableReading.Of(UsageText.Countdown(resetsAt, _time.GetUtcNow()))
 				: VariableReading.Unavailable;
 		}
 
@@ -654,7 +656,8 @@ internal sealed class UsageVariableProvider
 		return connection.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
 			item.ResourceId.Contains(search, StringComparison.OrdinalIgnoreCase) ||
 			item.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-			item.MetricId.Contains(search, StringComparison.OrdinalIgnoreCase);
+			item.MetricId.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+			item.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase);
 	}
 
 	private static string Slug(string text)
@@ -700,12 +703,12 @@ internal sealed class UsageVariableProvider
 		return builder.ToString().Trim('-');
 	}
 
-	private static string StatusText(ConnectionSnapshot snapshot)
+	private string StatusText(ConnectionSnapshot snapshot)
 	{
 		return snapshot.Status switch
 		{
 			ConnectionStatus.Ok => LocalizedTexts.Resolve(Strings.Variables.StatusOk()),
-			ConnectionStatus.Stale => LocalizedTexts.Resolve(Strings.Variables.StatusStale(LocalizedText.FromLiteral(UsageText.FormatTimestamp(snapshot.FetchedAt ?? snapshot.AttemptedAt ?? DateTimeOffset.UtcNow)))),
+			ConnectionStatus.Stale => LocalizedTexts.Resolve(Strings.Variables.StatusStale(LocalizedText.FromLiteral(UsageText.FormatTimestamp(snapshot.FetchedAt ?? snapshot.AttemptedAt ?? _time.GetUtcNow())))),
 			ConnectionStatus.Error => LocalizedTexts.Resolve(Strings.Variables.StatusError(LocalizedText.FromLiteral(UsageText.DescribeFailure(snapshot)))),
 			_ => LocalizedTexts.Resolve(Strings.Variables.StatusNotFetched())
 		};

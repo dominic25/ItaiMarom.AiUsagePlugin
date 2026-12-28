@@ -163,7 +163,7 @@ internal static class UsageBoardWidget
 		};
 	}
 
-	public static UsageBoardController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots)
+	public static UsageBoardController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var appearance = UiWidgetAppearance.Read(data);
@@ -188,7 +188,7 @@ internal static class UsageBoardWidget
 			!data.TryGetProperty(ShowTotalKey, out var stored) ||
 			stored.ValueKind != JsonValueKind.False;
 
-		var controller = new UsageBoardController(appearance, safeArea, rows, showTotal, snapshots);
+		var controller = new UsageBoardController(appearance, safeArea, rows, showTotal, snapshots, time);
 		controller.Update();
 		return controller;
 	}
@@ -207,6 +207,7 @@ internal sealed class UsageBoardController : IDisposable
 	private readonly IReadOnlyList<RowSelection> _selections;
 	private readonly bool _showTotal;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
+	private readonly TimeProvider _time;
 	private readonly List<RowState> _rows = [];
 	private readonly UiState<bool> _totalVisible = new(false);
 	private readonly UiState<string> _totalLabel = new(string.Empty);
@@ -218,7 +219,8 @@ internal sealed class UsageBoardController : IDisposable
 		UiSize safeArea,
 		IReadOnlyList<RowSelection> selections,
 		bool showTotal,
-		Func<Guid, ConnectionSnapshot?> snapshots)
+		Func<Guid, ConnectionSnapshot?> snapshots,
+		TimeProvider? time = null)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
@@ -228,6 +230,7 @@ internal sealed class UsageBoardController : IDisposable
 		_selections = selections;
 		_showTotal = showTotal;
 		_snapshots = snapshots;
+		_time = time ?? TimeProvider.System;
 		Root = BuildRoot();
 	}
 
@@ -245,6 +248,7 @@ internal sealed class UsageBoardController : IDisposable
 		_totalLabel.Set(string.Empty);
 		_showTotal = false;
 		_snapshots = null;
+		_time = TimeProvider.System;
 		_rows.AddRange(sampleRows);
 		Root = BuildRoot();
 	}
@@ -343,7 +347,7 @@ internal sealed class UsageBoardController : IDisposable
 		}
 
 		var context = UsageText.ContextLine(metric);
-		var now = DateTimeOffset.UtcNow;
+		var now = _time.GetUtcNow();
 		var resetsIn = stale ? string.Empty : UsageText.ResetsInLine(metric, now);
 		var parts = new List<string> { snapshot.ConnectionName };
 		if (resetsIn.Length > 0)

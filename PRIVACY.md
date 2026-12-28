@@ -37,6 +37,9 @@ connection you added:
 - **Claude Code sign-in (experimental, no API key):** `https://api.anthropic.com/api/oauth/usage`, with
   the OAuth access token Claude Code already stores in `~/.claude/.credentials.json` (or
   `$CLAUDE_CONFIG_DIR/.credentials.json`) or the read-only macOS Keychain item `Claude Code-credentials`.
+  When that access token is expired or empty, the plugin refreshes it in memory via
+  `https://platform.claude.com/v1/oauth/token` using Claude Code's public OAuth client id and the stored
+  refresh token; the refreshed token stays in memory and the credential file is never rewritten.
 - **Codex sign-in (experimental, no API key):** `https://chatgpt.com/backend-api/wham/usage`, with the
   OAuth access token and account id the Codex CLI stores in `~/.codex/auth.json` (or
   `$CODEX_HOME/auth.json`).

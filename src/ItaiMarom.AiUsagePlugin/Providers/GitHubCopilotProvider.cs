@@ -241,7 +241,7 @@ internal sealed class GitHubCopilotProvider : IUsageProvider
 			ResetsAt = resetsAt,
 			Scope = scope,
 			LimitReached = remaining is not null
-				? remaining <= 0m && entitlement > 0m
+				? remaining <= 0m && (entitlement is null || entitlement > 0m)
 				: percentRemaining <= 0m
 		});
 	}

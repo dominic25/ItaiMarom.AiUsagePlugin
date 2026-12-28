@@ -59,7 +59,9 @@ internal sealed class CursorProvider : IUsageProvider
 	/// <summary>Accepts a full Cookie header, the named cookie, or the bare WorkosCursorSessionToken value.</summary>
 	internal static string NormalizeCookie(string cookie)
 	{
-		if (cookie.Contains(SessionCookieName + "=", StringComparison.OrdinalIgnoreCase))
+		if (cookie.Contains(SessionCookieName + "=", StringComparison.OrdinalIgnoreCase) ||
+			cookie.Contains('=') ||
+			cookie.Contains(';'))
 		{
 			return cookie;
 		}
@@ -154,7 +156,7 @@ internal sealed class CursorProvider : IUsageProvider
 			WindowLabel = window,
 			ResetsAt = resetsAt,
 			Scope = scope,
-			LimitReached = id == "total" && percent >= 100m
+			LimitReached = percent >= 100m
 		});
 	}
 }

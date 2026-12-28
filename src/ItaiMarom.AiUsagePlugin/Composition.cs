@@ -48,7 +48,8 @@ internal static class Composition
 		builder.Services.AddSingleton(services => new UsageVariableProvider(
 			services.GetRequiredService<UsageService>(),
 			services.GetRequiredService<SnapshotStore>(),
-			services.GetRequiredService<ProviderRegistry>()));
+			services.GetRequiredService<ProviderRegistry>(),
+			services.GetRequiredService<TimeProvider>()));
 		builder.Services.AddSingleton(services => new UsageEventEvaluator(
 			services.GetRequiredService<SnapshotStore>(),
 			services.GetRequiredService<ProviderStatusStore>(),

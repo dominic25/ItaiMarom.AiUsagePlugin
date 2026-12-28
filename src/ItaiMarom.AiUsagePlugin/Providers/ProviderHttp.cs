@@ -209,10 +209,15 @@ internal static class ProviderHttp
 
 	private static Dictionary<string, string> CaptureHeaders(HttpResponseMessage response)
 	{
+		// Only the rate-limit headers adapters actually read are kept; cookies and other response
+		// headers are never copied into memory on the result object.
 		var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var header in response.Headers)
 		{
-			headers[header.Key] = string.Join(", ", header.Value);
+			if (header.Key.StartsWith("x-ratelimit-", StringComparison.OrdinalIgnoreCase))
+			{
+				headers[header.Key] = string.Join(", ", header.Value);
+			}
 		}
 
 		return headers;

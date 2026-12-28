@@ -157,6 +157,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	public async Task ShutdownAsync()
 	{
 		_eventEvaluator.Attach(null, null);
+		_hostVariables = null;
 		await StopEventLoopAsync().ConfigureAwait(false);
 		await _statusService.StopAsync().ConfigureAwait(false);
 	}
@@ -278,14 +279,14 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	{
 		if (widgetTypeId == UsageTileWidget.TypeId)
 		{
-			var controller = UsageTileWidget.BuildView(surface, _snapshots.Get);
+			var controller = UsageTileWidget.BuildView(surface, _snapshots.Get, _time);
 			var view = new UiView(surface, controller.Root);
 			Action<Guid> onSnapshots = _ => controller.Update();
 			_snapshots.Changed += onSnapshots;
 			return new UsageWidgetSession(view, [() => _snapshots.Changed -= onSnapshots], controller.Update, TimeSpan.FromSeconds(30));
 		}
 
-		var board = UsageBoardWidget.BuildView(surface, _snapshots.Get);
+		var board = UsageBoardWidget.BuildView(surface, _snapshots.Get, _time);
 		var boardView = new UiView(surface, board.Root);
 		Action<Guid> onBoardSnapshots = _ => board.Update();
 		_snapshots.Changed += onBoardSnapshots;
@@ -620,7 +621,11 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	public async ValueTask DisposeAsync()
 	{
+		_snapshots.Changed -= OnSnapshotChanged;
+		_statuses.Changed -= OnStoreChanged;
+		_models.Changed -= OnStoreChanged;
 		_eventEvaluator.Attach(null, null);
+		_hostVariables = null;
 		await StopEventLoopAsync().ConfigureAwait(false);
 	}
 

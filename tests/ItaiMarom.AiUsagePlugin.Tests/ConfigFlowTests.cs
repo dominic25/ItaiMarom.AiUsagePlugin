@@ -267,6 +267,23 @@ public sealed class ConfigFlowTests
 		Assert.That(handler.CallCount, Is.EqualTo(0));
 	}
 
+	[Test]
+	public async Task A_malformed_api_key_becomes_a_field_error_instead_of_an_exception()
+	{
+		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
+		var group = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
+		Assert.That(group.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		var method = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, OpenAiProvider.ProviderId));
+		Assert.That(method.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+
+		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "OpenAI"), (ConnectionKeys.ApiKey, "bad key with spaces"));
+
+		Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(result.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
+		Assert.That(LocalizedTexts.Resolve(result.FieldErrors![ConnectionKeys.ApiKey]), Does.Not.Contain("exception"));
+		_ = handler;
+	}
+
 	// ----- generic connector -----
 
 	private static string[] WorkspaceKeys =>

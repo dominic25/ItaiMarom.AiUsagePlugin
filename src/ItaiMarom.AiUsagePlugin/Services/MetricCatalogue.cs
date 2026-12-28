@@ -99,12 +99,12 @@ internal static class MetricCatalogue
 				];
 
 			case AntigravityProvider.ProviderId:
+				// Only the bucket id confirmed by the publisher's live agy check is declared statically;
+				// other buckets (5-hour, third-party pools) are discovered from the live snapshot and
+				// remain reachable through the catalog once the CLI reports them.
 				return
 				[
-					new KnownMetric("gemini-5h", LocalizedTexts.Resolve(Strings.Providers.Antigravity.GeminiFiveHour()), "%", false),
-					new KnownMetric("gemini-weekly", LocalizedTexts.Resolve(Strings.Providers.Antigravity.GeminiWeekly()), "%", false),
-					new KnownMetric("3p-5h", LocalizedTexts.Resolve(Strings.Providers.Antigravity.ThirdPartyFiveHour()), "%", false),
-					new KnownMetric("3p-weekly", LocalizedTexts.Resolve(Strings.Providers.Antigravity.ThirdPartyWeekly()), "%", false)
+					new KnownMetric("gemini-weekly", LocalizedTexts.Resolve(Strings.Providers.Antigravity.GeminiWeekly()), "%", false)
 				];
 
 			case MistralProvider.ProviderId:

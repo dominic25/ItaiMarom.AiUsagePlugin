@@ -186,7 +186,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 				ProviderId = descriptor.Id
 			};
 
-			var result = await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+			var result = await FetchForValidationAsync(provider, descriptor, candidate, cancellationToken).ConfigureAwait(false);
 			if (!result.Succeeded && !result.Failure.IsTransient())
 			{
 				var reason = DescribeFailure(result.Failure, result.FailureDetail);
@@ -236,7 +236,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 				Secrets = new Dictionary<string, string>(StringComparer.Ordinal) { [ConnectionKeys.ApiKey] = secret }
 			};
 
-			var result = await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+			var result = await FetchForValidationAsync(provider, descriptor, candidate, cancellationToken).ConfigureAwait(false);
 			if (!result.Succeeded && !result.Failure.IsTransient())
 			{
 				var reason = DescribeFailure(result.Failure, result.FailureDetail);
@@ -250,6 +250,29 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		}
 
 		return ConfigFlowResult.Complete(name, values);
+	}
+
+	private async Task<ProviderUsageResult> FetchForValidationAsync(
+		IUsageProvider provider,
+		ProviderDescriptor descriptor,
+		ProviderConnection candidate,
+		CancellationToken cancellationToken)
+	{
+		try
+		{
+			return await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception exception)
+		{
+			// A malformed secret (for example an API key the HTTP header writer rejects) must become a
+			// field error in the flow, never an unhandled exception in the host.
+			_logger.Debug("Validation call for {Provider} threw {ExceptionType}.", descriptor.Id, exception.GetType().Name);
+			return ProviderUsageResult.Failed(FailureCategory.Rejected, "invalid-credential");
+		}
 	}
 
 	private ConfigFlowResult SubmitGenericImport(IReadOnlyDictionary<string, object?> input)
@@ -557,7 +580,11 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			values[GenericKeys.ExtraQueryParams] = ConfigFlowValue.Secret(extraQuery);
 		}
 
-		return ConfigFlowResult.Complete(name, values);
+		var completed = ConfigFlowResult.Complete(name, values);
+		_state.PendingImport = null;
+		_state.DraftSecret = null;
+		_state.DraftSecretMasked = false;
+		return completed;
 	}
 
 	private ProviderConnection BuildDraftConnection(string? mappingJson)
@@ -811,7 +838,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Fields =
 			[
 				ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name ?? string.Empty),
-				ActionParameter.Text(GenericKeys.Url, label: Strings.Setup.Generic.Url.Label(), description: Strings.Setup.Generic.Url.Description(), placeholder: LocalizedText.FromLiteral("https://api.example.com/usage"), defaultValue: Value(GenericKeys.Url, item => item.Url, string.Empty), required: true),
+				ActionParameter.Text(GenericKeys.Url, label: Strings.Setup.Generic.Url.Label(), description: Strings.Setup.Generic.Url.Description(), placeholder: Strings.Setup.Generic.UrlPlaceholder(), defaultValue: Value(GenericKeys.Url, item => item.Url, string.Empty), required: true),
 				ActionParameter.Choice(
 					GenericKeys.Method,
 					[
@@ -878,9 +905,9 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Description = Strings.Setup.Generic.MetricsDescription(),
 			Fields =
 			[
-				ActionParameter.Text(GenericKeys.MetricId, label: Strings.Setup.Generic.MetricId.Label(), description: Strings.Setup.Generic.MetricId.Description(), placeholder: LocalizedText.FromLiteral("monthly_cost"), defaultValue: Metric(GenericKeys.MetricId), required: true, maxLength: 48),
-				ActionParameter.Text(GenericKeys.MetricPath, label: Strings.Setup.Generic.MetricPath.Label(), description: Strings.Setup.Generic.MetricPath.Description(), placeholder: LocalizedText.FromLiteral("$.data.usage_monthly"), defaultValue: Metric(GenericKeys.MetricPath), required: true),
-				ActionParameter.Text(GenericKeys.MetricLabel, label: Strings.Setup.Generic.MetricLabel.Label(), description: Strings.Setup.Generic.MetricLabel.Description(), placeholder: LocalizedText.FromLiteral("Monthly cost"), defaultValue: Metric(GenericKeys.MetricLabel), maxLength: 80),
+				ActionParameter.Text(GenericKeys.MetricId, label: Strings.Setup.Generic.MetricId.Label(), description: Strings.Setup.Generic.MetricId.Description(), placeholder: Strings.Setup.Generic.MetricIdPlaceholder(), defaultValue: Metric(GenericKeys.MetricId), required: true, maxLength: 48),
+				ActionParameter.Text(GenericKeys.MetricPath, label: Strings.Setup.Generic.MetricPath.Label(), description: Strings.Setup.Generic.MetricPath.Description(), placeholder: Strings.Setup.Generic.MetricPathPlaceholder(), defaultValue: Metric(GenericKeys.MetricPath), required: true),
+				ActionParameter.Text(GenericKeys.MetricLabel, label: Strings.Setup.Generic.MetricLabel.Label(), description: Strings.Setup.Generic.MetricLabel.Description(), placeholder: Strings.Setup.Generic.MetricLabelPlaceholder(), defaultValue: Metric(GenericKeys.MetricLabel), maxLength: 80),
 				ActionParameter.Choice(
 					GenericKeys.MetricAggregate,
 					[
@@ -892,7 +919,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 					],
 					label: Strings.Setup.Generic.MetricAggregate.Label(),
 					defaultValue: aggregate),
-				ActionParameter.Text(GenericKeys.MetricUnit, label: Strings.Setup.Generic.MetricUnit.Label(), description: Strings.Setup.Generic.MetricUnit.Description(), placeholder: LocalizedText.FromLiteral("USD"), defaultValue: Metric(GenericKeys.MetricUnit), maxLength: 16),
+				ActionParameter.Text(GenericKeys.MetricUnit, label: Strings.Setup.Generic.MetricUnit.Label(), description: Strings.Setup.Generic.MetricUnit.Description(), placeholder: Strings.Setup.Generic.MetricUnitPlaceholder(), defaultValue: Metric(GenericKeys.MetricUnit), maxLength: 16),
 				ActionParameter.Choice(
 					GenericKeys.MetricDirection,
 					[

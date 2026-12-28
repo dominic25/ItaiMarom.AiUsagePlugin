@@ -284,7 +284,7 @@
     <value>Claude Code sign-in (experimental)</value>
   </data>
   <data name="Providers.ClaudeCode.Description" xml:space="preserve">
-    <value>Experimental: reads the OAuth sign-in that Claude Code already stores on this computer (credential file or macOS Keychain, read only) and calls Anthropic's OAuth usage endpoint. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is needed; the plugin never writes or refreshes the credential and never reads conversation logs. The endpoint is unofficial and may change without notice.</value>
+    <value>Experimental: reads the OAuth sign-in that Claude Code already stores on this computer (credential file or macOS Keychain, read only) and calls Anthropic's OAuth usage endpoint. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is needed; the plugin never writes the credential file, only refreshes an expired token in memory, and never reads conversation logs. The endpoint is unofficial and may change without notice.</value>
   </data>
   <data name="Providers.ClaudeCode.FiveHour" xml:space="preserve">
     <value>5-hour limit</value>
@@ -1578,6 +1578,21 @@
   </data>
   <data name="Setup.Generic.Url.Description" xml:space="preserve">
     <value>HTTPS. Plain HTTP is only accepted for localhost or when explicitly allowed below.</value>
+  </data>
+  <data name="Setup.Generic.UrlPlaceholder" xml:space="preserve">
+    <value>https://api.example.com/usage</value>
+  </data>
+  <data name="Setup.Generic.MetricIdPlaceholder" xml:space="preserve">
+    <value>monthly_cost</value>
+  </data>
+  <data name="Setup.Generic.MetricPathPlaceholder" xml:space="preserve">
+    <value>$.data.usage_monthly</value>
+  </data>
+  <data name="Setup.Generic.MetricLabelPlaceholder" xml:space="preserve">
+    <value>Monthly cost</value>
+  </data>
+  <data name="Setup.Generic.MetricUnitPlaceholder" xml:space="preserve">
+    <value>USD</value>
   </data>
   <data name="Setup.Generic.Url.Label" xml:space="preserve">
     <value>Request URL</value>

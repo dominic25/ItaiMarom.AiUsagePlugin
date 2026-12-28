@@ -130,7 +130,7 @@ internal static class UsageTileWidget
 		};
 	}
 
-	public static UsageTileController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots)
+	public static UsageTileController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var appearance = UiWidgetAppearance.Read(data);
@@ -142,7 +142,7 @@ internal static class UsageTileWidget
 
 		var connectionId = WidgetData.ReadGuid(data, ConnectionKey);
 		var metricId = WidgetData.ReadString(data, MetricKey);
-		var controller = new UsageTileController(appearance, safeArea, connectionId, metricId, snapshots);
+		var controller = new UsageTileController(appearance, safeArea, connectionId, metricId, snapshots, time);
 		controller.Update();
 		return controller;
 	}
@@ -177,6 +177,7 @@ internal sealed class UsageTileController : IDisposable
 	private readonly Guid? _connectionId;
 	private readonly string? _metricId;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
+	private readonly TimeProvider _time;
 	private readonly UiState<string> _overline = new(string.Empty);
 	private readonly UiState<string> _title = new(string.Empty);
 	private readonly UiState<string> _value = new(string.Empty);
@@ -200,7 +201,8 @@ internal sealed class UsageTileController : IDisposable
 		UiSize safeArea,
 		Guid? connectionId,
 		string? metricId,
-		Func<Guid, ConnectionSnapshot?> snapshots)
+		Func<Guid, ConnectionSnapshot?> snapshots,
+		TimeProvider? time = null)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
@@ -210,6 +212,7 @@ internal sealed class UsageTileController : IDisposable
 		_connectionId = connectionId;
 		_metricId = metricId;
 		_snapshots = snapshots;
+		_time = time ?? TimeProvider.System;
 		Root = BuildRoot();
 	}
 
@@ -220,6 +223,7 @@ internal sealed class UsageTileController : IDisposable
 		_accent = WidgetChrome.AccentOverride(appearance);
 		_fontFace = WidgetChrome.FontFace(appearance);
 		_fontScale = WidgetChrome.FontScale(appearance);
+		_time = TimeProvider.System;
 		Root = BuildRoot();
 		Apply(sample);
 	}
@@ -311,7 +315,7 @@ internal sealed class UsageTileController : IDisposable
 			};
 		}
 
-		var now = DateTimeOffset.UtcNow;
+		var now = _time.GetUtcNow();
 		var fraction = UsageText.BarFraction(metric);
 		var stateColor = WidgetChrome.StateColor(metric.PercentUsed, metric.LimitReached, stale);
 		var gaugeColor = stateColor.Length > 0 ? stateColor : _accent ?? string.Empty;

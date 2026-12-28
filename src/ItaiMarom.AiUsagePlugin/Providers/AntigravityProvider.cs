@@ -219,7 +219,7 @@ internal sealed class AntigravityProvider : IUsageProvider
 					Value = remaining * 100m,
 					Unit = "%",
 					Direction = MetricDirection.Remaining,
-					WindowLabel = groupName,
+					WindowLabel = window is { Length: > 0 } ? window : groupName,
 					ResetsAt = resetsAt,
 					Scope = scope,
 					LimitReached = remaining <= 0m

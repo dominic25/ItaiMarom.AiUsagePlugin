@@ -199,9 +199,11 @@ whether each point holds.
   `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
-  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). Other providers
-  stay Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified
-  status hosts.
+  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). The local and
+  session adapters of a vendor inherit that vendor's verified feed (Claude Code / Claude web use the
+  Anthropic feed; Codex / ChatGPT web use the OpenAI feed; GitHub Copilot uses the GitHub feed). Other
+  providers stay Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe
+  unverified status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
   controls are offered while no verified management API exists.
@@ -298,8 +300,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.1.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider
