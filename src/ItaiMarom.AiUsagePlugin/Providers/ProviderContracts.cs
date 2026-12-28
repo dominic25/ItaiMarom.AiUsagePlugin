@@ -102,6 +102,9 @@ internal sealed record ProviderDescriptor
 
 	public string? StatusPageUrl { get; init; }
 
+	/// <summary>Optional Statuspage-compatible JSON feed for a built-in provider's status.</summary>
+	public string? StatusFeedUrl { get; init; }
+
 	public bool SupportsModels { get; init; }
 
 	public bool SupportsStatus { get; init; }

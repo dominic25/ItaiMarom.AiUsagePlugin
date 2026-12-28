@@ -43,7 +43,8 @@ internal static class Composition
 			services.GetRequiredService<ProviderStatusStore>(),
 			services.GetRequiredService<IHttpClientFactory>(),
 			services.GetRequiredService<TimeProvider>(),
-			services.GetRequiredService<ILogger>()));
+			services.GetRequiredService<ILogger>(),
+			services.GetRequiredService<ProviderRegistry>()));
 		builder.Services.AddSingleton(services => new UsageVariableProvider(
 			services.GetRequiredService<UsageService>(),
 			services.GetRequiredService<SnapshotStore>(),

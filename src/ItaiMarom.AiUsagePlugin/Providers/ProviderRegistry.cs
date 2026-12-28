@@ -135,7 +135,9 @@ internal sealed class ProviderRegistry
 			DefaultRefreshSeconds = 300,
 			ConsoleUrl = "https://platform.openai.com/",
 			UsageDashboardUrl = "https://platform.openai.com/usage",
-			ApiKeysUrl = "https://platform.openai.com/settings/organization/admin-keys"
+			ApiKeysUrl = "https://platform.openai.com/settings/organization/admin-keys",
+			StatusPageUrl = "https://status.openai.com/",
+			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
 		};
 	}
 
@@ -151,7 +153,9 @@ internal sealed class ProviderRegistry
 			DefaultRefreshSeconds = 300,
 			ConsoleUrl = "https://platform.claude.com/",
 			UsageDashboardUrl = "https://platform.claude.com/spending/api-usage",
-			ApiKeysUrl = "https://platform.claude.com/settings/admin-keys"
+			ApiKeysUrl = "https://platform.claude.com/settings/admin-keys",
+			StatusPageUrl = "https://status.anthropic.com/",
+			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
 		};
 	}
 
@@ -165,7 +169,9 @@ internal sealed class ProviderRegistry
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://console.mistral.ai/"
+			ConsoleUrl = "https://console.mistral.ai/",
+			StatusPageUrl = "https://status.mistral.ai/",
+			StatusFeedUrl = "https://status.mistral.ai/api/v2/status.json"
 		};
 	}
 
@@ -210,6 +216,8 @@ internal sealed class ProviderRegistry
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
 			ConsoleUrl = "https://vercel.com/dashboard",
+			StatusPageUrl = "https://www.vercel-status.com/",
+			StatusFeedUrl = "https://www.vercel-status.com/api/v2/status.json",
 			SupportsModels = true
 		};
 	}
@@ -270,6 +278,8 @@ internal sealed class ProviderRegistry
 			ConsoleUrl = "https://console.groq.com/",
 			UsageDashboardUrl = "https://console.groq.com/settings/limits",
 			ApiKeysUrl = "https://console.groq.com/keys",
+			StatusPageUrl = "https://groqstatus.com/",
+			StatusFeedUrl = "https://groqstatus.com/api/v2/status.json",
 			SupportsModels = true
 		};
 	}

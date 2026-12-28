@@ -34,10 +34,13 @@ connection you added:
 - **Groq (experimental):** `https://api.groq.com/openai/v1/models`.
 - **Z.AI (experimental):** `https://api.z.ai/api/monitor/usage/quota/limit`.
 - **Z.AI BigModel China (experimental):** `https://open.bigmodel.cn/api/monitor/usage/quota/limit`.
-- **Status feed (optional):** the Statuspage-compatible URL you entered for the generic connector.
+- **Status feeds (optional):** the Statuspage-compatible URL you entered for the generic connector, or
+  the built-in verified Statuspage JSON feeds for OpenAI (`status.openai.com`), Anthropic
+  (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`) and Vercel
+  (`www.vercel-status.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.2` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.3` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an

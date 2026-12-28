@@ -418,6 +418,24 @@
   <data name="Widgets.Usage.ResetsAt" xml:space="preserve">
     <value>Resets {when}</value>
   </data>
+  <data name="Widgets.Usage.ResetsIn" xml:space="preserve">
+    <value>Resets in {when}</value>
+  </data>
+  <data name="Widgets.Usage.ResetsNow" xml:space="preserve">
+    <value>Resets now</value>
+  </data>
+  <data name="Widgets.Usage.CountdownDays" xml:space="preserve">
+    <value>{days}d {hours}h</value>
+  </data>
+  <data name="Widgets.Usage.CountdownHours" xml:space="preserve">
+    <value>{hours}h {minutes}m</value>
+  </data>
+  <data name="Widgets.Usage.CountdownMinutes" xml:space="preserve">
+    <value>{minutes}m</value>
+  </data>
+  <data name="Widgets.Usage.CountdownUnderMinute" xml:space="preserve">
+    <value>&lt;1m</value>
+  </data>
   <data name="Widgets.Usage.ExpiresAt" xml:space="preserve">
     <value>Expires {when}</value>
   </data>
@@ -1381,8 +1399,17 @@
   <data name="Variables.Placeholder.Metric" xml:space="preserve">
     <value>{connection} {metric}</value>
   </data>
+  <data name="Variables.Placeholder.MetricReset" xml:space="preserve">
+    <value>{connection} {metric} (resets in)</value>
+  </data>
   <data name="Variables.Placeholder.MetricText" xml:space="preserve">
     <value>{connection} {metric} (text)</value>
+  </data>
+  <data name="Variables.ResetDescription" xml:space="preserve">
+    <value>Time until the provider-supplied reset time, for example 2h 15m. Unavailable while the connection is in error, waiting for its first fetch, showing stale data, or when the provider supplied no reset time.</value>
+  </data>
+  <data name="Variables.ResetSuffix" xml:space="preserve">
+    <value>resets in</value>
   </data>
   <data name="Variables.Placeholder.Status" xml:space="preserve">
     <value>{connection} status</value>

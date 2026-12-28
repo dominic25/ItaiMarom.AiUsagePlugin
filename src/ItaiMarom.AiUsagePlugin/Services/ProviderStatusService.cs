@@ -5,8 +5,9 @@ using Serilog;
 namespace ItaiMarom.AiUsagePlugin.Services;
 
 /// <summary>
-/// Polls official Statuspage-compatible status feeds for connections that declare one (the generic
-/// connector's optional status feed URL). Connections without a feed stay Unknown; nothing is guessed.
+/// Polls official Statuspage-compatible status feeds: the generic connector's optional status feed URL, or
+/// the verified built-in feed a provider descriptor declares. Connections without a feed stay Unknown;
+/// nothing is guessed.
 /// </summary>
 internal sealed class ProviderStatusService : IAsyncDisposable
 {
@@ -16,6 +17,7 @@ internal sealed class ProviderStatusService : IAsyncDisposable
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly TimeProvider _time;
 	private readonly ILogger _logger;
+	private readonly ProviderRegistry? _providers;
 	private readonly object _gate = new();
 	private readonly Dictionary<Guid, FeedState> _feeds = [];
 
@@ -23,19 +25,42 @@ internal sealed class ProviderStatusService : IAsyncDisposable
 		ProviderStatusStore store,
 		IHttpClientFactory httpClientFactory,
 		TimeProvider time,
-		ILogger logger)
+		ILogger logger,
+		ProviderRegistry? providers = null)
 	{
 		_store = store;
 		_httpClientFactory = httpClientFactory;
 		_time = time;
 		_logger = logger.ForContext<ProviderStatusService>();
+		_providers = providers;
 	}
 
-	/// <summary>The feed URL a connection declares, if it is a valid HTTPS Statuspage URL.</summary>
+	/// <summary>The explicit status feed URL a connection declares, if it is a valid HTTPS (or loopback HTTP) URL.</summary>
 	public static Uri? FeedUriOf(ProviderConnection connection)
 	{
-		var raw = connection.Setting(GenericKeys.StatusFeedUrl)?.Trim();
-		if (string.IsNullOrEmpty(raw) || !Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+		return ParseFeedUri(connection.Setting(GenericKeys.StatusFeedUrl), allowLoopbackHttp: true);
+	}
+
+	/// <summary>
+	/// The feed a connection uses: its explicit status feed setting first, otherwise the verified built-in
+	/// Statuspage feed its provider descriptor declares.
+	/// </summary>
+	public static Uri? FeedUriOf(ProviderConnection connection, ProviderRegistry? providers)
+	{
+		if (FeedUriOf(connection) is { } explicitFeed)
+		{
+			return explicitFeed;
+		}
+
+		return providers?.FindDescriptor(connection.ProviderId)?.StatusFeedUrl is { } builtIn
+			? ParseFeedUri(builtIn, allowLoopbackHttp: false)
+			: null;
+	}
+
+	private static Uri? ParseFeedUri(string? raw, bool allowLoopbackHttp)
+	{
+		var trimmed = raw?.Trim();
+		if (string.IsNullOrEmpty(trimmed) || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
 		{
 			return null;
 		}
@@ -45,7 +70,7 @@ internal sealed class ProviderStatusService : IAsyncDisposable
 			host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
 			host.Equals("127.0.0.1", StringComparison.Ordinal) ||
 			host.Equals("[::1]", StringComparison.Ordinal);
-		if (!(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && loopback)) ||
+		if (!(uri.Scheme == Uri.UriSchemeHttps || (allowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && loopback)) ||
 			!string.IsNullOrEmpty(uri.UserInfo))
 		{
 			return null;
@@ -73,7 +98,7 @@ internal sealed class ProviderStatusService : IAsyncDisposable
 			var wanted = new Dictionary<Guid, (Uri Feed, string Page)>();
 			foreach (var connection in connections)
 			{
-				if (FeedUriOf(connection) is { } feed)
+				if (FeedUriOf(connection, _providers) is { } feed)
 				{
 					wanted[connection.Id] = (feed, PageUrlOf(feed));
 				}

@@ -332,4 +332,33 @@ public sealed class StatuspageStatusFeedTests
 		Assert.That(ProviderStatusService.FeedUriOf(connection with { Settings = new Dictionary<string, string> { [GenericKeys.StatusFeedUrl] = "http://status.example.com/api/v2/status.json" } }), Is.Null);
 		Assert.That(ProviderStatusService.FeedUriOf(connection with { Settings = new Dictionary<string, string> { [GenericKeys.StatusFeedUrl] = "http://127.0.0.1:9000/api/v2/status.json" } }), Is.Not.Null);
 	}
+
+	[Test]
+	public void Built_in_providers_resolve_their_status_feed()
+	{
+		var registry = ProviderRegistry.CreateDefault(
+			new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))),
+			new ManualTimeProvider(_now));
+		var openAi = Fixtures.Keyed(OpenAiProvider.ProviderId);
+		var anthropic = Fixtures.Keyed(AnthropicProvider.ProviderId);
+		var groq = Fixtures.Keyed(GroqProvider.ProviderId);
+		var openRouter = Fixtures.Keyed(OpenRouterProvider.ProviderId);
+
+		Assert.Multiple(() =>
+		{
+			var feed = ProviderStatusService.FeedUriOf(openAi, registry)!;
+			Assert.That(feed.ToString(), Is.EqualTo("https://status.openai.com/api/v2/status.json"));
+			Assert.That(ProviderStatusService.PageUrlOf(feed), Is.EqualTo("https://status.openai.com/"));
+			Assert.That(ProviderStatusService.FeedUriOf(anthropic, registry)!.ToString(), Is.EqualTo("https://status.anthropic.com/api/v2/status.json"));
+			Assert.That(ProviderStatusService.FeedUriOf(groq, registry)!.ToString(), Is.EqualTo("https://groqstatus.com/api/v2/status.json"));
+			Assert.That(ProviderStatusService.FeedUriOf(openRouter, registry), Is.Null, "a provider without a verified Statuspage JSON feed stays unconfigured");
+		});
+
+		var explicitFeed = Fixtures.Generic(
+			Guid.NewGuid(),
+			"https://api.example.com/usage",
+			Fixtures.Mapping("""[ { "id": "a", "path": "$.a" } ]"""),
+			extraSettings: new Dictionary<string, string> { [GenericKeys.StatusFeedUrl] = "https://status.example.com/api/v2/status.json" });
+		Assert.That(ProviderStatusService.FeedUriOf(explicitFeed, registry)!.ToString(), Is.EqualTo("https://status.example.com/api/v2/status.json"));
+	}
 }

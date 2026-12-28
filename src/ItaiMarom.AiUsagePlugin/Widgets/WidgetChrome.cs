@@ -16,6 +16,28 @@ internal static class WidgetChrome
 	public const string WarningColor = "#f59e0b";
 	public const string ErrorColor = "#ef4444";
 
+	/// <summary>Provider-supplied percentage at which a healthy reading turns into a warning colour.</summary>
+	public const decimal WarningPercent = 80m;
+
+	/// <summary>
+	/// The data-state colour for a reading, or empty when the normal accent/theme colour applies. Only
+	/// provider-supplied percentages and states are used; nothing is estimated.
+	/// </summary>
+	public static string StateColor(decimal? percentUsed, bool limitReached, bool stale)
+	{
+		if (stale)
+		{
+			return WarningColor;
+		}
+
+		if (limitReached || percentUsed >= 100m)
+		{
+			return ErrorColor;
+		}
+
+		return percentUsed >= WarningPercent ? WarningColor : string.Empty;
+	}
+
 	/// <summary>The user's accent override, or null to let the reader's own accent colour paint the gauge.</summary>
 	public static string? AccentOverride(UiWidgetAppearanceValues appearance)
 	{

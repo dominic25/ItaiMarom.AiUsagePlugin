@@ -51,6 +51,9 @@ history. One plugin, one integration, as many saved connections as you need.
   local logs are never read. No billable inference request is ever made to obtain rate-limit data.
 - Provider units, currency, window, scope and direction (`used` vs `remaining`) are preserved as
   supplied. Currency is never converted.
+- Countdowns ("Resets in 2h 15m") are clock differences to a provider-supplied reset time. Warning
+  colours come only from supplied percentages (amber from 80%, red at 100% or when the provider reports
+  the limit reached); burn rate, pace and runway are never estimated.
 - A missing metric is shown as **"Not supplied"**, never as `0`, an empty bar or a made-up percentage.
   A metric removed from a successful response stops being shown.
 - A transient failure (network, rate limit, provider error) keeps the last successful values only with
@@ -271,26 +274,28 @@ colour is used.
 
 - **Usage Tile:** choose a connection and a metric. It renders a ring gauge with the value and qualifier
   inside ("30%" / "used", "25 USD" / "used of 100 USD", "74.5 USD" / "remaining of 100 USD"), the
-  connection name above the metric label and the reset time (or window/scope) underneath. The layout
-  switches automatically to a side-by-side ring and details on wide tiles. The ring is built only when
-  the provider supplies a percentage or a used value with a limit; balances without a percentage show the
-  value without a ring. A stale value keeps its number with an amber **Stale** marker and "Last
-  updated ...". A hard error replaces the number with the failure title (for example "Sign-in failed")
-  and detail.
+  connection name above the metric label and a reset countdown such as "Resets in 2h 15m" (or the
+  window/scope when the provider gives no reset time) underneath. The layout switches automatically to a
+  side-by-side ring and details on wide tiles. The ring is built only when the provider supplies a
+  percentage or a used value with a limit; balances without a percentage show the value without a ring.
+  The gauge turns amber from 80% used and red at 100% or when the provider reports the limit reached. A
+  stale value keeps its number with an amber **Stale** marker and "Last updated ...". A hard error
+  replaces the number with the failure title (for example "Sign-in failed") and detail.
 - **Usage Board:** configure up to eight rows of connection + metric and toggle **Show selected total**.
-  Each row shows the metric label, connection and window/scope, the value and a slim bar when a
-  percentage exists. The total row is labelled "Selected total (computed)" with "Computed sum of N
-  selected rows" and appears only when at least two rows are selected and every selected row is a fresh
-  supplied amount (not percent-only) with the same unit, currency, window, scope and direction. Rows
-  that are stale, failed or missing hide the total.
+  Each row shows the metric label, connection, reset countdown and window/scope, the value and a slim
+  bar when a percentage exists; the bar follows the same amber/red thresholds. The total row is labelled
+  "Selected total (computed)" with "Computed sum of N selected rows" and appears only when at least two
+  rows are selected and every selected row is a fresh supplied amount (not percent-only) with the same
+  unit, currency, window, scope and direction. Rows that are stale, failed or missing hide the total.
 
 Picker samples and previews are static and read nothing live.
 
 ## Hub page and actions
 
 The integration page **AI Usage Hub** lists every connection and shows its status, meters, provider
-status (from a configured status feed; "Unknown" otherwise), models, quick links, read-only credential
-inventory and recorded history. History export opens a window with the JSON ready to copy.
+status (from a built-in verified Statuspage feed for OpenAI, Anthropic, Mistral AI, Groq and Vercel AI
+Gateway, or a configured generic status feed; "Unknown" otherwise), models, quick links, read-only
+credential inventory and recorded history. History export opens a window with the JSON ready to copy.
 
 | Action | What it does |
 | --- | --- |
@@ -312,14 +317,17 @@ For a connection named "My Go" the names follow:
 - `ai_usage_my_go_rolling` - numeric value in provider units (percent for percent-only meters), with the
   `%` unit and percentage semantic kind when the provider reports a percentage.
 - `ai_usage_my_go_rolling_text` - the formatted value text, for example `30% used`.
+- `ai_usage_my_go_rolling_reset` - time until the provider-supplied reset time, for example `2h 15m`
+  (refreshed every minute while connected; unavailable when the provider gave no reset time).
 - `ai_usage_my_go_status` - connection state text (OK, Stale with timestamp, Error with reason, or not
   fetched yet).
 
 Names are lower-case ASCII with underscores, made unique across same-named connections with a `_2`,
 `_3` suffix, and grouped under their connection in the variable picker. The declarations adapt to the
-configured connections; at most 256 eager variables are declared (32 connections with the three
+configured connections; at most 256 eager variables are declared (25 connections with the three
 OpenCode Go meters fit comfortably). Variables are readable by their stable kebab-case definition ids
-(`ai-usage-<connectionGuid>-<metricSlug>`); the catalog keeps its stable resource ids below.
+(`ai-usage-<connectionGuid>-<metricSlug>` with `-text`/`-reset` suffixes); the catalog keeps its stable
+resource ids below.
 
 The **AI Usage** variable catalog additionally reaches metrics that only appear in a live response, one
 container per connection:
@@ -327,6 +335,7 @@ container per connection:
 - `<connectionGuid>/<metricId>` - numeric value in provider units (percent for percent-only meters),
   declared with its unit and the percentage semantic kind when applicable.
 - `<connectionGuid>/<metricId>/text` - the formatted value text.
+- `<connectionGuid>/<metricId>/reset` - time until the supplied reset time, for example `2h 15m`.
 - `<connectionGuid>/status` - connection state text.
 
 A metric reads **Unavailable** while the connection is in error, waiting for its first fetch or showing
@@ -380,8 +389,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

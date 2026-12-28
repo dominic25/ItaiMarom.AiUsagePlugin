@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
+using ItaiMarom.AiUsagePlugin.Services;
 using ItaiMarom.AiUsagePlugin.Widgets;
 using MacroDeck.Ui.Model.Nodes;
 using MacroDeck.Ui.Model.Surfaces;
@@ -293,6 +294,53 @@ public sealed class UsageTileWidgetTests
 	}
 
 	[Test]
+	public void The_tile_footer_counts_down_to_the_supplied_reset_time()
+	{
+		var resetsAt = DateTimeOffset.UtcNow.AddHours(2).AddMinutes(30).AddSeconds(30);
+		var surface = WidgetSurface(Data());
+		var controller = UsageTileWidget.BuildView(surface, _ => Fixtures.Snapshot(
+			_connectionId,
+			ConnectionStatus.Ok,
+			Fixtures.PercentMetric(percent: 30, resetsAt: resetsAt)));
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Resets in 2h"));
+	}
+
+	[Test]
+	public void Countdown_formatting_uses_the_supplied_reset_timestamp()
+	{
+		var now = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+		Assert.Multiple(() =>
+		{
+			Assert.That(UsageText.Countdown(now.AddDays(3).AddHours(4), now), Is.EqualTo("3d 4h"));
+			Assert.That(UsageText.Countdown(now.AddHours(2).AddMinutes(15), now), Is.EqualTo("2h 15m"));
+			Assert.That(UsageText.Countdown(now.AddMinutes(45), now), Is.EqualTo("45m"));
+			Assert.That(UsageText.Countdown(now.AddSeconds(30), now), Is.EqualTo("<1m"));
+			Assert.That(UsageText.Countdown(now.AddMinutes(-1), now), Is.EqualTo("Resets now"));
+		});
+	}
+
+	[Test]
+	public void A_high_supplied_percentage_turns_the_gauge_amber_and_full_turns_it_red()
+	{
+		var surface = WidgetSurface(Data());
+		ConnectionSnapshot current = Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 85));
+		var controller = UsageTileWidget.BuildView(surface, _ => current);
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge")!.Properties["levelColor"].GetString(), Is.EqualTo("#f59e0b"));
+
+		current = Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 100));
+		controller.Update();
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge")!.Properties["levelColor"].GetString(), Is.EqualTo("#ef4444"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "value")!.Properties["color"].GetString(), Is.EqualTo("#ef4444"));
+		});
+	}
+
+	[Test]
 	public void The_tile_configuration_offers_connection_and_metric_pickers_and_appearance()
 	{
 		var connections = new List<ProviderConnection> { Fixtures.OpenCode(_connectionId, "My Go") };
@@ -575,6 +623,32 @@ public sealed class UsageBoardWidgetTests
 			Assert.That(bar.Properties["end"].GetDouble(), Is.EqualTo(0.3));
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-1-bar"), Is.Null, "no bar without a percentage");
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-1-value"), Is.Not.Null);
+		});
+	}
+
+	[Test]
+	public void Board_rows_show_a_reset_countdown_and_warn_above_eighty_percent()
+	{
+		var surface = WidgetSurface(new
+		{
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var resetsAt = DateTimeOffset.UtcNow.AddHours(1).AddMinutes(30).AddSeconds(30);
+		var snapshots = new Dictionary<Guid, ConnectionSnapshot>
+		{
+			[_a] = Snapshot(_a, ConnectionStatus.Ok, Fixtures.PercentMetric("rolling", "Rolling limit", percent: 85, resetsAt: resetsAt))
+		};
+		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id));
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = UiText.All(view.Tree.Root);
+		var bar = UiNodeFind.ById(view.Tree.Root, "row-0-bar")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(texts, Has.Some.Contains("Resets in 1h"));
+			Assert.That(bar.Properties["startColor"].GetString(), Is.EqualTo("#f59e0b"));
+			Assert.That(bar.Properties["endColor"].GetString(), Is.EqualTo("#f59e0b"));
 		});
 	}
 

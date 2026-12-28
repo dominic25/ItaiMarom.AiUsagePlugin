@@ -73,6 +73,15 @@ internal sealed class UsageVariableProvider
 			Description = Strings.Variables.MetricTextDescription()
 		},
 		VariableDefinition.Eager(
+			$"ai_usage_{VariableNameTemplate.Placeholder("connection")}_{VariableNameTemplate.Placeholder("metric")}_reset",
+			VariableType.Text) with
+		{
+			DisplayName = LocalizedTexts.Resolve(Strings.Variables.Placeholder.MetricReset(
+				LocalizedText.FromLiteral(VariableNameTemplate.Placeholder("connection")),
+				LocalizedText.FromLiteral(VariableNameTemplate.Placeholder("metric")))),
+			Description = Strings.Variables.ResetDescription()
+		},
+		VariableDefinition.Eager(
 			$"ai_usage_{VariableNameTemplate.Placeholder("connection")}_status",
 			VariableType.Text) with
 		{
@@ -192,11 +201,19 @@ internal sealed class UsageVariableProvider
 			return VariableReading.Unavailable;
 		}
 
-		var isText = suffix.EndsWith("/text", StringComparison.Ordinal);
-		var metricId = isText ? suffix[..^"/text".Length] : suffix;
+		var isReset = suffix.EndsWith("/reset", StringComparison.Ordinal);
+		var isText = !isReset && suffix.EndsWith("/text", StringComparison.Ordinal);
+		var metricId = isReset ? suffix[..^"/reset".Length] : isText ? suffix[..^"/text".Length] : suffix;
 		if (snapshot.FindMetric(metricId) is not { } metric)
 		{
 			return VariableReading.Unavailable;
+		}
+
+		if (isReset)
+		{
+			return metric.ResetsAt is { } resetsAt
+				? VariableReading.Of(UsageText.Countdown(resetsAt, DateTimeOffset.UtcNow))
+				: VariableReading.Unavailable;
 		}
 
 		if (isText)
@@ -273,6 +290,7 @@ internal sealed class UsageVariableProvider
 				string.Empty,
 				IsText: false,
 				IsStatus: true,
+				IsReset: false,
 				statusName,
 				$"{connection.Name} {LocalizedTexts.Resolve(Strings.Variables.StatusSuffix())}",
 				Strings.Variables.StatusDescription(),
@@ -295,11 +313,15 @@ internal sealed class UsageVariableProvider
 				var textResourceId = numericResourceId + "/text";
 				var unit = !string.IsNullOrEmpty(metric.Unit) ? metric.Unit : string.Empty;
 				var semantic = unit == "%" ? VariableSemanticKinds.Percentage : VariableSemanticKinds.None;
+				var resetResourceId = numericResourceId + "/reset";
 				var numericName = names.Allocate($"ai_usage_{Slug(connection.Name)}_{metricSlug}");
 				var textName = names.Allocate($"ai_usage_{Slug(connection.Name)}_{metricSlug}_text");
+				var resetName = names.Allocate($"ai_usage_{Slug(connection.Name)}_{metricSlug}_reset");
 				var numericEagerId = EagerId(guid, Kebab(metric.Id), string.Empty, usedEagerIds, allowSuffix: true);
 				var textEagerId = EagerId(guid, Kebab(metric.Id), "-text", usedEagerIds, allowSuffix: true);
+				var resetEagerId = EagerId(guid, Kebab(metric.Id), "-reset", usedEagerIds, allowSuffix: true);
 				var textSuffix = LocalizedTexts.Resolve(Strings.Variables.TextSuffix());
+				var resetSuffix = LocalizedTexts.Resolve(Strings.Variables.ResetSuffix());
 
 				var numeric = new VariableDescriptor(
 					connection.Id,
@@ -310,6 +332,7 @@ internal sealed class UsageVariableProvider
 					metric.Id,
 					IsText: false,
 					IsStatus: false,
+					IsReset: false,
 					numericName,
 					$"{connection.Name} {metric.Label}",
 					Strings.Variables.MetricDescription(),
@@ -326,6 +349,7 @@ internal sealed class UsageVariableProvider
 					metric.Id,
 					IsText: true,
 					IsStatus: false,
+					IsReset: false,
 					textName,
 					$"{connection.Name} {metric.Label} ({textSuffix})",
 					Strings.Variables.MetricTextDescription(),
@@ -333,11 +357,30 @@ internal sealed class UsageVariableProvider
 					string.Empty,
 					null,
 					interval);
+				var reset = new VariableDescriptor(
+					connection.Id,
+					connection.Name,
+					resetResourceId,
+					resetEagerId,
+					metric.Id + "/reset",
+					metric.Id,
+					IsText: false,
+					IsStatus: false,
+					IsReset: true,
+					resetName,
+					$"{connection.Name} {metric.Label} ({resetSuffix})",
+					Strings.Variables.ResetDescription(),
+					VariableType.Text,
+					string.Empty,
+					null,
+					ResetInterval(interval));
 
 				perConnection.Add(numeric);
 				perConnection.Add(text);
+				perConnection.Add(reset);
 				byResource[numericResourceId] = numeric;
 				byResource[textResourceId] = text;
+				byResource[resetResourceId] = reset;
 			}
 
 			foreach (var descriptor in perConnection)
@@ -446,12 +489,16 @@ internal sealed class UsageVariableProvider
 
 			var textId = numericId + "/text";
 			usedResourceIds.Add(textId);
+			var resetId = numericId + "/reset";
+			usedResourceIds.Add(resetId);
 			var metricSlug = Slug(metric.Id);
 			var unit = !string.IsNullOrEmpty(metric.Unit) ? metric.Unit : string.Empty;
 			var semantic = unit == "%" ? VariableSemanticKinds.Percentage : VariableSemanticKinds.None;
 			var numericName = names.Allocate($"ai_usage_{Slug(connection.Name)}_{metricSlug}");
 			var textName = names.Allocate($"ai_usage_{Slug(connection.Name)}_{metricSlug}_text");
+			var resetName = names.Allocate($"ai_usage_{Slug(connection.Name)}_{metricSlug}_reset");
 			var textSuffix = LocalizedTexts.Resolve(Strings.Variables.TextSuffix());
+			var resetSuffix = LocalizedTexts.Resolve(Strings.Variables.ResetSuffix());
 			items.Add(new VariableDescriptor(
 				connection.Id,
 				connection.Name,
@@ -461,6 +508,7 @@ internal sealed class UsageVariableProvider
 				metric.Id,
 				IsText: false,
 				IsStatus: false,
+				IsReset: false,
 				numericName,
 				$"{connection.Name} {metric.Label}",
 				Strings.Variables.MetricDescription(),
@@ -477,6 +525,7 @@ internal sealed class UsageVariableProvider
 				metric.Id,
 				IsText: true,
 				IsStatus: false,
+				IsReset: false,
 				textName,
 				$"{connection.Name} {metric.Label} ({textSuffix})",
 				Strings.Variables.MetricTextDescription(),
@@ -484,6 +533,23 @@ internal sealed class UsageVariableProvider
 				string.Empty,
 				null,
 				interval));
+			items.Add(new VariableDescriptor(
+				connection.Id,
+				connection.Name,
+				resetId,
+				null,
+				metric.Id + "/reset",
+				metric.Id,
+				IsText: false,
+				IsStatus: false,
+				IsReset: true,
+				resetName,
+				$"{connection.Name} {metric.Label} ({resetSuffix})",
+				Strings.Variables.ResetDescription(),
+				VariableType.Text,
+				string.Empty,
+				null,
+				ResetInterval(interval)));
 		}
 
 		return items;
@@ -521,8 +587,9 @@ internal sealed class UsageVariableProvider
 			};
 		}
 
-		var isText = suffix.EndsWith("/text", StringComparison.Ordinal);
-		var metricId = isText ? suffix[..^"/text".Length] : suffix;
+		var isReset = suffix.EndsWith("/reset", StringComparison.Ordinal);
+		var isText = !isReset && suffix.EndsWith("/text", StringComparison.Ordinal);
+		var metricId = isReset ? suffix[..^"/reset".Length] : isText ? suffix[..^"/text".Length] : suffix;
 		if (metricId.Length == 0)
 		{
 			return null;
@@ -538,17 +605,23 @@ internal sealed class UsageVariableProvider
 			: names.Allocate($"ai_usage_{Slug(connection.Name)}_{Slug(metricId)}");
 		var connectionLabel = connection?.Name ?? connectionId.ToString("N")[..8];
 
-		var definition = VariableDefinition.OnDemand(localId, isText ? VariableType.Text : VariableType.Numeric) with
+		var definition = VariableDefinition.OnDemand(localId, isText || isReset ? VariableType.Text : VariableType.Numeric) with
 		{
-			Name = isText ? names.Allocate(baseName + "_text") : baseName,
+			Name = isText
+				? names.Allocate(baseName + "_text")
+				: isReset ? names.Allocate(baseName + "_reset") : baseName,
 			DisplayName = LocalizedText.FromLiteral(isText
 				? $"{connectionLabel} {label} ({LocalizedTexts.Resolve(Strings.Variables.TextSuffix())})"
-				: $"{connectionLabel} {label}"),
-			Description = isText ? Strings.Variables.MetricTextDescription() : Strings.Variables.MetricDescription(),
-			RefreshInterval = interval
+				: isReset
+					? $"{connectionLabel} {label} ({LocalizedTexts.Resolve(Strings.Variables.ResetSuffix())})"
+					: $"{connectionLabel} {label}"),
+			Description = isText
+				? Strings.Variables.MetricTextDescription()
+				: isReset ? Strings.Variables.ResetDescription() : Strings.Variables.MetricDescription(),
+			RefreshInterval = isReset ? ResetInterval(interval) : interval
 		};
 
-		if (!isText && !string.IsNullOrEmpty(unit))
+		if (!isText && !isReset && !string.IsNullOrEmpty(unit))
 		{
 			definition = definition with
 			{
@@ -601,6 +674,12 @@ internal sealed class UsageVariableProvider
 
 		var result = builder.ToString().Trim('_');
 		return result.Length == 0 ? "connection" : result;
+	}
+
+	private static TimeSpan ResetInterval(TimeSpan interval)
+	{
+		var minute = TimeSpan.FromMinutes(1);
+		return interval < minute ? interval : minute;
 	}
 
 	private static string Kebab(string text)
@@ -663,7 +742,11 @@ internal sealed class UsageVariableProvider
 			return true;
 		}
 
-		var metricId = suffix.EndsWith("/text", StringComparison.Ordinal) ? suffix[..^"/text".Length] : suffix;
+		var metricId = suffix.EndsWith("/text", StringComparison.Ordinal)
+			? suffix[..^"/text".Length]
+			: suffix.EndsWith("/reset", StringComparison.Ordinal)
+				? suffix[..^"/reset".Length]
+				: suffix;
 		return metricId.Length is > 0 and <= 80 && !metricId.Contains('/', StringComparison.Ordinal);
 	}
 
@@ -707,6 +790,7 @@ internal sealed class UsageVariableProvider
 		string MetricId,
 		bool IsText,
 		bool IsStatus,
+		bool IsReset,
 		string Name,
 		string DisplayName,
 		MacroDeck.Localization.LocalizedString Description,
@@ -728,7 +812,7 @@ internal sealed class UsageVariableProvider
 					Description = Description,
 					RefreshInterval = RefreshInterval
 				};
-				if (!IsText && !IsStatus && !string.IsNullOrEmpty(Unit))
+				if (!IsText && !IsStatus && !IsReset && !string.IsNullOrEmpty(Unit))
 				{
 					definition = definition with
 					{
@@ -753,7 +837,7 @@ internal sealed class UsageVariableProvider
 					RefreshInterval = RefreshInterval,
 					Configuration = new VariableConfiguration(ConnectionId.ToString("N"), LocalizedText.FromLiteral(ConnectionName))
 				};
-				if (!IsText && !IsStatus && !string.IsNullOrEmpty(Unit))
+				if (!IsText && !IsStatus && !IsReset && !string.IsNullOrEmpty(Unit))
 				{
 					definition = definition with
 					{

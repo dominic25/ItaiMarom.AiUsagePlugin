@@ -85,12 +85,13 @@ whether each point holds.
   - Event ids: `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
     `stale-data`, `provider-status`.
   - Variable resource ids (catalog): `<connectionGuid:N>`, `<connectionGuid:N>/<metricId>`,
-    `<connectionGuid:N>/<metricId>/text`, `<connectionGuid:N>/status`.
-  - Eager variable definition ids: `ai-usage-<connectionGuid:N>-<metricSlug>` and
-    `ai-usage-<connectionGuid:N>-<metricSlug>-text` (metric slug truncated to fit the 64-character
-    declared id bound) and `ai-usage-<connectionGuid:N>-status`; names are
-    `ai_usage_<connectionSlug>_<metricSlug>`, `..._text`, `..._status` with `_2`, `_3` suffixes for
-    collisions. Both the definition ids and the names can be stored in user profiles and templates.
+    `<connectionGuid:N>/<metricId>/text`, `<connectionGuid:N>/<metricId>/reset`,
+    `<connectionGuid:N>/status`.
+  - Eager variable definition ids: `ai-usage-<connectionGuid:N>-<metricSlug>` with `-text` and
+    `-reset` suffixes (metric slug truncated to fit the 64-character declared id bound) and
+    `ai-usage-<connectionGuid:N>-status`; names are `ai_usage_<connectionSlug>_<metricSlug>`,
+    `..._text`, `..._reset`, `..._status` with `_2`, `_3` suffixes for collisions. Both the definition
+    ids and the names can be stored in user profiles and templates.
   - Modal/dialog view ids: `hub`, `quick-links`, `history-export`; page id `hub`.
   - Config entry keys: `provider`, `refreshSeconds`, `apiKey`; generic keys in `GenericKeys`
     (`url`, `method`, `auth`, `headerName`, `queryParam`, `username`, `allowInsecureHttp`,
@@ -146,6 +147,10 @@ whether each point holds.
   `Bearer` prefix, as that endpoint requires). MiniMax pay-as-you-go and OpenAI use the encrypted
   `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
+- Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
+  OpenAI, Anthropic, Mistral AI, Groq and Vercel AI Gateway (`StatusFeedUrl`). Other providers stay
+  Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified status
+  hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
   controls are offered while no verified management API exists.
@@ -204,13 +209,19 @@ whether each point holds.
 - A usage visualization is drawn only with a `UiGauge` whose `Level` is the 0..1 percentage fraction
   (falling back to a `UiRangeBar` with the same 0..1 `End`) or a `UiRangeBar` whose `End` is that
   fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists.
+- Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
+  `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
+  paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`
+  (`UsageText.ResetsInLine`/`Countdown`); never estimate burn rate, pace or runway.
 - Variables: `IVariableProvider.Variables` returns the eager declarations built from configured
-  connections and `MetricCatalogue.Static`, capped at `VariableLimits.MaxEagerVariablesPerProvider`;
-  `DeclaredVariables` returns name templates for an unconfigured integration; the catalog keeps its
-  resource ids for live-only metrics. `PluginIntegration.InitializeAsync` calls
-  `context.Variables.NotifyDeclarationsChangedAsync()` after loading connections and snapshot changes
-  request a best-effort `RequestRefreshAsync()`. Eager variable ids must be valid declared local ids
-  (lowercase kebab case, at most 64 characters); names must be canonical `^[a-z][a-z0-9_]*$` and unique.
+  connections and `MetricCatalogue.Static` (status plus numeric, text and reset variables per metric,
+  capped at `VariableLimits.MaxEagerVariablesPerProvider`); `DeclaredVariables` returns name templates
+  for an unconfigured integration; the catalog keeps its resource ids for live-only metrics.
+  `PluginIntegration.InitializeAsync` calls `context.Variables.NotifyDeclarationsChangedAsync()` after
+  loading connections and snapshot changes request a best-effort `RequestRefreshAsync()`. Eager
+  variable ids must be valid declared local ids (lowercase kebab case, at most 64 characters); names
+  must be canonical `^[a-z][a-z0-9_]*$` and unique. Reset variables use a 60-second refresh interval so
+  the countdown stays useful; metric/status variables use the connection interval.
 - In tests, static localized text appears as `{"$localized": ...}`; dynamic text states are plain
   strings resolved through `LocalizedTexts`.
 
@@ -228,8 +239,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

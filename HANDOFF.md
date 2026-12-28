@@ -4,20 +4,21 @@ Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.2.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.3.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
-- Verified: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (235 tests),
+- Verified: `dotnet build -c Release -warnaserror`, `dotnet test -c Release` (240 tests),
   `macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only` (passes; full project
   suite also passes), `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors,
   0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0,
   CLI 3.0.0, all used MacroDeck packages allowed; blocked packages: empty.
-- **Installed and live in Macro Deck:** unsigned local build 1.2.0 is active (1.0.0 and 1.1.0 remain
+- **Installed and live in Macro Deck:** unsigned local build 1.3.0 is active (1.0.0–1.2.0 remain
   beside it). The OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go")
-  loaded and the host registered **7 provided variables** (`ai_usage_opencode_go_status`, `_rolling`,
-  `_rolling_text`, `_weekly`, `_weekly_text`, `_monthly`, `_monthly_text`) with live values updating on
-  each poll (e.g. rolling 6%, weekly 4%, monthly 42%, status OK at last check).
+  loaded and the host registered **10 provided variables** on 1.3.0: `ai_usage_opencode_go_status`,
+  `_rolling`, `_rolling_text`, `_rolling_reset`, `_weekly`, `_weekly_text`, `_weekly_reset`, `_monthly`,
+  `_monthly_text`, `_monthly_reset`, with live values and countdowns (e.g. rolling 7% resets in 3h 16m,
+  weekly 4% resets in 6d 5h, monthly 43% resets in 22d 21h, status OK at last check).
 - **Test profile created via the `macro-deck` MCP tools:** profile **AI Usage Hub Demo**
   (`27743520-76c4-479d-a8c6-752f570b2bb1`, 4 rows x 5 columns, order 5), default folder **AI Usage**
   (`8a0c5311-3f21-4d57-8bcd-fce878bba489`, 7 widgets bound to the live OpenCode Go connection):
@@ -41,18 +42,22 @@ Last updated: 2026-12-28
   USD), Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go (Admin key), MartLLM,
   OpenRouter, DeepSeek, Synthetic, Groq (rate-limit headers + models), Z.AI and Z.AI BigModel China
   (coding-plan quota monitor). Provider adapters never sum buckets or convert currency.
-- **Widgets:** `usage-tile` (theme-aware ring gauge, value/qualifier inside the ring, safe-area padding,
-  responsive wide layout, data-state colours only for stale/limit reached/failure) and `usage-board`
-  (up to 8 compact rows with slim percentage bars, optional guarded computed total), standard
-  appearance, flows, default short-press `refresh-usage`, sample previews that read nothing live.
+- **Widgets:** `usage-tile` (theme-aware ring gauge, value/qualifier inside the ring, reset countdown
+  footer, safe-area padding, responsive wide layout, amber from 80% used / red at 100% or limit
+  reached) and `usage-board` (up to 8 compact rows with slim percentage bars, reset countdowns,
+  threshold colours, optional guarded computed total), standard appearance, flows, default short-press
+  `refresh-usage`, sample previews that read nothing live.
+- **Provider status feeds:** verified built-in Statuspage JSON feeds for OpenAI, Anthropic, Mistral AI,
+  Groq and Vercel AI Gateway, plus the generic connector's explicit `statusFeedUrl`.
 - **Hub page** (`hub`): status, usage, provider status, models, quick links, read-only credential
   inventory, recorded history with JSON export window.
 - **Variables:** eager variables per configured connection and documented metric
-  (`ai_usage_<connectionSlug>_<metricSlug>`, `..._text`, `..._status`; declaration ids
-  `ai-usage-<connectionGuidN>-<metricSlug>[-text]`, `...-status`, capped at 256) usable directly in
-  any widget/template, plus the **AI Usage** catalog with stable resource ids
-  (`<connectionGuid>/<metricId>`, `.../text`, `<connectionGuid>/status`) for live-only metrics.
-  `InitializeAsync` notifies declaration changes; snapshot changes request an early variable read.
+  (`ai_usage_<connectionSlug>_<metricSlug>`, `..._text`, `..._reset`, `..._status`; declaration ids
+  `ai-usage-<connectionGuidN>-<metricSlug>[-text|-reset]`, `...-status`, capped at 256) usable directly
+  in any widget/template, plus the **AI Usage** catalog with stable resource ids
+  (`<connectionGuid>/<metricId>`, `.../text`, `.../reset`, `<connectionGuid>/status`) for live-only
+  metrics. Reset variables refresh every 60 seconds. `InitializeAsync` notifies declaration changes;
+  snapshot changes request an early variable read.
 - **Events:** `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
   `stale-data`, `provider-status` (push, optional notification).
 - **Actions:** `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`. No prompt, inference,
@@ -93,5 +98,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.2.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.3.0.macroDeckPlugin
 ```

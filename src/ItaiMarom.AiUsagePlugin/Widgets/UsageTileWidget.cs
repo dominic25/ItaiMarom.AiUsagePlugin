@@ -311,13 +311,11 @@ internal sealed class UsageTileController : IDisposable
 			};
 		}
 
+		var now = DateTimeOffset.UtcNow;
 		var fraction = UsageText.BarFraction(metric);
-		var gaugeColor = stale
-			? WidgetChrome.WarningColor
-			: metric.LimitReached
-				? WidgetChrome.ErrorColor
-				: _accent ?? string.Empty;
-		var resets = UsageText.ResetsLine(metric);
+		var stateColor = WidgetChrome.StateColor(metric.PercentUsed, metric.LimitReached, stale);
+		var gaugeColor = stateColor.Length > 0 ? stateColor : _accent ?? string.Empty;
+		var resets = UsageText.ResetsInLine(metric, now);
 		var context = UsageText.ContextLine(metric);
 		string footer;
 		if (stale && snapshot.FetchedAt is { } fetchedAt)
@@ -339,7 +337,7 @@ internal sealed class UsageTileController : IDisposable
 			HasGauge = fraction is not null,
 			Level = fraction ?? 0,
 			GaugeColor = gaugeColor,
-			ValueColor = !stale && metric.LimitReached ? WidgetChrome.ErrorColor : string.Empty,
+			ValueColor = !stale && (metric.LimitReached || metric.PercentUsed >= 100m) ? WidgetChrome.ErrorColor : string.Empty,
 			Status = stale
 				? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())
 				: metric.LimitReached

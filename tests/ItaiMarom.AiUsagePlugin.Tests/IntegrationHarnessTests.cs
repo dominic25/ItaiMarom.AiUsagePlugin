@@ -131,7 +131,7 @@ public sealed class IntegrationHarnessTests
 		var declared = integration.Variables;
 		Assert.Multiple(() =>
 		{
-			Assert.That(declared, Has.Count.EqualTo(7), "status plus three metrics with numeric and text forms");
+			Assert.That(declared, Has.Count.EqualTo(10), "status plus three metrics with numeric, text and reset forms");
 			Assert.That(declared.All(definition => definition.Materialization == VariableMaterialization.Eager), Is.True);
 			Assert.That(declared.Select(definition => definition.Name).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(declared.Count));
 			Assert.That(declared.All(definition => VariableNames.IsValid(definition.Name)), Is.True);
@@ -147,6 +147,13 @@ public sealed class IntegrationHarnessTests
 		Assert.That((string?)(await integration.ReadAsync(text.ResolvedId!)).Value, Is.EqualTo("30% used"));
 		var status = declared.Single(definition => definition.Name == "ai_usage_my_go_status");
 		Assert.That((string?)(await integration.ReadAsync(status.ResolvedId!)).Value, Is.EqualTo("OK"));
+		var reset = declared.Single(definition => definition.Name == "ai_usage_my_go_rolling_reset");
+		Assert.That(reset.Type, Is.EqualTo(VariableType.Text));
+		Assert.That(reset.RefreshInterval, Is.EqualTo(TimeSpan.FromMinutes(1)));
+		Assert.That((string?)(await integration.ReadAsync(reset.ResolvedId!)).Value, Is.Not.Null.And.Not.Empty);
+		var resetCatalog = await integration.ResolveAsync($"{entryId:N}/rolling/reset");
+		Assert.That(resetCatalog, Is.Not.Null);
+		Assert.That(resetCatalog!.Type, Is.EqualTo(VariableType.Text));
 	}
 
 	[Test]
@@ -168,9 +175,9 @@ public sealed class IntegrationHarnessTests
 		var declared = integration.Variables;
 		Assert.Multiple(() =>
 		{
-			Assert.That(declared, Has.Count.EqualTo(14));
-			Assert.That(declared.Select(definition => definition.Name).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(14));
-			Assert.That(declared.Select(definition => definition.ResolvedId).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(14));
+			Assert.That(declared, Has.Count.EqualTo(20));
+			Assert.That(declared.Select(definition => definition.Name).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(20));
+			Assert.That(declared.Select(definition => definition.ResolvedId).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(20));
 		});
 	}
 
@@ -182,7 +189,7 @@ public sealed class IntegrationHarnessTests
 		Assert.Multiple(() =>
 		{
 			Assert.That(UsageVariableProvider.VariablesDependOnConfiguration, Is.True);
-			Assert.That(declared, Has.Count.EqualTo(3));
+			Assert.That(declared, Has.Count.EqualTo(4));
 			Assert.That(declared.All(definition => definition.Materialization == VariableMaterialization.Eager), Is.True);
 			Assert.That(declared.All(definition => VariableNameTemplate.IsTemplate(definition.Name)), Is.True);
 			Assert.That(declared.All(definition => definition.ResolvedId is null), Is.True);

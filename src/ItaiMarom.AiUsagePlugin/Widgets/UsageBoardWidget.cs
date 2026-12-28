@@ -343,7 +343,20 @@ internal sealed class UsageBoardController : IDisposable
 		}
 
 		var context = UsageText.ContextLine(metric);
-		var left = string.IsNullOrEmpty(context) ? snapshot.ConnectionName : $"{snapshot.ConnectionName} · {context}";
+		var now = DateTimeOffset.UtcNow;
+		var resetsIn = stale ? string.Empty : UsageText.ResetsInLine(metric, now);
+		var parts = new List<string> { snapshot.ConnectionName };
+		if (resetsIn.Length > 0)
+		{
+			parts.Add(resetsIn);
+		}
+
+		if (!string.IsNullOrEmpty(context))
+		{
+			parts.Add(context);
+		}
+
+		var left = string.Join(" · ", parts);
 		if (stale)
 		{
 			var updated = snapshot.FetchedAt is { } at
@@ -353,13 +366,12 @@ internal sealed class UsageBoardController : IDisposable
 		}
 
 		var value = UsageText.ValueText(metric);
+		var stateColor = WidgetChrome.StateColor(metric.PercentUsed, metric.LimitReached, stale);
 		var valueColor = stale
 			? WidgetChrome.WarningColor
-			: metric.LimitReached ? WidgetChrome.ErrorColor : string.Empty;
+			: metric.LimitReached || metric.PercentUsed >= 100m ? WidgetChrome.ErrorColor : string.Empty;
 		var barFraction = UsageText.BarFraction(metric);
-		var barColor = stale
-			? WidgetChrome.WarningColor
-			: metric.LimitReached ? WidgetChrome.ErrorColor : _accent ?? WidgetChrome.DefaultAccent;
+		var barColor = stateColor.Length > 0 ? stateColor : _accent ?? WidgetChrome.DefaultAccent;
 		row.Set(metric.Label, left, value, valueColor, barFraction, barColor);
 	}
 
