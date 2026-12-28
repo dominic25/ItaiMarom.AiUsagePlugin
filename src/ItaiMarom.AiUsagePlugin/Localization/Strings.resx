@@ -1255,8 +1255,8 @@
   <data name="Setup.SignIn.Description" xml:space="preserve">
     <value>How should {provider} read your usage? Pick a sign-in method; experimental methods are built from provider documentation or observed requests and not yet live-verified.</value>
   </data>
-  <data name="Setup.SignIn.ExperimentalLabel" xml:space="preserve">
-    <value>{label} (experimental)</value>
+  <data name="Setup.SignIn.ExperimentalSuffix" xml:space="preserve">
+    <value>(experimental)</value>
   </data>
   <data name="Setup.SignIn.Label" xml:space="preserve">
     <value>Sign-in method</value>

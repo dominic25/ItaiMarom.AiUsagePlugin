@@ -675,11 +675,18 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			.Select(providerId => _providers.FindDescriptor(providerId)!)
 			.Select(descriptor =>
 			{
-				var label = descriptor.SignInLabel ?? descriptor.DisplayName;
+				// Choice option labels are plain localized text in the host UI: compose the resolved
+				// string as a literal so the suffix never reaches the picker as an unresolved template.
+				var label = LocalizedTexts.Resolve(descriptor.SignInLabel ?? descriptor.DisplayName);
+				if (descriptor.Experimental)
+				{
+					label = label + " " + LocalizedTexts.Resolve(Strings.Setup.SignIn.ExperimentalSuffix());
+				}
+
 				return new ActionParameterOption
 				{
 					Value = descriptor.Id,
-					Label = descriptor.Experimental ? Strings.Setup.SignIn.ExperimentalLabel(label) : label
+					Label = LocalizedText.FromLiteral(label)
 				};
 			})
 			.ToList();
@@ -688,7 +695,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		{
 			StepId = SignInStep,
 			Title = Strings.Setup.SignIn.Title(),
-			Description = Strings.Setup.SignIn.Description(group.Name),
+			Description = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SignIn.Description(group.Name))),
 			Fields =
 			[
 				ActionParameter.Choice(ProviderKey, options, label: Strings.Setup.SignIn.Label(), required: true)

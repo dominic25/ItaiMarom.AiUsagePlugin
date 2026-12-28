@@ -1,10 +1,10 @@
-# Handoff: AI Usage Hub (Macro Deck 3 plugin)
+﻿# Handoff: AI Usage Hub (Macro Deck 3 plugin)
 
 Last updated: 2026-12-28
 
 ## Current state
 
-- Version **1.6.0** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
+- Version **1.6.1** is implemented under `src/ItaiMarom.AiUsagePlugin` with unit and harness tests under
   `tests/ItaiMarom.AiUsagePlugin.Tests`, plus README, PRIVACY, AGENTS, NOTICE and CI/release workflows.
 - Identity: package id `com.itaimarom.ai-usage-hub`, display name **AI Usage Hub**, publisher
   `ItaiMarom`, license Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
@@ -174,5 +174,5 @@ dotnet build ItaiMarom.AiUsagePlugin.slnx -c Release -warnaserror
 dotnet test ItaiMarom.AiUsagePlugin.slnx -c Release
 macrodeck-plugin test --project src/ItaiMarom.AiUsagePlugin --required-only
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.1.macroDeckPlugin
 ```

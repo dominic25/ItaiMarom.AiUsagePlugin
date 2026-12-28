@@ -99,6 +99,20 @@ public sealed class ConfigFlowTests
 		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
 		var methodField = groupStep.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
 		Assert.That(methodField.Options!.Select(option => option.Value), Is.EqualTo(new[] { AnthropicProvider.ProviderId, ClaudeCodeProvider.ProviderId, ClaudeWebProvider.ProviderId }));
+		Assert.Multiple(() =>
+		{
+			foreach (var option in methodField.Options!)
+			{
+				var label = LocalizedTexts.Resolve(option.Label!);
+				Assert.That(label, Does.Not.Contain("{label}"), option.Value);
+				Assert.That(label, Does.EndWith("(experimental)"), option.Value);
+				Assert.That(label, Does.Not.Contain("experimental) ("), option.Value);
+			}
+
+			Assert.That(LocalizedTexts.Resolve(groupStep.NextStep.Description!), Does.Not.Contain("{provider}"));
+			Assert.That(LocalizedTexts.Resolve(groupStep.NextStep.Description!), Does.Contain("Claude (Anthropic)"));
+			Assert.That(LocalizedTexts.Resolve(methodField.Options![1].Label!), Is.EqualTo("Claude Code sign-in (Claude Pro/Max, no API key) (experimental)"));
+		});
 
 		var wrongMethod = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, CodexProvider.ProviderId));
 		Assert.That(wrongMethod.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
