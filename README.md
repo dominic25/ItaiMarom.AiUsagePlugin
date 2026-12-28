@@ -262,10 +262,12 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
 1. Sign in to the provider's own dashboard in your browser.
 2. Copy the `Cookie` request header from a dashboard request (developer tools → Network) or use
    **Copy as cURL** on that request.
-3. In setup choose **Claude web session**, **ChatGPT web session** or **Cursor** and paste it into the
-   **Session cookie** field. A cURL paste is parsed in memory; only the Cookie header value is kept, in
-   Macro Deck's encrypted `apiKey` secret field. The raw cURL paste is never stored or logged. For
-   Cursor, a bare `WorkosCursorSessionToken` value is also accepted and sent as that cookie.
+3. In setup choose **Claude web session**, **ChatGPT web session** or **Cursor**. The account step has
+   an **Open the provider dashboard in your browser** link and step-by-step instructions, then paste
+   the Cookie header (or cURL) into the **Session cookie** field. A cURL paste is parsed in memory; only
+   the Cookie header value is kept, in Macro Deck's encrypted `apiKey` secret field. The raw cURL paste
+   is never stored or logged. For Cursor, a bare `WorkosCursorSessionToken` value is also accepted and
+   sent as that cookie.
 4. The session cookie is sent only to that provider's host. The plugin never rotates or writes cookies
    back to your browser, and expired sessions report **Sign-in failed** until you paste a fresh cookie.
    - **Claude web session:** discovers one organization from `GET https://claude.ai/api/organizations`
@@ -471,6 +473,15 @@ persists only extracted values and bounded history through Macro Deck's integrat
   Antigravity and Copilot providers run that CLI's read-only token/usage command. Session-cookie
   providers only need a cookie you paste from your browser.
 
+## Verification before publishing
+
+Every provider is checked before release with unit/contract tests and an all-provider harness that
+runs each adapter through the real plugin pipeline against recorded fixtures — no accounts or network
+needed. The per-provider matrix (endpoint, contract source, tests and live-check status) and the policy
+for testing providers without an account live in [VERIFICATION.md](VERIFICATION.md). Only OpenCode Go
+(live-tested) and Generic HTTP/JSON (tested against a local mock server) are presented as tested;
+everything else is labelled experimental.
+
 ## Building and testing
 
 ```powershell
@@ -483,8 +494,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.1.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.1.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

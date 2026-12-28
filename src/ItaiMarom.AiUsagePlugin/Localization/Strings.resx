@@ -1288,8 +1288,14 @@
   <data name="Setup.SessionCookie.Description" xml:space="preserve">
     <value>Paste the Cookie header value from your signed-in browser session, or a Copy as cURL request from the provider's own dashboard. Stored encrypted by Macro Deck and only sent to the provider when usage is read; the raw cURL paste is never stored or logged.</value>
   </data>
+  <data name="Setup.SessionCookie.Instructions" xml:space="preserve">
+    <value>Open the provider dashboard with the link below and sign in. In your browser's developer tools open Network, reload the page and pick the request that loads usage; copy its Cookie request header, or right-click the request and choose Copy as cURL, then paste it here. The plugin tests the session with one read-only request before saving; the raw cURL paste is never stored.</value>
+  </data>
   <data name="Setup.SessionCookie.Invalid" xml:space="preserve">
     <value>That is not a usable session cookie. Paste the Cookie header value or a cURL command copied from the provider's dashboard.</value>
+  </data>
+  <data name="Setup.SessionCookie.OpenDashboard" xml:space="preserve">
+    <value>Open the provider dashboard in your browser</value>
   </data>
   <data name="Setup.SessionCookie.Label" xml:space="preserve">
     <value>Session cookie</value>

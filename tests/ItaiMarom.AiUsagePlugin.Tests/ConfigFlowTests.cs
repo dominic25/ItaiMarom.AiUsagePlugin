@@ -122,6 +122,9 @@ public sealed class ConfigFlowTests
 		Assert.That(webSession.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
 		Assert.That(webSession.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey }));
 		Assert.That(LocalizedTexts.Resolve(webSession.NextStep.Fields.Single(field => field.Name == ConnectionKeys.ApiKey).Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Label())));
+		Assert.That(webSession.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)), Has.Some.Contains("Cookie"));
+		Assert.That(webSession.NextStep.Links!.Single().Url, Is.EqualTo("https://claude.ai/settings/usage"));
+		Assert.That(LocalizedTexts.Resolve(webSession.NextStep.Links!.Single().Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())));
 
 		var openAi = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
 		Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));

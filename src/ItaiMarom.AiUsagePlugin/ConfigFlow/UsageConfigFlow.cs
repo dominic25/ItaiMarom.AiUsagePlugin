@@ -722,14 +722,37 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			]
 		};
 
+		ConfigFlowInstruction[] instructions = descriptor.Credential switch
+		{
+			ProviderCredentialKind.LocalSignIn =>
+			[
+				new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.LocalSignIn.Instructions())) }
+			],
+			ProviderCredentialKind.SessionCookie =>
+			[
+				new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Instructions())) }
+			],
+			_ => []
+		};
+
+		ConfigFlowLink[] links = descriptor.Credential == ProviderCredentialKind.SessionCookie &&
+			(descriptor.UsageDashboardUrl ?? descriptor.ConsoleUrl) is { Length: > 0 } dashboardUrl
+			? [
+				new ConfigFlowLink
+				{
+					Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())),
+					Url = dashboardUrl
+				}
+			]
+			: [];
+
 		return new ConfigFlowStep
 		{
 			StepId = AccountStep,
 			Title = Strings.Setup.Account.Title(),
 			Description = description,
-			Instructions = descriptor.Credential == ProviderCredentialKind.LocalSignIn
-				? [new ConfigFlowInstruction { Text = Strings.Setup.LocalSignIn.Instructions() }]
-				: [],
+			Instructions = instructions,
+			Links = links,
 			Fields =
 			[
 				ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name),

@@ -5,8 +5,8 @@ work in this repository, update this file as part of that change rather than lea
 
 This repository is a **Macro Deck 3 out-of-process plugin** that tracks AI service usage across
 providers: two widget types, a hub page, config flows, variables, events, issues, actions and recorded
-history. The user-facing guide is [README.md](README.md); this file is the rule set for changing the
-code.
+history. The user-facing guide is [README.md](README.md), the provider verification matrix is
+[VERIFICATION.md](VERIFICATION.md), and this file is the rule set for changing the code.
 
 ## Orientation
 
@@ -168,6 +168,12 @@ whether each point holds.
   from the session token JWT claims or the accounts/check endpoint; Cursor prefixes a bare
   `WorkosCursorSessionToken` value with the cookie name and reads `/api/usage-summary` supplied
   percentages only.
+- Every built-in descriptor must have a fixture scenario in
+  `ProviderContractHarnessTests.cs` (runs config entry → `UsageService` → registry → snapshot with no
+  network/account) and a row in [VERIFICATION.md](VERIFICATION.md). Adding or changing a provider means
+  updating its fixture, contract tests, matrix row and source note in the same change. Contract fixtures
+  come from official docs, provider CLI source or recorded responses without secrets; fixtures alone
+  never justify removing the experimental label — only a recorded live result does.
 - Provider adapters never sum buckets, invent totals or convert currency. Gemini CLI and Antigravity
   report quota buckets as supplied `remaining` percentages (fraction × 100) and never invert them into
   used percentages; Claude Code / Claude web report the supplied usage percentages for the 5-hour,
@@ -292,13 +298,15 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.1.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.6.1.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.7.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider
-fixtures are recorded response shapes. Do not claim a live provider check was done unless it was done
-with a real key entered by the publisher in the encrypted field.
+fixtures are recorded response shapes. `ProviderContractHarnessTests` must keep passing for every
+descriptor. Do not claim a live provider check was done unless it was done with a real key, CLI sign-in
+or session cookie entered/held by the publisher, and record it in [VERIFICATION.md](VERIFICATION.md)
+with the date and the observed result.
 
 ## Workflow
 
