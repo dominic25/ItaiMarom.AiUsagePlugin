@@ -588,7 +588,7 @@ internal sealed class UsageGaugesController : IDisposable
 						{
 							Key = $"gauge-{_index}",
 							Fill = UiValue.Of(true),
-							Thickness = UiSize.FromBasis(0.1 * scale),
+							Thickness = UiSize.FromBasis(0.06 * scale),
 							StartAngle = 0d,
 							EndAngle = 360d,
 							Level = UiValue.From(() => _level.Value),

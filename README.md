@@ -78,10 +78,10 @@ plugins' widgets:
 
 ## Screenshots
 
-These are real captures from Macro Deck 3.1.2 with version 1.8.1 installed, composed into Store
+These are real captures from Macro Deck 3.1.2 with version 1.8.2 installed, composed into Store
 slides (sources and rebuild scripts live in [`store/`](store/README.md)). The deck is the **AI Usage
 Hub Demo** profile on its default **AI Usage** folder, reading the publisher's live OpenCode Go
-connection (5% rolling, 9% weekly and 45% monthly at capture time).
+connection (6% rolling, 9% weekly and 45% monthly at capture time).
 
 | | |
 | --- | --- |
@@ -534,8 +534,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.1.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.1.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.2.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.2.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

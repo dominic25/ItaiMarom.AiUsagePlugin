@@ -1,4 +1,4 @@
-# Store listing copy
+﻿# Store listing copy
 
 Ready to paste into the Creator Portal.
 
