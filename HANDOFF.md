@@ -1,6 +1,6 @@
 ﻿# Handoff: AI Usage Hub (Macro Deck 3 plugin)
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Current state
 
@@ -14,10 +14,10 @@ Last updated: 2026-12-28
   `macrodeck-plugin build`, `inspect` and `validate --level publication` (0 errors, 0 warnings).
   Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum SDK 3.0.0, all used
   Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.7.1 was installed and active; 1.8.0 is built/validated in
-  `artifacts/` and needs the usual user-confirmed install. The 1.7.1 log shows `Loaded 1 connection(s)`
-  and **10 provided variables** for the existing OpenCode Go connection
-  (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
+- **Live in Macro Deck on this machine:** 1.8.0 is installed and active (unsigned local build,
+  user-confirmed; 1.4.0–1.7.1 remain beside it). The log shows "Activated plugin ... version 1.8.0,
+  replacing 1.7.1", `Loaded 1 connection(s)` and **10 provided variables** for the existing OpenCode Go
+  connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go"), with no plugin errors.
 - **New in 1.8.0 (widget refresh and two new widgets, 4 widget types total):**
   - All widget display names now start with **AI Usage Hub ·** so they are easy to find in the picker:
     `AI Usage Hub · Tile` (`usage-tile`), `AI Usage Hub · Board` (`usage-board`), `AI Usage Hub · Meter`
