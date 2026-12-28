@@ -22,6 +22,9 @@ artifacts-test/
 .DS_Store
 Thumbs.db
 
+# Local development against the real host (Properties/launchSettings.json)
+**/.macrodeck-dev-state/
+
 # Local secrets and scratch
 .env
 *.local.json

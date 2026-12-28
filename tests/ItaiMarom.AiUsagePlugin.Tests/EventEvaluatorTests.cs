@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Events;
 using ItaiMarom.AiUsagePlugin.Services;
@@ -76,7 +76,7 @@ public sealed class EventEvaluatorTests
 			await Evaluator.EvaluateAsync();
 		}
 
-		public Dictionary<string, object?> ParametersOf(PublishedEvent published)
+		public static Dictionary<string, object?> ParametersOf(PublishedEvent published)
 		{
 			return published.Parameters is { } parameters
 				? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(parameters.GetRawText())!
@@ -114,7 +114,7 @@ public sealed class EventEvaluatorTests
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
 		var published = fixture.Publisher.Published[0];
 		Assert.That(published.EventId, Is.EqualTo(UsageEvents.ThresholdId));
-		var parameters = fixture.ParametersOf(published);
+		var parameters = Fixture.ParametersOf(published);
 		Assert.That(parameters[UsageEvents.PayloadValue], Is.EqualTo("90"));
 		Assert.That(parameters[UsageEvents.PayloadConnectionName], Is.EqualTo("OpenCode Go"));
 		Assert.That(parameters[UsageEvents.ConnectionParameter], Is.EqualTo(_connectionId.ToString("D")));
@@ -231,7 +231,7 @@ public sealed class EventEvaluatorTests
 		await fixture.EvaluateAsync();
 		await fixture.EvaluateAsync();
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
-		Assert.That(fixture.ParametersOf(fixture.Publisher.Published[0])[UsageEvents.PayloadLimitReached], Is.EqualTo("True"));
+		Assert.That(Fixture.ParametersOf(fixture.Publisher.Published[0])[UsageEvents.PayloadLimitReached], Is.EqualTo("True"));
 
 		fixture.Snapshots.Set(Ok(Fixtures.PercentMetric("weekly", "Weekly limit", percent: 0, reached: false)));
 		await fixture.EvaluateAsync();
@@ -265,7 +265,7 @@ public sealed class EventEvaluatorTests
 		await fixture.EvaluateAsync();
 
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
-		var parameters = fixture.ParametersOf(fixture.Publisher.Published[0]);
+		var parameters = Fixture.ParametersOf(fixture.Publisher.Published[0]);
 		Assert.That(parameters[UsageEvents.PayloadResetsAt], Does.StartWith("2026-12-28T22:00:00"));
 		Assert.That(parameters[UsageEvents.PayloadPreviousResetsAt], Does.StartWith("2026-12-28T17:00:00"));
 	}
@@ -290,7 +290,7 @@ public sealed class EventEvaluatorTests
 		await fixture.EvaluateAsync();
 		await fixture.EvaluateAsync();
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
-		Assert.That(fixture.ParametersOf(fixture.Publisher.Published[0])[UsageEvents.PayloadDaysLeft], Is.EqualTo("3"));
+		Assert.That(Fixture.ParametersOf(fixture.Publisher.Published[0])[UsageEvents.PayloadDaysLeft], Is.EqualTo("3"));
 
 		fixture.Snapshots.Set(Ok(far));
 		await fixture.EvaluateAsync();
@@ -321,7 +321,7 @@ public sealed class EventEvaluatorTests
 		await fixture.EvaluateAsync();
 
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
-		var parameters = fixture.ParametersOf(fixture.Publisher.Published[0]);
+		var parameters = Fixture.ParametersOf(fixture.Publisher.Published[0]);
 		Assert.That(parameters[UsageEvents.PayloadCategory], Is.EqualTo("authentication"));
 		Assert.That(fixture.Notifier.Current, Has.Count.EqualTo(1));
 		Assert.That(fixture.Notifier.Current[0].Level, Is.EqualTo(MacroDeck.Sdk.Notifications.UserNotificationLevel.Error));
@@ -340,7 +340,7 @@ public sealed class EventEvaluatorTests
 		});
 		await fixture.EvaluateAsync();
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(2));
-		Assert.That(fixture.ParametersOf(fixture.Publisher.Published[1])[UsageEvents.PayloadCategory], Is.EqualTo("entitlement"));
+		Assert.That(Fixture.ParametersOf(fixture.Publisher.Published[1])[UsageEvents.PayloadCategory], Is.EqualTo("entitlement"));
 	}
 
 	[Test]
@@ -382,7 +382,7 @@ public sealed class EventEvaluatorTests
 		await fixture.EvaluateAsync();
 		await fixture.EvaluateAsync();
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
-		Assert.That(fixture.ParametersOf(fixture.Publisher.Published[0])[UsageEvents.PayloadMinutes], Is.EqualTo("31"));
+		Assert.That(Fixture.ParametersOf(fixture.Publisher.Published[0])[UsageEvents.PayloadMinutes], Is.EqualTo("31"));
 
 		fixture.Snapshots.Set(Ok(Fixtures.PercentMetric()) with { FetchedAt = _t0.AddMinutes(31) });
 		await fixture.EvaluateAsync();
@@ -418,7 +418,7 @@ public sealed class EventEvaluatorTests
 		await fixture.EvaluateAsync();
 		await fixture.EvaluateAsync();
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1));
-		var parameters = fixture.ParametersOf(fixture.Publisher.Published[0]);
+		var parameters = Fixture.ParametersOf(fixture.Publisher.Published[0]);
 		Assert.That(parameters[UsageEvents.PayloadIndicator], Is.EqualTo("minor"));
 		Assert.That(parameters[UsageEvents.PayloadDescription], Is.EqualTo("Elevated errors"));
 		Assert.That(fixture.Notifier.Current, Has.Count.EqualTo(1));

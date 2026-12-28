@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Providers;
@@ -34,7 +34,7 @@ public sealed class JsonPathTests
 
 		var costs = JsonPath.Select(root, "$.items[*].cost");
 
-		Assert.That(costs.Select(node => node.GetDouble()), Is.EqualTo(new[] { 1d, 2.5d }));
+		Assert.That(costs.Select(node => node.GetDouble()), Is.EqualTo(new List<double> { 1d, 2.5d }));
 	}
 
 	[TestCase("")]
@@ -242,7 +242,7 @@ public sealed class GenericMappingTests
 		var document = GenericMapping.BuildDocument(fields, out var error)!.Dump();
 
 		Assert.That(error, Is.Null);
-		Assert.That(GenericMapping.TryParse(document, out _)!.Metrics.Select(metric => metric.Id), Is.EqualTo(new[] { "balance", "spend" }));
+		Assert.That(GenericMapping.TryParse(document, out _)!.Metrics.Select(metric => metric.Id), Is.EqualTo(new List<string> { "balance", "spend" }));
 	}
 
 	[Test]

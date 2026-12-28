@@ -269,6 +269,18 @@ macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimar
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.
 
+### Run against the real Macro Deck app
+
+```powershell
+macrodeck-plugin run --project src/ItaiMarom.AiUsagePlugin
+```
+
+Approve the pairing prompt in Macro Deck once (the enrollment token is never committed). The plugin then
+appears under Integrations as **AI Usage Hub**, ready for connections, widgets and events. The launch
+profile in `src/ItaiMarom.AiUsagePlugin/Properties/launchSettings.json` starts the plugin in
+self-registering development mode against `http://127.0.0.1:8193` with its state in
+`.macrodeck-dev-state` (ignored by git).
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

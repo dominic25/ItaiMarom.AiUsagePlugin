@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Providers;
 using MacroDeck.Plugin.Testing;
@@ -29,7 +29,7 @@ public sealed class OpenCodeGoProviderTests
 		Assert.That(result.Succeeded, Is.True);
 		Assert.That(handler.Requests.Single().RequestUri!.ToString(), Is.EqualTo("https://opencode.ai/inference/go/v1/usage"));
 		Assert.That(handler.Requests.Single().Headers.Authorization!.ToString(), Is.EqualTo("Bearer go-key"));
-		Assert.That(result.Metrics.Select(metric => metric.Id), Is.EqualTo(new[] { "rolling", "weekly", "monthly" }));
+		Assert.That(result.Metrics.Select(metric => metric.Id), Is.EqualTo(new List<string> { "rolling", "weekly", "monthly" }));
 
 		var rolling = result.Metrics[0];
 		Assert.Multiple(() =>
@@ -65,7 +65,7 @@ public sealed class OpenCodeGoProviderTests
 		var result = await provider.FetchUsageAsync(Fixtures.OpenCode(Guid.NewGuid()), CancellationToken.None);
 
 		Assert.That(result.Succeeded, Is.True);
-		Assert.That(result.Metrics.Select(metric => metric.Id), Is.EqualTo(new[] { "rolling" }));
+		Assert.That(result.Metrics.Select(metric => metric.Id), Is.EqualTo(new List<string> { "rolling" }));
 		Assert.That(result.Metrics[0].PercentUsed, Is.EqualTo(0m));
 	}
 
@@ -224,7 +224,7 @@ public sealed class OpenCodeGoProviderTests
 			Assert.That(model.InputPricePerMillion, Is.EqualTo(0.15m));
 			Assert.That(model.OutputPricePerMillion, Is.EqualTo(0.6m));
 			Assert.That(model.Currency, Is.EqualTo("USD"));
-			Assert.That(model.Allowances.Select(allowance => $"{allowance.Plan}={allowance.Value}"), Is.EqualTo(new[] { "Go=100", "Go Plus=200", "Go Teams=105" }));
+			Assert.That(model.Allowances.Select(allowance => $"{allowance.Plan}={allowance.Value}"), Is.EqualTo(new List<string> { "Go=100", "Go Plus=200", "Go Teams=105" }));
 			Assert.That(model.Notes, Has.Some.Contains("Zero data retention: yes"));
 		});
 	}

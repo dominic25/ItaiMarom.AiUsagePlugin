@@ -79,7 +79,7 @@ public sealed class IntegrationHarnessTests
 
 		await harness.Services.GetRequiredService<UsageService>().RefreshAsync(entryId, force: true, CancellationToken.None);
 		var snapshot = await WaitForSnapshotAsync(harness, entryId, item => item.Status == ConnectionStatus.Ok);
-		Assert.That(snapshot.Metrics.Select(metric => metric.Id), Is.EqualTo(new[] { "rolling", "weekly", "monthly" }));
+		Assert.That(snapshot.Metrics.Select(metric => metric.Id), Is.EqualTo(new List<string> { "rolling", "weekly", "monthly" }));
 		Assert.That(snapshot.ConnectionName, Is.EqualTo("My Go"));
 		Assert.That(handler.Requests.All(request => request.RequestUri!.Host == "opencode.ai"), Is.True);
 
@@ -176,7 +176,7 @@ public sealed class IntegrationHarnessTests
 				CurrentParameters = new Dictionary<string, object?> { [UsageEvents.ConnectionParameter] = entryId.ToString("D") }
 			},
 			CancellationToken.None);
-		Assert.That(metrics.Options.Select(option => option.Value), Is.EqualTo(new[] { "rolling", "weekly", "monthly" }));
+		Assert.That(metrics.Options.Select(option => option.Value), Is.EqualTo(new List<string> { "rolling", "weekly", "monthly" }));
 
 		var noConnection = await integration.GetEventOptionsAsync(
 			new EventOptionsContext { EventId = UsageEvents.ThresholdId, ParameterName = UsageEvents.MetricParameter },
@@ -255,7 +255,7 @@ public sealed class IntegrationHarnessTests
 
 	private static class UiText
 	{
-		public static IReadOnlyList<string> All(MacroDeck.Ui.Model.Nodes.UiNode root)
+		public static List<string> All(MacroDeck.Ui.Model.Nodes.UiNode root)
 		{
 			var texts = new List<string>();
 			Collect(root, texts);

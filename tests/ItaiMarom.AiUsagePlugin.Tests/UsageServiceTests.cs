@@ -213,14 +213,14 @@ public sealed class UsageServiceTests
 		await service.RefreshAsync(connection.Id, force: true, CancellationToken.None);
 		time.Advance(TimeSpan.FromSeconds(10));
 		await service.RefreshAsync(connection.Id, force: true, CancellationToken.None);
-		Assert.That(snapshots.Get(connection.Id)!.Metrics.Select(metric => metric.Id), Is.EqualTo(new[] { "rolling", "weekly" }));
+		Assert.That(snapshots.Get(connection.Id)!.Metrics.Select(metric => metric.Id), Is.EqualTo(new List<string> { "rolling", "weekly" }));
 
 		time.Advance(TimeSpan.FromSeconds(10));
 		await service.RefreshAsync(connection.Id, force: true, CancellationToken.None);
 
 		var snapshot = snapshots.Get(connection.Id)!;
 		Assert.That(snapshot.Status, Is.EqualTo(ConnectionStatus.Ok));
-		Assert.That(snapshot.Metrics.Select(metric => metric.Id), Is.EqualTo(new[] { "rolling" }));
+		Assert.That(snapshot.Metrics.Select(metric => metric.Id), Is.EqualTo(new List<string> { "rolling" }));
 		Assert.That(snapshot.FindMetric("weekly"), Is.Null);
 	}
 

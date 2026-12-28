@@ -57,6 +57,9 @@ Last updated: 2026-12-28
 
 ## Environment notes
 
+- The project lives at `C:\Users\itaim\Projects\MacroDeck.AiUsageHub`, next to the other local Macro
+  Deck plugin folders (`MacroDeck.IpCam`, `MacroDeck.OpenRGB`, `MacroDeck.AmbientTest`). The GitHub
+  repository is `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
 - .NET SDK 10 is available; the Macro Deck CLI was pinned back to 3.0.5 (`dotnet tool uninstall
   --global MacroDeck.Plugin.Cli` then `dotnet tool install --global MacroDeck.Plugin.Cli --version
   3.0.5`) to match `Directory.Packages.props`. Do not leave `DOTNET_ROOT` pointing at

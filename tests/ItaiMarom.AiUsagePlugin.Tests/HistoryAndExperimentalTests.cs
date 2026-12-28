@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Providers;
@@ -54,7 +54,7 @@ public sealed class HistoryStoreTests
 		await store.RecordAsync(Snapshot(t0.AddMinutes(5), "rolling"), CancellationToken.None);
 
 		var history = store.Get(_connectionId)!;
-		Assert.That(history.Metrics.Select(metric => metric.Id), Is.EquivalentTo(new[] { "rolling", "weekly" }));
+		Assert.That(history.Metrics.Select(metric => metric.Id), Is.EquivalentTo(new List<string> { "rolling", "weekly" }));
 		Assert.That(history.Metrics.Single(metric => metric.Id == "rolling").Samples.Select(sample => sample.FetchedAt), Is.EqualTo(new[] { t0, t0.AddMinutes(5) }));
 		Assert.That(history.Metrics.Single(metric => metric.Id == "weekly").Samples, Has.Count.EqualTo(1), "a metric missing from a later response gets no invented sample");
 		Assert.That(storage.Get(HistoryStore.KeyOf(_connectionId)), Does.Not.Contain("raw"));

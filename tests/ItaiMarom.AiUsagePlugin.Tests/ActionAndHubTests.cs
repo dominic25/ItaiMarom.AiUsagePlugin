@@ -37,19 +37,19 @@ public sealed class ActionTests
 	{
 		public List<ModalDefinition> Modals { get; } = [];
 
-		public Task<bool> ShowModalAsync(string originClientId, ModalDefinition modal, CancellationToken cancellationToken = default)
+		public Task<bool> ShowModalAsync(string? originClientId, ModalDefinition modal, CancellationToken cancellationToken = default)
 		{
 			Modals.Add(modal);
 			return Task.FromResult(true);
 		}
 
-		public Task<ModalResult<T>> ShowModalAsync<T>(string originClientId, ModalDefinition modal, CancellationToken cancellationToken = default)
+		public Task<ModalResult<T>> ShowModalAsync<T>(string? originClientId, ModalDefinition modal, CancellationToken cancellationToken = default)
 		{
 			throw new NotSupportedException();
 		}
 	}
 
-	private static ActionExecutionContext Context(IUiInteractions? ui = null, bool withClient = true, params (string Key, object? Value)[] parameters)
+	private static ActionExecutionContext Context(IUiInteractions? ui = null, bool withClient = true, params (string Key, object Value)[] parameters)
 	{
 		return new ActionExecutionContext
 		{
@@ -108,14 +108,14 @@ public sealed class ActionTests
 			ParameterName = OpenQuickLinkAction.LinkParameter,
 			CurrentParameters = new Dictionary<string, object?> { [OpenQuickLinkAction.ConnectionParameter] = go.Id.ToString("D") }
 		}, CancellationToken.None);
-		Assert.That(goLinks.Options.Select(option => option.Value), Is.EquivalentTo(new[] { "console", "usage", "keys" }));
+		Assert.That(goLinks.Options.Select(option => option.Value), Is.EquivalentTo(new List<string> { "console", "usage", "keys" }));
 
 		var genericLinks = await action.GetDynamicOptionsAsync(new DynamicOptionsContext
 		{
 			ParameterName = OpenQuickLinkAction.LinkParameter,
 			CurrentParameters = new Dictionary<string, object?> { [OpenQuickLinkAction.ConnectionParameter] = generic.Id.ToString("D") }
 		}, CancellationToken.None);
-		Assert.That(genericLinks.Options.Select(option => option.Label.Literal), Is.EqualTo(new[] { "Billing" }));
+		Assert.That(genericLinks.Options.Select(option => option.Label.Literal), Is.EqualTo(new List<string> { "Billing" }));
 
 		var noConnection = await action.GetDynamicOptionsAsync(new DynamicOptionsContext { ParameterName = OpenQuickLinkAction.LinkParameter, CurrentParameters = new Dictionary<string, object?>() }, CancellationToken.None);
 		Assert.That(noConnection.Options, Is.Empty);
