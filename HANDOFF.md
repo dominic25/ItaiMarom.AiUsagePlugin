@@ -13,9 +13,10 @@ Last updated: 2026-12-28
   full project suite), `macrodeck-plugin build`, `inspect` and `validate --level publication`
   (0 errors, 0 warnings). Creator Guidelines re-fetched: **version 8**; SDK dependency policy: minimum
   SDK 3.0.0, all used Macro Deck packages allowed; blocked packages: empty.
-- **Live in Macro Deck on this machine:** 1.3.0 was installed and verified live with the OpenCode Go
-  connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go"), which registered 10 eager
-  variables. 1.4.0 needs the usual user-confirmed unsigned-plugin install before its live check.
+- **Live in Macro Deck on this machine:** 1.4.0 is installed and active (unsigned local build,
+  user-confirmed; 1.2.0–1.3.0 remain beside it). The log shows "Activated plugin ... version 1.4.0,
+  replacing 1.3.0", `Loaded 1 connection(s)` and **10 provided variables** registered for the existing
+  OpenCode Go connection (`98a2969e-f521-4999-8502-ca90482262db`, named "OpenCode Go").
 - **New in 1.4.0:** six experimental no-API-key providers (23 descriptors total):
   - Local CLI sign-in (`ProviderCredentialKind.LocalSignIn`): **Claude Code sign-in** (`claude-code`),
     **Codex sign-in** (`codex`), **Gemini CLI sign-in** (`gemini-cli`), **Antigravity CLI**
