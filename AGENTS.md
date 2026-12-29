@@ -153,11 +153,14 @@ whether each point holds.
   Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
   graph then shows history without a projection.
 - Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
-  `Strings.Setup.Experimental.*` instruction and Discord/GitHub links whenever the chosen provider or
-  method is experimental), on integration issues (`HelpUrl = CommunityLinks.ExperimentalIssueUrl` and
-  the experimental hint), and in README. Failed fetches are logged at Warning once per failure episode
-  and on category change, recoveries at Information, with connection id/name, provider id, experimental
-  flag, failure category, safe failure detail and failure count; never log credentials, headers,
+  `Strings.Setup.Experimental.*` instructions covering what to include in a GitHub issue and the log
+  file locations per OS, plus Discord/GitHub links whenever the chosen provider or method is
+  experimental), on integration issues (`HelpUrl = CommunityLinks.ExperimentalIssueUrl` and the
+  experimental hint), and in README. The Discord link is the official Macro Deck invite
+  (`CommunityLinks.DiscordUrl` = `https://discord.gg/FNndKDN8py`), never the old misspelt host.
+  Failed fetches are logged at Warning once per failure episode and on category change, recoveries
+  at Information, with connection id/name, provider id, experimental flag, failure category, safe
+  failure detail and failure count; never log credentials, headers,
   response bodies or file contents. The issue template lives at
   `.github/ISSUE_TEMPLATE/experimental-provider.yml`.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
@@ -292,20 +295,26 @@ whether each point holds.
 - Views use the Macro Deck UI DSL (`UiStack`, `UiGauge`, `UiRangeBar`, `UiWhen`, `UiResponsive`,
   `UiState`, `UiConfigButton`, ...). Widget roots use `UiWidgetSafeArea.For(surface)` padding and paint
   a background only when the appearance sets one. Text uses theme roles (`UiComponentTextRoles`);
-  literal `#rrggbb` colours are only for data states (amber stale, red limit reached/failure) or an
-  explicit user accent/fallback range-bar colour - the accent override is the only colour painted on a
-  healthy gauge when set, otherwise `UiGauge.LevelColor` stays unset so the reader's accent shows.
+  literal `#rrggbb` colours are only for data states (amber stale, red limit reached/failure), an
+  explicit user accent/fallback range-bar colour, the Graph's categorical series palette
+  (`UsageGraphWidget.Palette`) and its neutral chart scaffolding (`UsageGraphWidget.GridColor` and
+  `UsageGraphWidget.AxisColor` for gridlines and the baseline only) - the accent override is the only
+  colour painted on a healthy gauge when set, otherwise `UiGauge.LevelColor` stays unset so the
+  reader's accent shows.
 - A usage visualization is drawn only with a `UiGauge` whose `Level` is the 0..1 percentage fraction
   (falling back to a `UiRangeBar` with the same 0..1 `End`) or a `UiRangeBar` whose `End` is that
   fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. The Graph layout uses
   `UiShape` path leaves in one combined chart instead of `UiChart`: each series is plotted at its true
   window-progress x (`(time - start) / (reset - start)`, clamped 0..1) and percent y from recorded
-  `HistoryStore` samples (0..1), using a distinct `UsageGraphWidget.Palette` colour per series (never
-  the reserved amber/red state colours). History is a solid `M/L` path; the single `UsageForecast`
-  projection (used metrics only, fresh data only) is a separate **dashed** `M/L` path from the live
-  point to (1, projected/100). No smoothing, resampling, interpolation or invented points. A series
-  path is omitted when no percentage exists, the window is undocumented, or fewer than two points are
-  available; the legend row carries current value, reset/context and projection text.
+  `HistoryStore` samples (0..1) on a fixed 0–100% y scale with labels at 100/75/50/25/0% and
+  horizontal gridlines at those steps, plus Start/25%/50%/75%/Reset x-axis labels. The axes, grid and
+  plot are hidden while a placeholder message is shown. Series use a distinct
+  `UsageGraphWidget.Palette` colour (never the reserved amber/red state colours). History is a solid
+  `M/L` path; the single `UsageForecast` projection (used metrics only, fresh data only) is a separate
+  **dashed** `M/L` path from the live point to (1, projected/100). No smoothing, resampling,
+  interpolation or invented points. A series path is omitted when no percentage exists, the window is
+  undocumented, or fewer than two points are available; the legend row carries current value,
+  reset/context and projection text.
 - Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
   `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
   paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`
@@ -348,8 +357,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

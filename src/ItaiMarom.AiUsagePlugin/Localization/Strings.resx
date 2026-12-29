@@ -980,7 +980,7 @@
     <value>Refreshed successfully.</value>
   </data>
   <data name="Issues.ExperimentalHint" xml:space="preserve">
-    <value>This provider is experimental: if it keeps failing, open a GitHub issue and attach the latest Macro Deck log file from the Macro Deck logs folder.</value>
+    <value>This provider is experimental. If it keeps failing, open a GitHub issue with the error shown and attach the newest host-YYYYMMDD.log from the Macro Deck logs folder (Windows: %APPDATA%\MacroDeck\logs; macOS: ~/Library/Application Support/MacroDeck/logs; Linux: ~/.local/share/MacroDeck/logs). Check the file first and remove anything you do not want to share.</value>
   </data>
   <data name="Issues.Unknown" xml:space="preserve">
     <value>This issue is not one this plugin reports.</value>
@@ -1202,7 +1202,10 @@
     <value>Tell us it works on Discord</value>
   </data>
   <data name="Setup.Experimental.Feedback" xml:space="preserve">
-    <value>Experimental provider: if it works on your account, please tell us on Discord so we can record it. If it does not work, open a GitHub issue and attach your latest Macro Deck log file (host-YYYYMMDD.log in the Macro Deck logs folder). Fetch failures and diagnostics are logged there without credentials.</value>
+    <value>Experimental provider: if it works on your account, please tell us on Discord so we can record it. If it fails, open a GitHub issue from the link below and say which provider and sign-in method you chose, your plan and region, the Macro Deck and AI Usage Hub versions, the error shown and when it started.</value>
+  </data>
+  <data name="Setup.Experimental.LogsGuide" xml:space="preserve">
+    <value>Attach the newest host-YYYYMMDD.log to that issue. The Macro Deck logs folder is %APPDATA%\MacroDeck\logs on Windows, ~/Library/Application Support/MacroDeck/logs on macOS and ~/.local/share/MacroDeck/logs on Linux. Open the log first and remove anything private; fetch failures are logged there without credentials or response bodies.</value>
   </data>
   <data name="Setup.Experimental.IssueLink" xml:space="preserve">
     <value>Open a GitHub issue with logs</value>
@@ -1794,6 +1797,12 @@
   </data>
   <data name="Widgets.Graph.Projected" xml:space="preserve">
     <value>Projected {percent}% at reset</value>
+  </data>
+  <data name="Widgets.Graph.Reset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Widgets.Graph.Start" xml:space="preserve">
+    <value>Start</value>
   </data>
   <data name="Widgets.Overview.Name" xml:space="preserve">
     <value>AI Usage Hub · Overview</value>

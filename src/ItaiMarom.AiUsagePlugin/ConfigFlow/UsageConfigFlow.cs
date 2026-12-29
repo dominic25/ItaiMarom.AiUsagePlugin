@@ -724,7 +724,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			StepId = SignInStep,
 			Title = Strings.Setup.SignIn.Title(),
 			Description = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SignIn.Description(group.Name))),
-			Instructions = experimental ? [ExperimentalInstruction()] : [],
+			Instructions = experimental ? ExperimentalInstructions() : [],
 			Links = experimental ? ExperimentalLinks() : [],
 			Fields =
 			[
@@ -733,12 +733,19 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		};
 	}
 
-	private static ConfigFlowInstruction ExperimentalInstruction()
+	private static ConfigFlowInstruction[] ExperimentalInstructions()
 	{
-		return new ConfigFlowInstruction
-		{
-			Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.Feedback()))
-		};
+		return
+		[
+			new ConfigFlowInstruction
+			{
+				Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.Feedback()))
+			},
+			new ConfigFlowInstruction
+			{
+				Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.LogsGuide()))
+			}
+		];
 	}
 
 	private static ConfigFlowLink[] ExperimentalLinks()
@@ -801,7 +808,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 		if (descriptor.Experimental)
 		{
-			instructions.Add(ExperimentalInstruction());
+			instructions.AddRange(ExperimentalInstructions());
 			links.AddRange(ExperimentalLinks());
 		}
 

@@ -34,8 +34,8 @@ the picker:
   exists, alert icons on problem rows, adaptive density and an optional "Selected total (computed)"
   row), **Rings** (the same items as one to eight compact ring gauges with value, qualifier, label,
   alert icon and reset countdown) or **Graph** (one combined chart of recorded usage progress for all
-  selected items, each series in its own colour, with a dotted linear projection to period end when the
-  window is documented). The computed total
+  selected items with a 0–100% scale, gridlines, each series in its own colour, and a dashed linear
+  projection to period end when the window is documented). The computed total
   appears only in Rows, and only when every selected row is a fresh supplied amount in the same unit,
   currency, window, scope and direction. Percentages are never added or averaged.
 - **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
@@ -83,15 +83,15 @@ the picker:
 
 ## Screenshots
 
-These are real captures from Macro Deck 3.1.2 with version 1.10.1 installed, composed into Store
+These are real captures from Macro Deck 3.1.2 with version 1.11.0 installed, composed into Store
 slides (sources and rebuild scripts live in [`store/`](store/README.md)). The deck is the **AI Usage
 Hub Demo** profile on its **AI Usage** and **Usage Graph** folders, reading the publisher's live
-OpenCode Go connection (6% rolling, 13% weekly and 47% monthly at capture time).
+OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 
 | | |
 | --- | --- |
 | ![The Metric widget in Bar and Ring styles](store/02-widgets.png) | ![The Overview widget in Rows and Rings layouts](store/03-board-gauges.png) |
-| ![The Overview widget's combined Graph layout with coloured series and dotted projections](store/04-graph.png) | ![The two AI Usage Hub widgets listed on the integration page](store/05-names.png) |
+| ![The Overview widget's combined Graph layout with coloured series and dashed projections](store/04-graph.png) | ![The two AI Usage Hub widgets listed on the integration page](store/05-names.png) |
 | ![The 5 by 4 demo deck at a glance](store/01-hero.png) | |
 
 ## Providers
@@ -138,21 +138,39 @@ unsupported by the Store listing's tested scope. The generic connector covers ot
 
 ### Reporting experimental providers
 
-Experimental providers and sign-in methods show a feedback note in the setup flow with two links:
+Experimental providers and sign-in methods show a feedback note in the setup flow with two links, and
+integration issues for experimental connections carry the same report link:
 
-- **If it works on your account**, please tell us on the [Macro Deck Discord](https://discord.macrodeck.app)
-  so the result can be recorded.
+- **If it works on your account**, tell us on the
+  [Macro Deck Discord](https://discord.gg/FNndKDN8py) so the result can be recorded.
 - **If it does not work**, open a GitHub issue using the
   [experimental provider report](https://github.com/dominic25/ItaiMarom.AiUsagePlugin/issues/new?template=experimental-provider.yml)
-  template and attach your latest Macro Deck log file (`host-YYYYMMDD.log` in the Macro Deck logs
-  folder, `%APPDATA%\MacroDeck\logs` on Windows).
+  template.
 
-Failed fetches are logged at warning level once per failure episode (and again if the failure category
-changes) with the connection id, connection name, provider id, whether the adapter is experimental, the
-failure category, the safe failure detail and the consecutive failure count. A recovery is logged at
-information level. Credentials, request headers, response bodies and file contents are never logged.
-The same report link appears on integration issues for experimental connections. Logs are only attached
-when you choose to attach the file yourself; the plugin sends no telemetry.
+How to write a useful GitHub issue:
+
+1. Keep the template title and fill in the **provider and sign-in method** (for example
+   "Mistral AI · API key" or "Claude web session") and the **result**: works, does not work, or
+   partially works.
+2. Add your **plan and region** and the **Macro Deck version**, then the **AI Usage Hub version**
+   shown in Macro Deck's plugin or integration details.
+3. Describe **what happened**: the exact message shown in Macro Deck, when it started, and whether
+   it ever worked. Do not paste API keys, cookies or full response bodies.
+4. **Attach the newest Macro Deck log file.** Macro Deck writes one log per day named
+   `host-YYYYMMDD.log` in its logs folder:
+   - **Windows:** press Win+R, enter `%APPDATA%\MacroDeck\logs`, press Enter.
+   - **macOS:** in Finder choose **Go → Go to Folder** and enter
+     `~/Library/Application Support/MacroDeck/logs`.
+   - **Linux:** open `~/.local/share/MacroDeck/logs` in your file manager or a terminal.
+
+   Open the log first and remove anything you do not want to share, then drag the newest
+   `host-YYYYMMDD.log` into the issue's "Attach files" area (or click "Add files").
+5. Submit the issue. Failed fetches are logged at warning level once per failure episode (and again
+   if the failure category changes) with the connection id, connection name, provider id, whether
+   the adapter is experimental, the failure category, the safe failure detail and the consecutive
+   failure count; a recovery is logged at information level. Credentials, request headers, response
+   bodies and file contents are never logged. Logs are only attached when you choose to attach the
+   file yourself; the plugin sends no telemetry.
 
 **Providers that cannot be read honestly with this integration model are not built in.** A Google
 Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
@@ -442,19 +460,21 @@ colour is used.
     no percentage exists), the metric label, an alert icon on stale/exhausted/error states and a reset
     countdown/context line. Long labels stay single-line; errors replace the number and stale cells
     keep the amber **Stale** marker with "Last updated ...".
-  - **Graph** combines every selected item in **one shared chart** on a 0–100% window-progress axis
-    (0 = window start, 1 = reset), so 5-hour, daily, weekly and monthly limits compare directly. Each
-    series has its own colour from an eight-colour palette on its solid history path and matching
-    legend dot; the legend row lists current value, reset countdown/context and projection. History
-    points are the plugin's recorded percentages mapped to the documented window (used percentage for
-    used metrics, supplied remaining fraction for remaining metrics with a value and limit). For
-    used-direction metrics with a documented window (hourly, 5-hour, daily, weekly or monthly) and a
-    future reset time, a **dotted** segment marks the linear projection to reset and the legend adds
-    "Projected X% at reset" (amber from 80%, red at 100% or above). Remaining metrics have no usage
-    projection; stale data hides projections and marks the series **Stale**; hard errors replace that
-    series with the failure title and detail. Metrics without a percentage show "No percentage to
-    chart"; metrics without a documented window show "No reset window to graph" and no line; fewer
-    than two history points show "Collecting history…".
+  - **Graph** combines every selected item in **one shared chart** with a 0–100% usage scale on the
+    y-axis (labels at 100%, 75%, 50%, 25% and 0% with horizontal gridlines) and window progress from
+    **Start** to **Reset** on the x-axis (0 = window start, 1 = reset), so 5-hour, daily, weekly and
+    monthly limits compare directly. Each series has its own colour from an eight-colour palette on
+    its solid history path and matching legend dot; the legend row lists current value, reset
+    countdown/context and projection. History points are the plugin's recorded percentages mapped to
+    the documented window (used percentage for used metrics, supplied remaining fraction for
+    remaining metrics with a value and limit). For used-direction metrics with a documented window
+    (hourly, 5-hour, daily, weekly or monthly) and a future reset time, a **dashed** segment marks
+    the linear projection to reset and the legend adds "Projected X% at reset" (amber from 80%, red
+    at 100% or above). Remaining metrics have no usage projection; stale data hides projections and
+    marks the series **Stale**; hard errors replace that series with the failure title and detail.
+    Metrics without a percentage show "No percentage to chart"; metrics without a documented window
+    show "No reset window to graph" and no line; fewer than two history points show "Collecting
+    history…". The axes and gridlines are hidden while a placeholder is shown.
 
 Picker samples and previews are static and read nothing live.
 
@@ -575,8 +595,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

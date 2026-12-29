@@ -23,6 +23,12 @@ internal static class UsageGraphWidget
 {
 	public const int MaxItems = 8;
 
+	// Chart scaffolding is neutral grey so it reads on the dark and light reader themes; series keep
+	// their own data colours and amber/red stay reserved for data states.
+	internal const string GridColor = "#4a5364";
+
+	internal const string AxisColor = "#778296";
+
 	// Categorical series colours. Amber and red stay reserved for data states.
 	internal static readonly string[] Palette =
 	[
@@ -506,69 +512,19 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			_ => 0.68d
 		});
 
-		var shapes = new List<UiElement>();
-		foreach (var series in _series)
+		var axisStart = LocalizedTexts.Resolve(Strings.Widgets.Graph.Start());
+		var axisReset = LocalizedTexts.Resolve(Strings.Widgets.Graph.Reset());
+		var axisSize = 0.021 * _fontScale;
+		var chartBody = new UiStack
 		{
-			shapes.Add(new UiShape
-			{
-				Key = $"series-line-{series.Index}",
-				Fill = UiValue.Of(true),
-				Shape = UiValue.Of(UiComponentShapes.Path),
-				Path = UiValue.From(() => series.LinePath.Value),
-				StrokeColor = UiValue.Of(series.Color),
-				StrokeWidth = UiSize.Capped(0.02, 3)
-			});
-			shapes.Add(new UiShape
-			{
-				Key = $"series-projection-{series.Index}",
-				Fill = UiValue.Of(true),
-				Shape = UiValue.Of(UiComponentShapes.Path),
-				Path = UiValue.From(() => series.ProjectionPath.Value),
-				StrokeColor = UiValue.Of(series.Color),
-				StrokeWidth = UiSize.Capped(0.02, 3)
-			});
-		}
-
-		var chartLayer = new UiLayer
-		{
-			Key = "chart-layer",
+			Key = "chart-body",
 			Fill = UiValue.Of(true),
-			Children = shapes
-		};
-
-		var chartArea = new UiLayer
-		{
-			Key = "chart-area",
-			Fill = UiValue.Of(true),
+			Direction = UiValue.Of(UiComponentDirections.Vertical),
+			Gap = UiSize.FromBasis(axisSize * 0.25),
 			Children =
 			[
-				chartLayer,
-				new UiWhen
-				{
-					Key = "chart-placeholder-wrap",
-					Condition = () => _placeholder.Value.Length > 0,
-					Content = () => new UiStack
-					{
-						Key = "chart-placeholder-box",
-						Fill = UiValue.Of(true),
-						Justify = UiValue.Of(UiComponentJustify.Center),
-						Align = UiValue.Of(UiComponentAlignments.Center),
-						Children =
-						[
-							new UiTextRun
-							{
-								Key = "chart-placeholder",
-								Text = UiText.From(() => _placeholder.Value),
-								Size = WidgetChrome.TextSize(0.08 * legendScale, 0.6, 13 * legendScale),
-								Role = UiValue.Of(UiComponentTextRoles.Muted),
-								Align = UiValue.Of(UiComponentAlignments.Center),
-								Wrap = UiValue.Of(true),
-								MaxLines = UiValue.Of(2),
-								FontFace = _fontFace
-							}
-						]
-					}
-				}
+				BuildAxisRow(axisSize),
+				BuildXAxis(axisSize, axisStart, axisReset)
 			]
 		};
 
@@ -577,7 +533,21 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			Key = "chart-frame",
 			Fill = UiValue.Of(true),
 			Padding = UiSize.FromBasis(0.012),
-			Children = [chartArea]
+			Children =
+			[
+				new UiWhen
+				{
+					Key = "chart-body-wrap",
+					Condition = () => _placeholder.Value.Length == 0,
+					Content = () => chartBody
+				},
+				new UiWhen
+				{
+					Key = "chart-placeholder-wrap",
+					Condition = () => _placeholder.Value.Length > 0,
+					Content = () => BuildPlaceholder(legendScale)
+				}
+			]
 		};
 
 		var legendRows = new List<UiElement>();
@@ -636,6 +606,185 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			Children = [chartFrame, legend]
 		};
 		return WithLabel(root);
+	}
+
+	private UiStack BuildAxisRow(double axisSize)
+	{
+		var axisFont = UiSize.FromBasis(axisSize);
+		var axisPad = axisSize / 2d;
+		var yAxisWidth = 0.072 * _fontScale;
+		var ticks = new (string Key, string Text, string Path)[]
+		{
+			("100", "100%", "M 0 0 L 1 0"),
+			("75", "75%", "M 0 0.25 L 1 0.25"),
+			("50", "50%", "M 0 0.5 L 1 0.5"),
+			("25", "25%", "M 0 0.75 L 1 0.75"),
+			("0", "0%", "M 0 1 L 1 1")
+		};
+
+		var yLabels = new List<UiElement>();
+		var gridShapes = new List<UiElement>();
+		foreach (var tick in ticks)
+		{
+			var baseline = tick.Key == "0";
+			yLabels.Add(new UiTextRun
+			{
+				Key = $"axis-y-{tick.Key}",
+				Text = tick.Text,
+				Size = axisFont,
+				Role = UiValue.Of(UiComponentTextRoles.Muted),
+				Align = UiValue.Of(UiComponentAlignments.End),
+				FontFace = _fontFace
+			});
+			gridShapes.Add(new UiShape
+			{
+				Key = baseline ? "grid-baseline" : $"grid-y-{tick.Key}",
+				Fill = UiValue.Of(true),
+				Shape = UiValue.Of(UiComponentShapes.Path),
+				Path = UiValue.Of(tick.Path),
+				StrokeColor = UiValue.Of(baseline ? UsageGraphWidget.AxisColor : UsageGraphWidget.GridColor),
+				StrokeWidth = baseline ? UiSize.Capped(0.003, 1.5) : UiSize.Capped(0.002, 1)
+			});
+		}
+
+		var seriesShapes = new List<UiElement>();
+		foreach (var series in _series)
+		{
+			seriesShapes.Add(new UiShape
+			{
+				Key = $"series-line-{series.Index}",
+				Fill = UiValue.Of(true),
+				Shape = UiValue.Of(UiComponentShapes.Path),
+				Path = UiValue.From(() => series.LinePath.Value),
+				StrokeColor = UiValue.Of(series.Color),
+				StrokeWidth = UiSize.Capped(0.022, 3)
+			});
+			seriesShapes.Add(new UiShape
+			{
+				Key = $"series-projection-{series.Index}",
+				Fill = UiValue.Of(true),
+				Shape = UiValue.Of(UiComponentShapes.Path),
+				Path = UiValue.From(() => series.ProjectionPath.Value),
+				StrokeColor = UiValue.Of(series.Color),
+				StrokeWidth = UiSize.Capped(0.022, 3)
+			});
+		}
+
+		var plotArea = new UiLayer
+		{
+			Key = "plot-area",
+			Fill = UiValue.Of(true),
+			Children =
+			[
+				new UiLayer
+				{
+					Key = "grid-layer",
+					Fill = UiValue.Of(true),
+					Children = gridShapes
+				},
+				new UiLayer
+				{
+					Key = "chart-layer",
+					Fill = UiValue.Of(true),
+					Children = seriesShapes
+				}
+			]
+		};
+
+		var plotWrap = new UiStack
+		{
+			Key = "plot-wrap",
+			Fill = UiValue.Of(true),
+			Padding = UiSize.FromBasis(axisPad),
+			Children = [plotArea]
+		};
+
+		var yAxis = new UiStack
+		{
+			Key = "y-axis",
+			Direction = UiValue.Of(UiComponentDirections.Vertical),
+			Justify = UiValue.Of(UiComponentJustify.SpaceBetween),
+			MainSize = UiSize.FromBasis(yAxisWidth),
+			Children = yLabels
+		};
+
+		return new UiStack
+		{
+			Key = "axis-row",
+			Direction = UiValue.Of(UiComponentDirections.Horizontal),
+			Fill = UiValue.Of(true),
+			Children = [yAxis, plotWrap]
+		};
+	}
+
+	private UiStack BuildXAxis(double axisSize, string start, string reset)
+	{
+		var axisFont = UiSize.FromBasis(axisSize);
+		var axisPad = axisSize / 2d;
+		var yAxisWidth = 0.072 * _fontScale;
+		var labels = new List<UiElement>();
+		foreach (var (key, text) in new[]
+		{
+			("start", start),
+			("25", "25%"),
+			("50", "50%"),
+			("75", "75%"),
+			("reset", reset)
+		})
+		{
+			labels.Add(new UiTextRun
+			{
+				Key = $"axis-x-{key}",
+				Text = text,
+				Size = axisFont,
+				Role = UiValue.Of(UiComponentTextRoles.Muted),
+				FontFace = _fontFace
+			});
+		}
+
+		return new UiStack
+		{
+			Key = "x-axis",
+			Direction = UiValue.Of(UiComponentDirections.Horizontal),
+			Children =
+			[
+				new UiStack { Key = "x-axis-leading", MainSize = UiSize.FromBasis(yAxisWidth + axisPad) },
+				new UiStack
+				{
+					Key = "x-axis-labels",
+					Fill = UiValue.Of(true),
+					Direction = UiValue.Of(UiComponentDirections.Horizontal),
+					Justify = UiValue.Of(UiComponentJustify.SpaceBetween),
+					Children = labels
+				},
+				new UiStack { Key = "x-axis-trailing", MainSize = UiSize.FromBasis(axisPad) }
+			]
+		};
+	}
+
+	private UiStack BuildPlaceholder(double legendScale)
+	{
+		return new UiStack
+		{
+			Key = "chart-placeholder-box",
+			Fill = UiValue.Of(true),
+			Justify = UiValue.Of(UiComponentJustify.Center),
+			Align = UiValue.Of(UiComponentAlignments.Center),
+			Children =
+			[
+				new UiTextRun
+				{
+					Key = "chart-placeholder",
+					Text = UiText.From(() => _placeholder.Value),
+					Size = WidgetChrome.TextSize(0.08 * legendScale, 0.6, 13 * legendScale),
+					Role = UiValue.Of(UiComponentTextRoles.Muted),
+					Align = UiValue.Of(UiComponentAlignments.Center),
+					Wrap = UiValue.Of(true),
+					MaxLines = UiValue.Of(2),
+					FontFace = _fontFace
+				}
+			]
+		};
 	}
 
 	private UiElement WithLabel(UiElement content)

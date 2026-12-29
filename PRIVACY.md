@@ -83,8 +83,10 @@ and never read conversation logs, prompts, history files or browser cookie datab
 
 ## Logs
 
-The plugin writes to Macro Deck's own local host log file (for example
-`%APPDATA%\MacroDeck\logs\host-YYYYMMDD.log` on Windows). When a usage fetch fails it logs one warning
+The plugin writes to Macro Deck's own local host log file
+(`%APPDATA%\MacroDeck\logs\host-YYYYMMDD.log` on Windows,
+`~/Library/Application Support/MacroDeck/logs/host-YYYYMMDD.log` on macOS and
+`~/.local/share/MacroDeck/logs/host-YYYYMMDD.log` on Linux). When a usage fetch fails it logs one warning
 per failure episode (and again if the failure category changes) with the connection id, connection
 name, provider id, whether the adapter is experimental, the failure category, the short safe failure
 detail already shown in Macro Deck, and the consecutive failure count; a later success logs one

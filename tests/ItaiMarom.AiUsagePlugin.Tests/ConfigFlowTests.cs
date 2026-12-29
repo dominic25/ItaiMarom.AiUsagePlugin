@@ -126,6 +126,8 @@ public sealed class ConfigFlowTests
 		Assert.That(webInstructions, Has.Some.Contains("Cookie"));
 		Assert.That(webInstructions, Has.Some.Contains("Discord"));
 		Assert.That(webInstructions, Has.Some.Contains("GitHub issue"));
+		Assert.That(webInstructions, Has.Some.Contains("host-YYYYMMDD.log"));
+		Assert.That(webInstructions, Has.Some.Contains("%APPDATA%\\MacroDeck\\logs"));
 		var webLinks = webSession.NextStep.Links!;
 		var dashboard = webLinks.Single(link => link.Url == "https://claude.ai/settings/usage");
 		Assert.That(LocalizedTexts.Resolve(dashboard.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())));
@@ -143,6 +145,17 @@ public sealed class ConfigFlowTests
 		Assert.That(google.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
 		Assert.That(google.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider).Options!.Select(option => option.Value),
 			Is.EqualTo(new[] { GeminiCliProvider.ProviderId, AntigravityProvider.ProviderId }));
+	}
+
+	[Test]
+	public void Experimental_feedback_uses_the_official_macro_deck_discord_and_issue_template()
+	{
+		Assert.Multiple(() =>
+		{
+			Assert.That(CommunityLinks.DiscordUrl, Is.EqualTo("https://discord.gg/FNndKDN8py"));
+			Assert.That(CommunityLinks.ExperimentalIssueUrl, Is.EqualTo(
+				"https://github.com/dominic25/ItaiMarom.AiUsagePlugin/issues/new?template=experimental-provider.yml"));
+		});
 	}
 
 	[Test]

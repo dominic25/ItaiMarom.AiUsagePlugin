@@ -13,18 +13,18 @@
 <div style="position:absolute;left:104px;top:88px;width:560px">
   <div class="kicker"><img src="../../src/ItaiMarom.AiUsagePlugin/Assets/icon.svg" alt="">Usage graph</div>
   <h1 class="small" style="font-size:70px">See where the<br><span class="accent">limit is heading.</span></h1>
-  <p class="sub" style="font-size:22px">The Graph layout combines up to eight metrics across providers in one chart &mdash; each stat with its own colour and a dotted projection.</p>
+  <p class="sub" style="font-size:22px">The Graph layout combines up to eight metrics across providers in one chart &mdash; with a labelled 0&ndash;100% scale, gridlines and a dashed projection.</p>
   <ul class="bullets" style="width:560px">
-    <li><b>One shared chart</b> &mdash; every selected limit is drawn on the same 0&ndash;100% window-progress axis, so 5-hour, daily, weekly and monthly limits compare directly.</li>
+    <li><b>One shared chart</b> &mdash; every selected limit uses the same <span style="white-space:nowrap">0&ndash;100%</span> usage scale and Start-to-Reset window-progress axis, so 5-hour, daily, weekly and monthly limits compare directly.</li>
     <li><b>A colour per stat</b> &mdash; each series has its own line, dot and legend row with current value, reset countdown and projection.</li>
-    <li><b>Clear projection</b> &mdash; for used-direction metrics with a documented window, a linear pace estimate is drawn as a <b>dotted</b> segment and labelled &ldquo;Projected X% at reset&rdquo;. It is an estimate, never provider data.</li>
+    <li><b>Clear projection</b> &mdash; for used-direction metrics with a documented window, a linear pace estimate is drawn as a <b>dashed</b> segment and labelled &ldquo;Projected X% at reset&rdquo;. It is an estimate, never provider data.</li>
     <li>Remaining metrics chart their supplied remaining percentage with no usage projection; stale or failed connections never show an old projection.</li>
   </ul>
   <p class="note">A projection needs a future reset time and a supplied percentage. Without them the series shows recorded history only.</p>
 </div>
 
 <div class="shot" style="left:700px;top:96px;width:1150px;height:919px">
-  <img src="img/graph.png" alt="The combined AI Usage Hub Graph layout: blue, green and violet history lines for Rolling, Weekly and Monthly OpenCode Go limits with dotted projections to reset">
+  <img src="img/graph.png" alt="The combined AI Usage Hub Graph layout: blue, green and violet history lines for Rolling, Weekly and Monthly OpenCode Go limits on a 0 to 100% scale with gridlines, Start to Reset axis labels and dashed projections to reset">
 </div>
 </body>
 </html>

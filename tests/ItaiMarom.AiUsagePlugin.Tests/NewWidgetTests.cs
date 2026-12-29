@@ -522,7 +522,7 @@ public sealed class UsageOverviewGraphLayoutTests
 
 	private static string PathOf(UiNode root, string id)
 	{
-		return UiNodeFind.ById(root, id)!.Properties["path"].GetString() ?? string.Empty;
+		return UiNodeFind.ById(root, id)?.Properties["path"].GetString() ?? string.Empty;
 	}
 
 	[Test]
@@ -556,6 +556,39 @@ public sealed class UsageOverviewGraphLayoutTests
 			Assert.That(texts, Has.Some.Contains("Projected 60% at reset"));
 			Assert.That(texts, Has.Some.Contains("Projected 72% at reset"));
 			Assert.That(texts.Count(text => text.Contains("Sample:", StringComparison.Ordinal)), Is.GreaterThanOrEqualTo(4));
+		});
+	}
+
+	[Test]
+	public void The_graph_draws_a_percentage_scale_and_window_progress_axis_with_grid_lines()
+	{
+		var surface = SampleSurface();
+		var controller = UsageBoardWidget.BuildView(
+			surface,
+			_ => throw new InvalidOperationException("sample must not read snapshots"),
+			_ => throw new InvalidOperationException("sample must not read history"));
+		using var view = new UiView(surface, controller.Root);
+		var texts = UiText.All(view.Tree.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "plot-area"), Is.Not.Null);
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "grid-layer"), Is.Not.Null);
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "y-axis"), Is.Not.Null);
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "x-axis"), Is.Not.Null);
+			Assert.That(texts, Has.Some.EqualTo("100%"));
+			Assert.That(texts, Has.Some.EqualTo("75%"));
+			Assert.That(texts, Has.Some.EqualTo("50%"));
+			Assert.That(texts, Has.Some.EqualTo("25%"));
+			Assert.That(texts, Has.Some.EqualTo("0%"));
+			Assert.That(texts, Has.Some.EqualTo("Start"));
+			Assert.That(texts, Has.Some.EqualTo("Reset"));
+			Assert.That(PathOf(view.Tree.Root, "grid-y-100"), Is.EqualTo("M 0 0 L 1 0"));
+			Assert.That(PathOf(view.Tree.Root, "grid-y-75"), Is.EqualTo("M 0 0.25 L 1 0.25"));
+			Assert.That(PathOf(view.Tree.Root, "grid-y-50"), Is.EqualTo("M 0 0.5 L 1 0.5"));
+			Assert.That(PathOf(view.Tree.Root, "grid-y-25"), Is.EqualTo("M 0 0.75 L 1 0.75"));
+			Assert.That(PathOf(view.Tree.Root, "grid-baseline"), Is.EqualTo("M 0 1 L 1 1"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "grid-y-75")!.Properties["strokeWidth"].GetProperty("basis").GetDouble(), Is.GreaterThan(0d));
 		});
 	}
 
