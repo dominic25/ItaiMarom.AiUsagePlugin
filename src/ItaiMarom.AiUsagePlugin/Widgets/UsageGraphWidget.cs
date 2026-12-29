@@ -1,10 +1,10 @@
+using System.Globalization;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Services;
 using MacroDeck.Localization;
 using MacroDeck.Sdk.Ui;
 using MacroDeck.Ui.Components;
 using MacroDeck.Ui.Config;
-using MacroDeck.Ui.Config.Options;
 using MacroDeck.Ui.Dsl;
 using MacroDeck.Ui.Model.Nodes;
 using MacroDeck.Ui.Model.Surfaces;
@@ -14,13 +14,27 @@ using MacroDeck.Ui.Widgets;
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
-/// Graph layout of the AI Usage Hub Overview widget: up to eight metrics across connections as small
-/// line charts of plugin-recorded percentage history. For Used-direction metrics with a documented
-/// window and a future reset the chart appends a clearly labelled linear end-of-period projection.
+/// Graph layout of the AI Usage Hub Overview widget: one combined chart plotting up to eight metrics
+/// across connections on a shared window-progress axis (0 = window start, 1 = reset), each series in
+/// its own colour from plugin-recorded percentage history. For Used-direction metrics with a document
+/// window and a future reset, a dashed segment marks the labelled linear end-of-period projection.
 /// </summary>
 internal static class UsageGraphWidget
 {
 	public const int MaxItems = 8;
+
+	// Categorical series colours. Amber and red stay reserved for data states.
+	internal static readonly string[] Palette =
+	[
+		"#38bdf8",
+		"#34d399",
+		"#a78bfa",
+		"#f472b6",
+		"#22d3ee",
+		"#818cf8",
+		"#2dd4bf",
+		"#c084fc"
+	];
 
 	public static UsageGraphController BuildView(
 		UiSurface surface,
@@ -53,19 +67,19 @@ internal static class UsageGraphWidget
 	}
 }
 
-/// <summary>The graph grid's reactive states, root tree and update logic.</summary>
+/// <summary>The combined graph's reactive states, root tree and update logic.</summary>
 internal sealed class UsageGraphController : IUsageWidgetController
 {
 	private readonly UiWidgetAppearanceValues _appearance;
 	private readonly UiSize _safeArea;
-	private readonly string? _accent;
-	private readonly UiValue<string> _fontFace;
 	private readonly double _fontScale;
+	private readonly UiValue<string> _fontFace;
 	private readonly IReadOnlyList<RowSelection> _selections;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
 	private readonly Func<Guid, ConnectionHistory?>? _history;
 	private readonly TimeProvider _time;
-	private readonly List<GraphCell> _cells = [];
+	private readonly List<GraphSeries> _series = [];
+	private readonly UiState<string> _placeholder = new(string.Empty);
 
 	public UsageGraphController(
 		UiWidgetAppearanceValues appearance,
@@ -77,33 +91,31 @@ internal sealed class UsageGraphController : IUsageWidgetController
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
-		_accent = WidgetChrome.AccentOverride(appearance);
-		_fontFace = WidgetChrome.FontFace(appearance);
 		_fontScale = WidgetChrome.FontScale(appearance);
+		_fontFace = WidgetChrome.FontFace(appearance);
 		_selections = selections;
 		_snapshots = snapshots;
 		_history = history;
 		_time = time ?? TimeProvider.System;
 		for (var index = 0; index < selections.Count; index++)
 		{
-			_cells.Add(new GraphCell(index));
+			_series.Add(new GraphSeries(index));
 		}
 
 		Root = BuildRoot();
 	}
 
-	private UsageGraphController(UiWidgetAppearanceValues appearance, UiSize safeArea, List<GraphCell> sampleCells)
+	private UsageGraphController(UiWidgetAppearanceValues appearance, UiSize safeArea, List<GraphSeries> sampleSeries)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
-		_accent = WidgetChrome.AccentOverride(appearance);
-		_fontFace = WidgetChrome.FontFace(appearance);
 		_fontScale = WidgetChrome.FontScale(appearance);
+		_fontFace = WidgetChrome.FontFace(appearance);
 		_selections = [];
 		_snapshots = null;
 		_history = null;
 		_time = TimeProvider.System;
-		_cells = sampleCells;
+		_series = sampleSeries;
 		Root = BuildRoot();
 	}
 
@@ -111,66 +123,48 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 	public static UsageGraphController Sample(UiWidgetAppearanceValues appearance, UiSize safeArea)
 	{
-		var accent = WidgetChrome.AccentOverride(appearance) ?? string.Empty;
-		var footer = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Footer());
-		var cells = new List<GraphCell>
+		var series = new List<GraphSeries>
 		{
-			SampleCell(
-				0,
-				LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.RollingLabel()),
-				"42%",
-				LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier()),
-				footer,
-				[0.18, 0.25, 0.34, 0.42, 0.6],
-				accent),
-			SampleCell(
-				1,
-				LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.WeeklyLabel()),
-				"18%",
-				LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier()),
-				footer,
-				[0.06, 0.1, 0.18, 0.24],
-				accent),
-			SampleCell(
-				2,
-				LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.MonthlyLabel()),
-				"12.5 of 100 USD",
-				LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier()),
-				footer,
-				[0.03, 0.05, 0.08, 0.125, 0.2],
-				accent),
-			SampleCell(
-				3,
-				LocalizedTexts.Resolve(Strings.Widgets.Gauges.Sample.FourthLabel()),
-				"65%",
-				LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier()),
-				footer,
-				[0.4, 0.5, 0.65, 0.72],
-				accent)
+			SampleSeries(0, 0.18, 0.25, 0.34, 0.42, 0.6),
+			SampleSeries(1, 0.06, 0.1, 0.18, 0.24),
+			SampleSeries(2, 0.03, 0.05, 0.08, 0.125, 0.2),
+			SampleSeries(3, 0.4, 0.5, 0.65, 0.72)
 		};
+		var labels = new[]
+		{
+			LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.RollingLabel()),
+			LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.WeeklyLabel()),
+			LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.MonthlyLabel()),
+			LocalizedTexts.Resolve(Strings.Widgets.Gauges.Sample.FourthLabel())
+		};
+		var values = new[] { "42%", "18%", "12.5 of 100 USD", "65%" };
+		var projected = new[] { "60", "24", "20", "72" };
+		var qualifier = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier());
+		for (var index = 0; index < series.Count; index++)
+		{
+			var projection = LocalizedTexts.Resolve(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral(projected[index])));
+			series[index].SetLegend($"{labels[index]}: {values[index]} {qualifier} · {projection}", string.Empty);
+		}
 
-		cells[0].SetProjection(Text(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral("60"))), string.Empty);
-		cells[1].SetProjection(Text(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral("24"))), string.Empty);
-		cells[2].SetProjection(Text(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral("20"))), string.Empty);
-		cells[3].SetProjection(Text(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral("72"))), string.Empty);
-		return new UsageGraphController(appearance, safeArea, cells);
+		return new UsageGraphController(appearance, safeArea, series);
 	}
 
-	private static GraphCell SampleCell(int index, string label, string value, string qualifier, string footer, double[] points, string accent)
+	private static GraphSeries SampleSeries(int index, params double[] values)
 	{
-		var cell = new GraphCell(index);
-		cell.Set(
-			label,
-			value,
-			qualifier,
-			footer,
-			UiIcons.Refresh,
-			hasChart: true,
-			points,
-			accent,
-			string.Empty,
-			alertColor: null);
-		return cell;
+		var series = new GraphSeries(index);
+		var history = new List<(double X, double Y)>();
+		for (var point = 0; point < values.Length - 1; point++)
+		{
+			var x = 0.15 + point * (0.65 / Math.Max(1, values.Length - 2));
+			history.Add((x, 1d - values[point]));
+		}
+
+		var lastX = history[^1].X;
+		var lastY = history[^1].Y;
+		series.SetPaths(
+			BuildPath(history),
+			BuildDashedPath((lastX, lastY), (1d, 1d - values[^1])));
+		return series;
 	}
 
 	public void Update()
@@ -180,182 +174,180 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			return;
 		}
 
+		var now = _time.GetUtcNow();
+		var anyPath = false;
+		var anyPercent = false;
+		var anyWindow = false;
 		for (var index = 0; index < _selections.Count; index++)
 		{
 			var selection = _selections[index];
-			UpdateCell(_cells[index], selection, _snapshots(selection.ConnectionId), _history?.Invoke(selection.ConnectionId));
+			var series = _series[index];
+			var result = UpdateSeries(series, selection, _snapshots(selection.ConnectionId), _history?.Invoke(selection.ConnectionId), now);
+			anyPath |= result.HasPath;
+			anyPercent |= result.HasPercent;
+			anyWindow |= result.HasWindow;
 		}
+
+		_placeholder.Set(anyPath
+			? string.Empty
+			: !anyPercent
+				? LocalizedTexts.Resolve(Strings.Widgets.Graph.NoPercent())
+				: !anyWindow
+					? LocalizedTexts.Resolve(Strings.Widgets.Graph.NoWindow())
+					: LocalizedTexts.Resolve(Strings.Widgets.Graph.Collecting()));
 	}
 
 	public void Dispose()
 	{
 	}
 
-	private void UpdateCell(GraphCell cell, RowSelection selection, ConnectionSnapshot? snapshot, ConnectionHistory? history)
+	private static (bool HasPath, bool HasPercent, bool HasWindow) UpdateSeries(
+		GraphSeries series,
+		RowSelection selection,
+		ConnectionSnapshot? snapshot,
+		ConnectionHistory? history,
+		DateTimeOffset now)
 	{
 		if (snapshot is null)
 		{
-			cell.Set(
-				selection.MetricId,
-				Text(Strings.Widgets.Tile.NotConfigured()),
-				string.Empty,
-				string.Empty,
-				string.Empty,
-				hasChart: false,
-				[],
-				string.Empty,
-				string.Empty,
-				alertColor: null);
-			cell.SetPlaceholder(string.Empty);
-			cell.SetProjection(string.Empty, string.Empty);
-			return;
+			series.Clear(Text(Strings.Widgets.Tile.NotConfigured()), string.Empty);
+			return (false, false, false);
 		}
 
 		if (snapshot.Status == ConnectionStatus.NeverFetched)
 		{
-			cell.Set(
-				snapshot.ConnectionName,
-				Text(Strings.Widgets.Tile.Waiting()),
-				string.Empty,
-				string.Empty,
-				string.Empty,
-				hasChart: false,
-				[],
-				string.Empty,
-				string.Empty,
-				alertColor: null);
-			cell.SetPlaceholder(string.Empty);
-			cell.SetProjection(string.Empty, string.Empty);
-			return;
+			series.Clear($"{snapshot.ConnectionName} · {Text(Strings.Widgets.Tile.Waiting())}", string.Empty);
+			return (false, false, false);
 		}
 
 		if (snapshot.Status == ConnectionStatus.Error)
 		{
-			cell.Set(
-				snapshot.ConnectionName,
-				UsageText.FailureTitle(snapshot.Failure),
-				string.Empty,
-				snapshot.FailureMessage ?? string.Empty,
-				string.Empty,
-				hasChart: false,
-				[],
-				string.Empty,
-				WidgetChrome.ErrorColor,
-				alertColor: WidgetChrome.ErrorColor);
-			cell.SetPlaceholder(string.Empty);
-			cell.SetProjection(string.Empty, string.Empty);
-			return;
+			var line = $"{selection.MetricId}: {UsageText.FailureTitle(snapshot.Failure)}";
+			if (!string.IsNullOrWhiteSpace(snapshot.FailureMessage))
+			{
+				line += " · " + snapshot.FailureMessage;
+			}
+
+			series.Clear(line, WidgetChrome.ErrorColor);
+			return (false, false, false);
 		}
 
 		var stale = snapshot.Status == ConnectionStatus.Stale;
 		var metric = snapshot.FindMetric(selection.MetricId);
 		if (metric is null)
 		{
-			var footer = stale && snapshot.FetchedAt is { } oldAt
-				? LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(oldAt))))
-				: string.Empty;
-			cell.Set(
-				selection.MetricId,
-				Text(Strings.Widgets.Usage.NotSupplied()),
-				stale ? Text(Strings.Widgets.Usage.Stale()) : string.Empty,
-				footer,
-				stale ? UiIcons.Info : string.Empty,
-				hasChart: false,
-				[],
-				string.Empty,
-				stale ? WidgetChrome.WarningColor : string.Empty,
-				alertColor: stale ? WidgetChrome.WarningColor : null);
-			cell.SetPlaceholder(string.Empty);
-			cell.SetProjection(string.Empty, string.Empty);
-			return;
+			var line = stale
+				? $"{selection.MetricId}: {Text(Strings.Widgets.Usage.NotSupplied())} · {Text(Strings.Widgets.Usage.Stale())}"
+				: $"{selection.MetricId}: {Text(Strings.Widgets.Usage.NotSupplied())}";
+			series.Clear(line, stale ? WidgetChrome.WarningColor : string.Empty);
+			return (false, false, false);
 		}
 
-		var now = _time.GetUtcNow();
-		var stateColor = WidgetChrome.StateColor(metric.PercentUsed, metric.LimitReached, stale);
-		var historyPercentages = HistoryPercentages(metric, history);
 		var currentPercent = CurrentPercent(metric);
-		var points = historyPercentages
-			.TakeLast(24)
-			.Select(percent => Math.Clamp((double)percent, 0d, 100d) / 100d)
-			.ToList();
-		if (points.Count == 0 && currentPercent is { } current)
-		{
-			points.Add(Math.Clamp((double)current, 0d, 100d) / 100d);
-		}
-
-		var projection = stale ? null : UsageForecast.Project(metric, now);
-		if (projection is not null)
-		{
-			points.Add(Math.Clamp(projection.ProjectedPercent, 0d, 100d) / 100d);
-		}
-
+		var historyPercentages = HistoryPercentages(metric, history);
 		var hasPercent = currentPercent is not null || historyPercentages.Count > 0;
-		var hasChart = hasPercent && points.Count >= 2;
+		var window = WindowOf(metric);
+		var hasWindow = window is not null;
+		var legend = $"{metric.Label}: {UsageText.ValueText(metric)}";
 
-		string footerText;
-		string footerIcon;
-		if (stale && snapshot.FetchedAt is { } fetchedAt)
+		if (window is not { } windowValue)
 		{
-			var updated = LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(fetchedAt))));
-			footerText = LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale()) + " · " + updated;
-			footerIcon = UiIcons.Info;
+			series.Clear(legend + " · " + Text(Strings.Widgets.Graph.NoWindow()), string.Empty);
+			return (false, hasPercent, false);
 		}
-		else
+
+		var (start, end) = windowValue;
+		var totalSeconds = (end - start).TotalSeconds;
+		var points = new List<(double X, double Y)>();
+		if (hasPercent)
 		{
-			var resets = UsageText.ResetsInLine(metric, now);
-			if (resets.Length > 0)
+			foreach (var sample in historyPercentages)
 			{
-				footerText = resets;
-				footerIcon = UiIcons.Refresh;
+				var x = (sample.At - start).TotalSeconds / totalSeconds;
+				if (x < 0d || x > 1d)
+				{
+					continue;
+				}
+
+				points.Add((Math.Clamp(x, 0d, 1d), 1d - Math.Clamp((double)sample.Percent / 100d, 0d, 1d)));
+			}
+		}
+
+		var nowX = (now - start).TotalSeconds / totalSeconds;
+		var currentVisible = currentPercent is { } current && now >= start && now <= end;
+		if (currentVisible)
+		{
+			var point = (Math.Clamp(nowX, 0d, 1d), 1d - Math.Clamp((double)currentPercent!.Value / 100d, 0d, 1d));
+			if (points.Count > 0 && Math.Abs(points[^1].X - point.Item1) < 0.0005)
+			{
+				points[^1] = point;
 			}
 			else
 			{
-				footerText = UsageText.ContextLine(metric);
-				footerIcon = footerText.Length > 0 ? UiIcons.Info : string.Empty;
+				points.Add(point);
 			}
 		}
 
-		var chartColor = stateColor.Length > 0 ? stateColor : _accent ?? string.Empty;
-		var valueColor = !stale && (metric.LimitReached || metric.PercentUsed >= 100m) ? WidgetChrome.ErrorColor : string.Empty;
-		var alertColor = stateColor.Length > 0 ? stateColor : null;
-		var value = UsageText.ValueText(metric);
-		cell.Set(
-			metric.Label,
-			value,
-			string.Empty,
-			footerText,
-			footerIcon,
-			hasChart,
-			points,
-			chartColor,
-			valueColor,
-			alertColor);
-
-		if (!hasPercent)
+		var historyPath = BuildPath(points);
+		var projection = stale ? null : UsageForecast.Project(metric, now);
+		var projectionPath = string.Empty;
+		if (projection is not null && currentPercent is { } projectedCurrent && now >= start && now < end)
 		{
-			cell.SetPlaceholder(Text(Strings.Widgets.Graph.NoPercent()));
-		}
-		else if (!hasChart)
-		{
-			cell.SetPlaceholder(Text(Strings.Widgets.Graph.Collecting()));
-		}
-		else
-		{
-			cell.SetPlaceholder(string.Empty);
+			var startPoint = (Math.Clamp(nowX, 0d, 1d), 1d - Math.Clamp((double)projectedCurrent / 100d, 0d, 1d));
+			var endPoint = (1d, 1d - Math.Clamp(projection.ProjectedPercent / 100d, 0d, 1d));
+			projectionPath = BuildDashedPath(startPoint, endPoint);
 		}
 
+		// Footer details: reset countdown or context, then the labelled projection.
+		var footer = stale && snapshot.FetchedAt is { } fetchedAt
+			? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale()) + " · " +
+				LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(fetchedAt))))
+			: UsageText.ResetsInLine(metric, now);
+		if (footer.Length == 0 && !stale)
+		{
+			footer = UsageText.ContextLine(metric);
+		}
+
+		if (footer.Length > 0)
+		{
+			legend += " · " + footer;
+		}
+
+		var color = stale
+			? WidgetChrome.WarningColor
+			: metric.LimitReached || metric.PercentUsed >= 100m
+				? WidgetChrome.ErrorColor
+				: string.Empty;
 		if (projection is not null)
 		{
-			var text = Text(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral(UsageText.Percent((decimal)projection.ProjectedPercent))));
-			var color = projection.ReachesLimit
-				? WidgetChrome.ErrorColor
-				: projection.ProjectedPercent >= (double)WidgetChrome.WarningPercent ? WidgetChrome.WarningColor : string.Empty;
-			cell.SetProjection(text, color);
+			var projectedText = LocalizedTexts.Resolve(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral(UsageText.Percent((decimal)projection.ProjectedPercent))));
+			legend += " · " + projectedText;
+			if (color.Length == 0)
+			{
+				color = projection.ReachesLimit
+					? WidgetChrome.ErrorColor
+					: projection.ProjectedPercent >= (double)WidgetChrome.WarningPercent ? WidgetChrome.WarningColor : string.Empty;
+			}
 		}
-		else
+
+		if (historyPath.Length == 0 && projectionPath.Length == 0 && hasPercent)
 		{
-			cell.SetProjection(string.Empty, string.Empty);
+			legend += " · " + Text(Strings.Widgets.Graph.Collecting());
 		}
+
+		series.SetPaths(historyPath, projectionPath);
+		series.SetLegend(legend, color);
+		return (historyPath.Length > 0 || projectionPath.Length > 0, hasPercent, true);
+	}
+
+	private static (DateTimeOffset Start, DateTimeOffset End)? WindowOf(MetricSnapshot metric)
+	{
+		if (metric.ResetsAt is not { } resetsAt || UsageForecast.PeriodStart(resetsAt, metric.Period) is not { } start)
+		{
+			return null;
+		}
+
+		return resetsAt > start ? (start, resetsAt) : null;
 	}
 
 	private static decimal? CurrentPercent(MetricSnapshot metric)
@@ -373,7 +365,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 				: null;
 	}
 
-	private static List<decimal> HistoryPercentages(MetricSnapshot metric, ConnectionHistory? history)
+	private static List<(DateTimeOffset At, decimal Percent)> HistoryPercentages(MetricSnapshot metric, ConnectionHistory? history)
 	{
 		var metricHistory = history?.Metrics.FirstOrDefault(item => string.Equals(item.Id, metric.Id, StringComparison.Ordinal));
 		if (metricHistory is null)
@@ -381,7 +373,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			return [];
 		}
 
-		var values = new List<decimal>();
+		var values = new List<(DateTimeOffset At, decimal Percent)>();
 		foreach (var sample in metricHistory.Samples)
 		{
 			decimal? percent = metric.Direction == MetricDirection.Remaining
@@ -393,11 +385,72 @@ internal sealed class UsageGraphController : IUsageWidgetController
 					: null);
 			if (percent is not null)
 			{
-				values.Add(percent.Value);
+				values.Add((sample.FetchedAt, percent.Value));
 			}
 		}
 
+		values.Sort((left, right) => left.At.CompareTo(right.At));
 		return values;
+	}
+
+	private static string BuildPath(List<(double X, double Y)> points)
+	{
+		if (points.Count < 2)
+		{
+			return string.Empty;
+		}
+
+		var builder = new System.Text.StringBuilder();
+		for (var index = 0; index < points.Count; index++)
+		{
+			var (x, y) = points[index];
+			builder.Append(index == 0 ? "M " : " L ");
+			builder.Append(Format(x));
+			builder.Append(' ');
+			builder.Append(Format(y));
+		}
+
+		return builder.ToString();
+	}
+
+	private static string BuildDashedPath((double X, double Y) start, (double X, double Y) end)
+	{
+		const int Segments = 16;
+		var builder = new System.Text.StringBuilder();
+		for (var segment = 0; segment < Segments; segment++)
+		{
+			if (segment % 2 != 0)
+			{
+				continue;
+			}
+
+			var t0 = segment / (double)Segments;
+			var t1 = Math.Min(1d, (segment + 0.55) / Segments);
+			var x0 = start.X + (end.X - start.X) * t0;
+			var y0 = start.Y + (end.Y - start.Y) * t0;
+			var x1 = start.X + (end.X - start.X) * t1;
+			var y1 = start.Y + (end.Y - start.Y) * t1;
+			if (builder.Length > 0)
+			{
+				builder.Append(' ');
+			}
+
+			builder.Append("M ");
+			builder.Append(Format(x0));
+			builder.Append(' ');
+			builder.Append(Format(y0));
+			builder.Append(" L ");
+			builder.Append(Format(x1));
+			builder.Append(' ');
+			builder.Append(Format(y1));
+		}
+
+		return builder.ToString();
+	}
+
+	private static string Format(double value)
+	{
+		return Math.Clamp(value, 0d, 1d).ToString("0.####", CultureInfo.InvariantCulture);
 	}
 
 	private static string Text(LocalizedString value)
@@ -407,7 +460,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 	private UiElement BuildRoot()
 	{
-		if (_cells.Count == 0)
+		if (_series.Count == 0)
 		{
 			var empty = new UiStack
 			{
@@ -444,66 +497,145 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			return WithLabel(empty);
 		}
 
-		var count = _cells.Count;
-		var cellScale = _fontScale * (count switch
+		var count = _series.Count;
+		var legendScale = _fontScale * (count switch
 		{
-			1 => 1d,
-			2 => 0.94d,
-			3 => 0.86d,
-			4 => 0.8d,
-			<= 6 => 0.68d,
-			_ => 0.58d
+			<= 2 => 1d,
+			<= 4 => 0.9d,
+			<= 6 => 0.78d,
+			_ => 0.68d
 		});
-		var columns = count switch
-		{
-			1 => 1,
-			2 => 2,
-			3 => 3,
-			4 => 2,
-			<= 6 => 3,
-			_ => 4
-		};
-		var rows = new List<UiElement>();
-		var rowIndex = 0;
-		for (var start = 0; start < count; start += columns)
-		{
-			var cells = new List<UiElement>();
-			for (var offset = 0; offset < columns; offset++)
-			{
-				var index = start + offset;
-				if (index < count)
-				{
-					cells.Add(_cells[index].Build(_fontFace, cellScale));
-				}
-				else
-				{
-					cells.Add(new UiStack { Key = $"cell-spacer-{rowIndex}-{offset}", Fill = UiValue.Of(true) });
-				}
-			}
 
-			rows.Add(new UiStack
+		var shapes = new List<UiElement>();
+		foreach (var series in _series)
+		{
+			shapes.Add(new UiShape
 			{
-				Key = $"grid-row-{rowIndex}",
+				Key = $"series-line-{series.Index}",
 				Fill = UiValue.Of(true),
-				Direction = UiValue.Of(UiComponentDirections.Horizontal),
-				Align = UiValue.Of(UiComponentAlignments.Stretch),
-				Gap = UiSize.FromBasis(0.025),
-				Children = cells
+				Shape = UiValue.Of(UiComponentShapes.Path),
+				Path = UiValue.From(() => series.LinePath.Value),
+				StrokeColor = UiValue.Of(series.Color),
+				StrokeWidth = UiSize.Capped(0.02, 3)
 			});
-			rowIndex++;
+			shapes.Add(new UiShape
+			{
+				Key = $"series-projection-{series.Index}",
+				Fill = UiValue.Of(true),
+				Shape = UiValue.Of(UiComponentShapes.Path),
+				Path = UiValue.From(() => series.ProjectionPath.Value),
+				StrokeColor = UiValue.Of(series.Color),
+				StrokeWidth = UiSize.Capped(0.02, 3)
+			});
 		}
 
-		var grid = new UiStack
+		var chartLayer = new UiLayer
+		{
+			Key = "chart-layer",
+			Fill = UiValue.Of(true),
+			Children = shapes
+		};
+
+		var chartArea = new UiLayer
+		{
+			Key = "chart-area",
+			Fill = UiValue.Of(true),
+			Children =
+			[
+				chartLayer,
+				new UiWhen
+				{
+					Key = "chart-placeholder-wrap",
+					Condition = () => _placeholder.Value.Length > 0,
+					Content = () => new UiStack
+					{
+						Key = "chart-placeholder-box",
+						Fill = UiValue.Of(true),
+						Justify = UiValue.Of(UiComponentJustify.Center),
+						Align = UiValue.Of(UiComponentAlignments.Center),
+						Children =
+						[
+							new UiTextRun
+							{
+								Key = "chart-placeholder",
+								Text = UiText.From(() => _placeholder.Value),
+								Size = WidgetChrome.TextSize(0.08 * legendScale, 0.6, 13 * legendScale),
+								Role = UiValue.Of(UiComponentTextRoles.Muted),
+								Align = UiValue.Of(UiComponentAlignments.Center),
+								Wrap = UiValue.Of(true),
+								MaxLines = UiValue.Of(2),
+								FontFace = _fontFace
+							}
+						]
+					}
+				}
+			]
+		};
+
+		var chartFrame = new UiStack
+		{
+			Key = "chart-frame",
+			Fill = UiValue.Of(true),
+			Padding = UiSize.FromBasis(0.012),
+			Children = [chartArea]
+		};
+
+		var legendRows = new List<UiElement>();
+		foreach (var series in _series)
+		{
+			legendRows.Add(new UiStack
+			{
+				Key = $"legend-row-{series.Index}",
+				Direction = UiValue.Of(UiComponentDirections.Horizontal),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				Justify = UiValue.Of(UiComponentJustify.Start),
+				Gap = UiSize.FromBasis(0.012 * legendScale),
+				Children =
+				[
+					new UiTextRun
+					{
+						Key = $"legend-dot-{series.Index}",
+						Text = UiText.Of("●"),
+						Size = WidgetChrome.TextSize(0.062 * legendScale, 0.5, 11 * legendScale),
+						Role = UiValue.Of(UiComponentTextRoles.Primary),
+						Color = UiValue.Of(series.Color),
+						FontFace = _fontFace
+					},
+					new UiTextRun
+					{
+						Key = $"legend-text-{series.Index}",
+						Text = UiText.From(() => series.Legend.Value),
+						Size = WidgetChrome.TextSize(0.064 * legendScale, 0.45, 11 * legendScale),
+						Role = UiValue.Of(UiComponentTextRoles.Primary),
+						Color = UiValue.Optional(() => series.LegendColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>()),
+						Fill = UiValue.Of(true),
+						MaxLines = UiValue.Of(2),
+						Wrap = UiValue.Of(true),
+						FontFace = _fontFace
+					}
+				]
+			});
+		}
+
+		var legend = new UiStack
+		{
+			Key = "legend",
+			Direction = UiValue.Of(UiComponentDirections.Vertical),
+			Gap = UiSize.FromBasis(0.006 * legendScale),
+			Children = legendRows
+		};
+
+		var root = new UiStack
 		{
 			Key = "root",
 			Fill = UiValue.Of(true),
 			Direction = UiValue.Of(UiComponentDirections.Vertical),
 			Background = WidgetChrome.OptionalBackground(_appearance),
 			Padding = _safeArea,
-			Gap = UiSize.FromBasis(0.02),
-			Children = rows
+			Gap = UiSize.FromBasis(0.012),
+			Children = [chartFrame, legend]
 		};
-		return WithLabel(grid);
+		return WithLabel(root);
 	}
 
 	private UiElement WithLabel(UiElement content)
@@ -521,209 +653,43 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		};
 	}
 
-	private sealed class GraphCell
+	private sealed class GraphSeries
 	{
-		private readonly int _index;
-		private readonly UiState<string> _label = new(string.Empty);
-		private readonly UiState<string> _value = new(string.Empty);
-		private readonly UiState<string> _footer = new(string.Empty);
-		private readonly UiState<string> _footerIcon = new(string.Empty);
-		private readonly UiState<string> _valueColor = new(string.Empty);
-		private readonly UiState<string> _chartColor = new(string.Empty);
-		private readonly UiState<IReadOnlyList<double>> _points = new([]);
-		private readonly UiState<bool> _hasChart = new(false);
-		private readonly UiState<bool> _hasFooter = new(false);
-		private readonly UiState<bool> _hasAlert = new(false);
-		private readonly UiState<string> _alertColor = new(WidgetChrome.WarningColor);
-		private readonly UiState<string> _placeholder = new(string.Empty);
-		private readonly UiState<string> _projection = new(string.Empty);
-		private readonly UiState<string> _projectionColor = new(string.Empty);
-
-		public GraphCell(int index)
+		public GraphSeries(int index)
 		{
-			_index = index;
+			Index = index;
+			Color = UsageGraphWidget.Palette[index % UsageGraphWidget.Palette.Length];
 		}
 
-		public void Set(
-			string label,
-			string value,
-			string qualifier,
-			string footer,
-			string footerIcon,
-			bool hasChart,
-			IReadOnlyList<double> points,
-			string chartColor,
-			string valueColor,
-			string? alertColor)
-		{
-			_label.Set(label);
-			_value.Set(qualifier.Length > 0 ? value + " " + qualifier : value);
-			_footer.Set(footer);
-			_hasFooter.Set(!string.IsNullOrEmpty(footer));
-			_footerIcon.Set(footerIcon);
-			_hasAlert.Set(!string.IsNullOrEmpty(alertColor));
-			if (!string.IsNullOrEmpty(alertColor))
-			{
-				_alertColor.Set(alertColor);
-			}
+		public int Index { get; }
 
-			_valueColor.Set(valueColor);
-			_hasChart.Set(hasChart);
-			if (hasChart)
-			{
-				_points.Set(points);
-				_chartColor.Set(chartColor);
-			}
+		public string Color { get; }
+
+		public UiState<string> LinePath { get; } = new(string.Empty);
+
+		public UiState<string> ProjectionPath { get; } = new(string.Empty);
+
+		public UiState<string> Legend { get; } = new(string.Empty);
+
+		public UiState<string> LegendColor { get; } = new(string.Empty);
+
+		public void SetPaths(string linePath, string projectionPath)
+		{
+			LinePath.Set(linePath);
+			ProjectionPath.Set(projectionPath);
 		}
 
-		public void SetPlaceholder(string text)
+		public void SetLegend(string text, string color)
 		{
-			_placeholder.Set(text);
+			Legend.Set(text);
+			LegendColor.Set(color);
 		}
 
-		public void SetProjection(string text, string color)
+		public void Clear(string text, string color)
 		{
-			_projection.Set(text);
-			_projectionColor.Set(color);
-		}
-
-		public UiStack Build(UiValue<string> fontFace, double scale)
-		{
-			var chart = new UiWhen
-			{
-				Key = $"chart-wrap-{_index}",
-				Condition = () => _hasChart.Value,
-				Content = () => new UiChart
-				{
-					Key = $"chart-{_index}",
-					Fill = UiValue.Of(true),
-					Points = UiValue.From(() => _points.Value),
-					Color = UiValue.Optional(() => _chartColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>()),
-					Thickness = UiSize.Capped(0.02 * scale, 3)
-				}
-			};
-
-			var children = new List<UiElement>
-			{
-				new UiTextRun
-				{
-					Key = $"label-{_index}",
-					Text = UiText.From(() => _label.Value),
-					Size = WidgetChrome.TextSize(0.07 * scale, 0.45, 12 * scale),
-					Weight = UiValue.Of(UiComponentTextWeights.SemiBold),
-					Role = UiValue.Of(UiComponentTextRoles.Primary),
-					MaxLines = UiValue.Of(1),
-					Wrap = UiValue.Of(false),
-					FontFace = fontFace
-				},
-				new UiTextRun
-				{
-					Key = $"value-{_index}",
-					Text = UiText.From(() => _value.Value),
-					Size = WidgetChrome.TextSize(0.062 * scale, 0.42, 11 * scale),
-					Weight = UiValue.Of(UiComponentTextWeights.Bold),
-					Role = UiValue.Of(UiComponentTextRoles.Primary),
-					Color = UiValue.Optional(() => _valueColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>()),
-					MaxLines = UiValue.Of(1),
-					Wrap = UiValue.Of(false),
-					FontFace = fontFace
-				},
-				chart,
-				new UiWhen
-				{
-					Key = $"placeholder-wrap-{_index}",
-					Condition = () => _placeholder.Value.Length > 0,
-					Content = () => new UiTextRun
-					{
-						Key = $"placeholder-{_index}",
-						Text = UiText.From(() => _placeholder.Value),
-						Size = WidgetChrome.TextSize(0.058 * scale, 0.45, 10 * scale),
-						Role = UiValue.Of(UiComponentTextRoles.Muted),
-						Align = UiValue.Of(UiComponentAlignments.Center),
-						Wrap = UiValue.Of(true),
-						MaxLines = UiValue.Of(2),
-						FontFace = fontFace
-					}
-				},
-				new UiWhen
-				{
-					Key = $"projection-wrap-{_index}",
-					Condition = () => _projection.Value.Length > 0,
-					Content = () => new UiTextRun
-					{
-						Key = $"projection-{_index}",
-						Text = UiText.From(() => _projection.Value),
-						Size = WidgetChrome.TextSize(0.058 * scale, 0.45, 10 * scale),
-						Weight = UiValue.Of(UiComponentTextWeights.SemiBold),
-						Role = UiValue.Of(UiComponentTextRoles.Secondary),
-						Color = UiValue.Optional(() => _projectionColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>()),
-						MaxLines = UiValue.Of(1),
-						Wrap = UiValue.Of(false),
-						FontFace = fontFace
-					}
-				},
-				new UiWhen
-				{
-					Key = $"footer-wrap-{_index}",
-					Condition = () => _hasFooter.Value,
-					Content = () => new UiStack
-					{
-						Key = $"footer-row-{_index}",
-						Direction = UiValue.Of(UiComponentDirections.Horizontal),
-						Align = UiValue.Of(UiComponentAlignments.Center),
-						Justify = UiValue.Of(UiComponentJustify.Start),
-						Gap = UiSize.FromBasis(0.008 * scale),
-						Children =
-						[
-							new UiWhen
-							{
-								Key = $"footer-icon-wrap-{_index}",
-								Condition = () => _hasFooter.Value && _footerIcon.Value.Length > 0,
-								Content = () => new UiIcon
-								{
-									Key = $"footer-icon-{_index}",
-									Icon = UiValue.From(() => _footerIcon.Value),
-									Size = WidgetChrome.TextSize(0.058 * scale, 0.5, 9 * scale),
-									Role = UiValue.Of(UiComponentTextRoles.Muted)
-								}
-							},
-							new UiTextRun
-							{
-								Key = $"footer-{_index}",
-								Text = UiText.From(() => _footer.Value),
-								Size = WidgetChrome.TextSize(0.056 * scale, 0.5, 10 * scale),
-								Role = UiValue.Of(UiComponentTextRoles.Muted),
-								MaxLines = UiValue.Of(1),
-								Wrap = UiValue.Of(false),
-								FontFace = fontFace
-							}
-						]
-					}
-				},
-				new UiWhen
-				{
-					Key = $"alert-wrap-{_index}",
-					Condition = () => _hasAlert.Value,
-					Content = () => new UiIcon
-					{
-						Key = $"alert-icon-{_index}",
-						Icon = UiValue.Of(UiIcons.AlertTriangle),
-						Size = WidgetChrome.TextSize(0.06 * scale, 0.5, 9 * scale),
-						Role = UiValue.Of(UiComponentTextRoles.Primary),
-						Color = UiValue.From(() => _alertColor.Value)
-					}
-				}
-			};
-
-			return new UiStack
-			{
-				Key = $"cell-{_index}",
-				Fill = UiValue.Of(true),
-				Direction = UiValue.Of(UiComponentDirections.Vertical),
-				Align = UiValue.Of(UiComponentAlignments.Stretch),
-				Gap = UiSize.FromBasis(0.008 * scale),
-				Children = children
-			};
+			LinePath.Set(string.Empty);
+			ProjectionPath.Set(string.Empty);
+			SetLegend(text, color);
 		}
 	}
 }

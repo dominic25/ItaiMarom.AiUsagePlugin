@@ -33,8 +33,9 @@ the picker:
   Choose **Rows** (compact rows with a title, sub-line, reset countdown, slim bar when a percentage
   exists, alert icons on problem rows, adaptive density and an optional "Selected total (computed)"
   row), **Rings** (the same items as one to eight compact ring gauges with value, qualifier, label,
-  alert icon and reset countdown) or **Graph** (recorded percentage history for each item with a
-  clearly labelled linear projection to period end when the window is documented). The computed total
+  alert icon and reset countdown) or **Graph** (one combined chart of recorded usage progress for all
+  selected items, each series in its own colour, with a dotted linear projection to period end when the
+  window is documented). The computed total
   appears only in Rows, and only when every selected row is a fresh supplied amount in the same unit,
   currency, window, scope and direction. Percentages are never added or averaged.
 - **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
@@ -82,15 +83,15 @@ the picker:
 
 ## Screenshots
 
-These are real captures from Macro Deck 3.1.2 with version 1.10.0 installed, composed into Store
+These are real captures from Macro Deck 3.1.2 with version 1.10.1 installed, composed into Store
 slides (sources and rebuild scripts live in [`store/`](store/README.md)). The deck is the **AI Usage
 Hub Demo** profile on its **AI Usage** and **Usage Graph** folders, reading the publisher's live
-OpenCode Go connection (4% rolling, 12% weekly and 47% monthly at capture time).
+OpenCode Go connection (6% rolling, 13% weekly and 47% monthly at capture time).
 
 | | |
 | --- | --- |
 | ![The Metric widget in Bar and Ring styles](store/02-widgets.png) | ![The Overview widget in Rows and Rings layouts](store/03-board-gauges.png) |
-| ![The Overview widget in the Graph layout with recorded history and projections](store/04-graph.png) | ![The two AI Usage Hub widgets listed on the integration page](store/05-names.png) |
+| ![The Overview widget's combined Graph layout with coloured series and dotted projections](store/04-graph.png) | ![The two AI Usage Hub widgets listed on the integration page](store/05-names.png) |
 | ![The 5 by 4 demo deck at a glance](store/01-hero.png) | |
 
 ## Providers
@@ -441,15 +442,19 @@ colour is used.
     no percentage exists), the metric label, an alert icon on stale/exhausted/error states and a reset
     countdown/context line. Long labels stay single-line; errors replace the number and stale cells
     keep the amber **Stale** marker with "Last updated ...".
-  - **Graph** plots each item as a small line chart of the plugin's recorded percentage history (used
-    percentage for used metrics, supplied remaining fraction for remaining metrics with a value and
-    limit). One item fills the tile; two, three, four and more arrange in a responsive grid. For
+  - **Graph** combines every selected item in **one shared chart** on a 0–100% window-progress axis
+    (0 = window start, 1 = reset), so 5-hour, daily, weekly and monthly limits compare directly. Each
+    series has its own colour from an eight-colour palette on its solid history path and matching
+    legend dot; the legend row lists current value, reset countdown/context and projection. History
+    points are the plugin's recorded percentages mapped to the documented window (used percentage for
+    used metrics, supplied remaining fraction for remaining metrics with a value and limit). For
     used-direction metrics with a documented window (hourly, 5-hour, daily, weekly or monthly) and a
-    future reset time, the chart appends a linear projection to the end of the period at the current
-    pace and shows "Projected X% at reset" (amber from 80%, red at 100% or above). Remaining metrics
-    get no usage projection; stale data hides the projection and keeps the last history with the
-    **Stale** marker; hard errors replace the chart with the failure title and detail. Metrics without
-    a percentage show "No percentage to chart"; fewer than two points show "Collecting history…".
+    future reset time, a **dotted** segment marks the linear projection to reset and the legend adds
+    "Projected X% at reset" (amber from 80%, red at 100% or above). Remaining metrics have no usage
+    projection; stale data hides projections and marks the series **Stale**; hard errors replace that
+    series with the failure title and detail. Metrics without a percentage show "No percentage to
+    chart"; metrics without a documented window show "No reset window to graph" and no line; fewer
+    than two history points show "Collecting history…".
 
 Picker samples and previews are static and read nothing live.
 
@@ -570,8 +575,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

@@ -297,11 +297,15 @@ whether each point holds.
   healthy gauge when set, otherwise `UiGauge.LevelColor` stays unset so the reader's accent shows.
 - A usage visualization is drawn only with a `UiGauge` whose `Level` is the 0..1 percentage fraction
   (falling back to a `UiRangeBar` with the same 0..1 `End`) or a `UiRangeBar` whose `End` is that
-  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. The Graph layout may
-  use `UiChart` instead: its `Points` are the recorded percentage samples from `HistoryStore` (0..1)
-  optionally followed by the single labelled `UsageForecast` projection point; no other synthetic
-  points, interpolated gaps or invented axis values. A chart is hidden when no percentage exists and
-  shows a placeholder when fewer than two points are available.
+  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. The Graph layout uses
+  `UiShape` path leaves in one combined chart instead of `UiChart`: each series is plotted at its true
+  window-progress x (`(time - start) / (reset - start)`, clamped 0..1) and percent y from recorded
+  `HistoryStore` samples (0..1), using a distinct `UsageGraphWidget.Palette` colour per series (never
+  the reserved amber/red state colours). History is a solid `M/L` path; the single `UsageForecast`
+  projection (used metrics only, fresh data only) is a separate **dashed** `M/L` path from the live
+  point to (1, projected/100). No smoothing, resampling, interpolation or invented points. A series
+  path is omitted when no percentage exists, the window is undocumented, or fewer than two points are
+  available; the legend row carries current value, reset/context and projection text.
 - Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
   `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
   paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`
@@ -344,8 +348,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.1.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

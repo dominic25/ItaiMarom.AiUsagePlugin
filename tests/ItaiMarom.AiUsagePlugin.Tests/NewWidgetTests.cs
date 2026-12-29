@@ -507,21 +507,26 @@ public sealed class UsageOverviewGraphLayoutTests
 		};
 	}
 
-	private static ConnectionHistory RollingHistory(params (DateTimeOffset At, decimal Percent)[] samples)
+	private static ConnectionHistory RollingHistory(Guid connectionId, string metricId, params (DateTimeOffset At, decimal Percent)[] samples)
 	{
 		return new ConnectionHistory(
-			_a,
+			connectionId,
 			[
 				new MetricHistory(
-					"rolling",
+					metricId,
 					"Rolling limit",
 					"%",
 					[.. samples.Select(sample => new HistorySample(sample.At, null, null, sample.Percent, false))])
 			]);
 	}
 
+	private static string PathOf(UiNode root, string id)
+	{
+		return UiNodeFind.ById(root, id)!.Properties["path"].GetString() ?? string.Empty;
+	}
+
 	[Test]
-	public void The_graph_sample_preview_draws_four_charts_with_projections()
+	public void The_graph_sample_preview_draws_one_combined_chart_for_four_series_with_dashed_projections()
 	{
 		var surface = SampleSurface();
 		var controller = UsageBoardWidget.BuildView(
@@ -531,18 +536,26 @@ public sealed class UsageOverviewGraphLayoutTests
 		using var view = new UiView(surface, controller.Root);
 
 		var texts = UiText.All(view.Tree.Root);
+		var shapes = new List<string>();
 		Assert.Multiple(() =>
 		{
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-layer"), Is.Not.Null);
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0"), Is.Null, "the graph is one combined chart, not small multiples");
 			for (var index = 0; index < 4; index++)
 			{
-				Assert.That(UiNodeFind.ById(view.Tree.Root, $"chart-{index}"), Is.Not.Null, $"chart-{index}");
-				Assert.That(UiNodeFind.ById(view.Tree.Root, $"cell-{index}"), Is.Not.Null, $"cell-{index}");
+				var line = PathOf(view.Tree.Root, $"series-line-{index}");
+				var projection = PathOf(view.Tree.Root, $"series-projection-{index}");
+				Assert.That(line, Does.StartWith("M "), $"line {index}");
+				Assert.That(projection, Does.Contain("M "), $"projection {index}");
+				Assert.That(System.Text.RegularExpressions.Regex.Count(projection, "M "), Is.GreaterThan(1), $"dashed projection {index}");
+				shapes.Add(UiNodeFind.ById(view.Tree.Root, $"series-line-{index}")!.Properties["strokeColor"].GetString() ?? string.Empty);
 			}
 
-			Assert.That(texts, Has.Some.EqualTo("Sample: rolling limit"));
-			Assert.That(texts, Has.Some.EqualTo("Projected 60% at reset"));
-			Assert.That(texts, Has.Some.EqualTo("Projected 72% at reset"));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-0-bar"), Is.Null);
+			Assert.That(shapes.Distinct().Count(), Is.EqualTo(4), "each series has its own colour");
+			Assert.That(texts, Has.Some.StartsWith("Sample: rolling limit: 42% used"));
+			Assert.That(texts, Has.Some.Contains("Projected 60% at reset"));
+			Assert.That(texts, Has.Some.Contains("Projected 72% at reset"));
+			Assert.That(texts.Count(text => text.Contains("Sample:", StringComparison.Ordinal)), Is.GreaterThanOrEqualTo(4));
 		});
 	}
 
@@ -557,13 +570,13 @@ public sealed class UsageOverviewGraphLayoutTests
 	}
 
 	[Test]
-	public void A_used_metric_draws_recorded_history_and_a_labelled_linear_projection()
+	public void A_used_metric_draws_recorded_history_on_the_progress_axis_and_a_dashed_projection()
 	{
-		// Resets in 3 hours on a 5-hour window: the window started 2 hours ago, so 25% used at
-		// 2/5 of the window projects to 25 * 5 / 2 = 62.5% at reset.
+		// Resets in 3 hours on a 5-hour window: the window started 2 hours ago, so at 12:00 the
+		// window is 40% done. 25% at 40% projects to 25 * 5 / 2 = 62.5% at reset.
 		var metric = RollingMetric(25m, _now.AddHours(3));
 		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
-		var history = RollingHistory((_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
+		var history = RollingHistory(_a, "rolling", (_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
 		var surface = WidgetSurface(new
 		{
 			layout = "graph",
@@ -573,17 +586,83 @@ public sealed class UsageOverviewGraphLayoutTests
 		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => history, new ManualTimeProvider(_now));
 		using var view = new UiView(surface, controller.Root);
 
-		var chart = UiNodeFind.ById(view.Tree.Root, "chart-0");
+		var texts = UiText.All(view.Tree.Root);
+		var line = PathOf(view.Tree.Root, "series-line-0");
+		var projectionShape = UiNodeFind.ById(view.Tree.Root, "series-projection-0")!;
+		var projection = projectionShape.Properties["path"].GetString() ?? string.Empty;
+		var dot = UiNodeFind.ById(view.Tree.Root, "legend-dot-0")!;
+		Assert.Multiple(() =>
+		{
+			// History samples at 10:30, 11:00, 11:30 and the live point at 12:00 on a 10:00-15:00 window:
+			// x = 0.1, 0.2, 0.3, 0.4; y = 1 - percent/100.
+			Assert.That(line, Is.EqualTo("M 0.1 0.9 L 0.2 0.85 L 0.3 0.8 L 0.4 0.75"));
+			Assert.That(projection, Does.StartWith("M 0.4 0.75 L "));
+			Assert.That(System.Text.RegularExpressions.Regex.Count(projection, "M "), Is.GreaterThan(4), "projection is a dotted path");
+			Assert.That(projection, Is.Not.EqualTo(line));
+			Assert.That(dot.Properties["color"].GetString(), Is.EqualTo("#38bdf8"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-line-0")!.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
+			Assert.That(projectionShape.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
+			Assert.That(texts, Has.Some.Contains("Rolling limit: 25% used"));
+			Assert.That(texts, Has.Some.Contains("Resets in 3h"));
+			Assert.That(texts, Has.Some.Contains("Projected 62.5% at reset"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-placeholder"), Is.Null);
+		});
+	}
+
+	[Test]
+	public void Multiple_metrics_from_different_connections_share_one_chart_with_distinct_colours()
+	{
+		var rolling = RollingMetric(25m, _now.AddHours(3));
+		var weekly = new MetricSnapshot
+		{
+			Id = "weekly",
+			Label = "Weekly limit",
+			Unit = "%",
+			PercentUsed = 50m,
+			PercentIsSupplied = true,
+			Direction = MetricDirection.Used,
+			WindowLabel = "Weekly",
+			Period = MetricPeriod.Weekly,
+			ResetsAt = _now.AddDays(3.5)
+		};
+		var snapshots = new Dictionary<Guid, ConnectionSnapshot>
+		{
+			[_a] = Fixtures.Snapshot(_a, ConnectionStatus.Ok, rolling) with { FetchedAt = _now, ConnectionName = "Account A" },
+			[_b] = Fixtures.Snapshot(_b, ConnectionStatus.Ok, weekly) with { FetchedAt = _now, ConnectionName = "Account B" }
+		};
+		var histories = new Dictionary<Guid, ConnectionHistory>
+		{
+			[_a] = RollingHistory(_a, "rolling", (_now.AddHours(-1), 12m)),
+			[_b] = RollingHistory(_b, "weekly", (_now.AddDays(-2), 30m), (_now.AddDays(-1), 40m))
+		};
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling",
+			row2Connection = _b.ToString("D"),
+			row2Metric = "weekly"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id), id => histories.GetValueOrDefault(id), new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		var line0 = UiNodeFind.ById(view.Tree.Root, "series-line-0")!;
+		var line1 = UiNodeFind.ById(view.Tree.Root, "series-line-1")!;
+		var dot0 = UiNodeFind.ById(view.Tree.Root, "legend-dot-0")!;
+		var dot1 = UiNodeFind.ById(view.Tree.Root, "legend-dot-1")!;
 		var texts = UiText.All(view.Tree.Root);
 		Assert.Multiple(() =>
 		{
-			Assert.That(chart, Is.Not.Null);
-			Assert.That(texts, Has.Some.EqualTo("Rolling limit"));
-			Assert.That(texts, Has.Some.EqualTo("25% used"));
-			Assert.That(texts, Has.Some.EqualTo("Projected 62.5% at reset"));
-			Assert.That(texts, Has.Some.Contains("Resets in 3h"));
-			var points = chart!.Properties["points"].EnumerateArray().Select(point => point.GetDouble()).ToList();
-			Assert.That(points, Is.EqualTo(_rollingPoints).Within(0.0001));
+			Assert.That(line0.Properties["path"].GetString(), Does.StartWith("M "));
+			Assert.That(line1.Properties["path"].GetString(), Does.StartWith("M "));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-projection-0")!.Properties["path"].GetString(), Does.Contain("M "));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-projection-1")!.Properties["path"].GetString(), Does.Contain("M "));
+			Assert.That(line0.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
+			Assert.That(line1.Properties["strokeColor"].GetString(), Is.EqualTo("#34d399"));
+			Assert.That(dot0.Properties["color"].GetString(), Is.Not.EqualTo(dot1.Properties["color"].GetString()));
+			Assert.That(texts, Has.Some.Contains("Rolling limit: 25% used"));
+			Assert.That(texts, Has.Some.Contains("Weekly limit: 50% used"));
+			Assert.That(texts, Has.Some.Contains("Projected 100% at reset"));
 		});
 	}
 
@@ -627,19 +706,17 @@ public sealed class UsageOverviewGraphLayoutTests
 		using var view = new UiView(surface, controller.Root);
 
 		var texts = UiText.All(view.Tree.Root);
-		var chart = UiNodeFind.ById(view.Tree.Root, "chart-0");
 		Assert.Multiple(() =>
 		{
-			Assert.That(chart, Is.Not.Null);
-			Assert.That(texts, Has.Some.EqualTo("80 of 100 USD remaining"));
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Does.StartWith("M "));
+			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Is.Empty);
+			Assert.That(texts, Has.Some.Contains("80 of 100 USD remaining"));
 			Assert.That(texts, Has.None.Contains("Projected"));
-			var points = chart!.Properties["points"].EnumerateArray().Select(point => point.GetDouble()).ToList();
-			Assert.That(points, Is.EqualTo(_remainingPoints).Within(0.0001));
 		});
 	}
 
 	[Test]
-	public void Stale_hides_the_projection_and_error_replaces_the_chart()
+	public void Stale_hides_the_dashed_projection_and_error_replaces_the_series_with_the_failure()
 	{
 		var metric = RollingMetric(25m, _now.AddHours(3));
 		ConnectionSnapshot current = Fixtures.Snapshot(_a, ConnectionStatus.Stale, metric) with
@@ -647,7 +724,7 @@ public sealed class UsageOverviewGraphLayoutTests
 			FetchedAt = _now.AddMinutes(-5),
 			Failure = FailureCategory.Network
 		};
-		var history = RollingHistory((_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
+		var history = RollingHistory(_a, "rolling", (_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
 		var surface = WidgetSurface(new
 		{
 			layout = "graph",
@@ -658,9 +735,11 @@ public sealed class UsageOverviewGraphLayoutTests
 		using var view = new UiView(surface, controller.Root);
 		Assert.Multiple(() =>
 		{
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Does.StartWith("M "));
+			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Is.Empty, "stale data never projects");
 			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Stale"));
 			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("Projected"));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0")!.Properties["color"].GetString(), Is.EqualTo("#f59e0b"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "legend-text-0")!.Properties["color"].GetString(), Is.EqualTo("#f59e0b"));
 		});
 
 		current = new ConnectionSnapshot
@@ -676,14 +755,15 @@ public sealed class UsageOverviewGraphLayoutTests
 		controller.Update();
 		Assert.Multiple(() =>
 		{
-			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("Sign-in failed"));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0"), Is.Null);
-			Assert.That(UiText.All(view.Tree.Root), Has.None.EqualTo("25% used"));
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Sign-in failed"));
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
+			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Is.Empty);
+			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("25% used"));
 		});
 	}
 
 	[Test]
-	public void A_metric_without_a_percentage_shows_a_placeholder_instead_of_a_chart()
+	public void A_metric_without_a_percentage_shows_a_placeholder_instead_of_a_path()
 	{
 		var metric = Fixtures.AmountMetric("balance", 12.5m, null, direction: MetricDirection.Remaining);
 		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
@@ -698,8 +778,39 @@ public sealed class UsageOverviewGraphLayoutTests
 
 		Assert.Multiple(() =>
 		{
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0"), Is.Null);
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
 			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No percentage to chart"));
+		});
+	}
+
+	[Test]
+	public void A_metric_without_a_documented_window_shows_a_placeholder_instead_of_a_path()
+	{
+		var metric = new MetricSnapshot
+		{
+			Id = "rolling",
+			Label = "Rolling limit",
+			Unit = "%",
+			PercentUsed = 25m,
+			Direction = MetricDirection.Used,
+			ResetsAt = _now.AddHours(3),
+			Period = MetricPeriod.None
+		};
+		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => null, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No reset window to graph"));
+			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("Projected"));
 		});
 	}
 }

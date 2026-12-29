@@ -1789,6 +1789,9 @@
   <data name="Widgets.Graph.NoPercent" xml:space="preserve">
     <value>No percentage to chart</value>
   </data>
+  <data name="Widgets.Graph.NoWindow" xml:space="preserve">
+    <value>No reset window to graph</value>
+  </data>
   <data name="Widgets.Graph.Projected" xml:space="preserve">
     <value>Projected {percent}% at reset</value>
   </data>
