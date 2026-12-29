@@ -280,10 +280,11 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		}
 
 		var nowX = (now - start).TotalSeconds / totalSeconds;
-		var currentVisible = currentPercent is { } current && now >= start && now <= end;
-		if (currentVisible)
+		DateTimeOffset? observedAt = stale ? snapshot.FetchedAt : now;
+		if (currentPercent is { } current && observedAt is { } pointAt && pointAt >= start && pointAt <= end)
 		{
-			var point = (Math.Clamp(nowX, 0d, 1d), 1d - Math.Clamp((double)currentPercent!.Value / 100d, 0d, 1d));
+			var pointX = (pointAt - start).TotalSeconds / totalSeconds;
+			var point = (Math.Clamp(pointX, 0d, 1d), 1d - Math.Clamp((double)current / 100d, 0d, 1d));
 			if (points.Count > 0 && Math.Abs(points[^1].X - point.Item1) < 0.0005)
 			{
 				points[^1] = point;
@@ -358,23 +359,27 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 	private static decimal? CurrentPercent(MetricSnapshot metric)
 	{
+		// The graph plots usage progress only. Remaining-direction metrics never gain a derived
+		// percentage; a used percentage (supplied, or derived from supplied used value + limit) is allowed.
+		if (metric.Direction == MetricDirection.Remaining)
+		{
+			return null;
+		}
+
 		if (metric.PercentUsed is { } percent)
 		{
 			return percent;
 		}
 
-		return metric.Direction == MetricDirection.Remaining &&
-			metric.Value is { } value &&
-			metric.Limit is { } limit &&
-			limit > 0m
-				? value / limit * 100m
-				: null;
+		return metric.Value is { } used && metric.Limit is { } limit
+			? MetricSnapshot.PercentFrom(used, limit)
+			: null;
 	}
 
 	private static List<(DateTimeOffset At, decimal Percent)> HistoryPercentages(MetricSnapshot metric, ConnectionHistory? history)
 	{
 		var metricHistory = history?.Metrics.FirstOrDefault(item => string.Equals(item.Id, metric.Id, StringComparison.Ordinal));
-		if (metricHistory is null)
+		if (metricHistory is null || metric.Direction == MetricDirection.Remaining)
 		{
 			return [];
 		}
@@ -382,13 +387,9 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		var values = new List<(DateTimeOffset At, decimal Percent)>();
 		foreach (var sample in metricHistory.Samples)
 		{
-			decimal? percent = metric.Direction == MetricDirection.Remaining
-				? sample.Value is { } value && sample.Limit is { } limit && limit > 0m
-					? value / limit * 100m
-					: null
-				: sample.PercentUsed ?? (sample.Value is { } used && sample.Limit is { } total && total > 0m
-					? MetricSnapshot.PercentFrom(used, total)
-					: null);
+			var percent = sample.PercentUsed ?? (sample.Value is { } used && sample.Limit is { } limit
+				? MetricSnapshot.PercentFrom(used, limit)
+				: null);
 			if (percent is not null)
 			{
 				values.Add((sample.FetchedAt, percent.Value));
@@ -421,17 +422,15 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 	private static string BuildDashedPath((double X, double Y) start, (double X, double Y) end)
 	{
-		const int Segments = 16;
+		const int Dashes = 9;
+		const double Dash = 0.045;
+		var gap = (1d - Dashes * Dash) / (Dashes - 1);
 		var builder = new System.Text.StringBuilder();
-		for (var segment = 0; segment < Segments; segment++)
+		for (var dash = 0; dash < Dashes; dash++)
 		{
-			if (segment % 2 != 0)
-			{
-				continue;
-			}
-
-			var t0 = segment / (double)Segments;
-			var t1 = Math.Min(1d, (segment + 0.55) / Segments);
+			// The last dash ends exactly at the projection endpoint so the forecast reaches reset.
+			var t0 = dash * (Dash + gap);
+			var t1 = dash == Dashes - 1 ? 1d : t0 + Dash;
 			var x0 = start.X + (end.X - start.X) * t0;
 			var y0 = start.Y + (end.Y - start.Y) * t0;
 			var x1 = start.X + (end.X - start.X) * t1;

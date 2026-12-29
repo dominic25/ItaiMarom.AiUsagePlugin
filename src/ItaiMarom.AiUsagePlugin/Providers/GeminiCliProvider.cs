@@ -97,7 +97,18 @@ internal sealed class GeminiCliProvider : IUsageProvider
 
 	private static async Task<GeminiCredentials?> ReadCredentialsAsync(CancellationToken cancellationToken)
 	{
-		var configDir = LocalSignIn.Env("GEMINI_CONFIG_DIR") ?? Path.Combine(LocalSignIn.HomeDirectory(), ".gemini");
+		var configDir = LocalSignIn.Env("GEMINI_CONFIG_DIR");
+		if (configDir is null)
+		{
+			var home = LocalSignIn.HomeDirectory();
+			if (home.Length == 0)
+			{
+				return null;
+			}
+
+			configDir = Path.Combine(home, ".gemini");
+		}
+
 		var path = Path.Combine(configDir, "oauth_creds.json");
 		using var document = await LocalSignIn.ReadJsonFileAsync(path, cancellationToken).ConfigureAwait(false);
 		if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)

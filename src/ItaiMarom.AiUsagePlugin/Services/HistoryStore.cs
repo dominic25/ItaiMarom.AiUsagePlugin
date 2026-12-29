@@ -325,11 +325,18 @@ internal sealed class HistoryStore : IDisposable
 			var record = new ConnectionRecord();
 			foreach (var pair in dto.Metrics.Take(MaxMetricsPerConnection))
 			{
-				foreach (var sample in pair.Value.Samples.TakeLast(MaxSamplesPerMetric))
+				if (pair.Value is null)
 				{
-					if (sample.FetchedAt is { } at)
+					continue;
+				}
+
+				var label = pair.Value.Label ?? pair.Key;
+				var unit = pair.Value.Unit ?? string.Empty;
+				foreach (var sample in (pair.Value.Samples ?? []).TakeLast(MaxSamplesPerMetric))
+				{
+					if (sample?.FetchedAt is { } at)
 					{
-						record.Add(pair.Key, pair.Value.Label ?? pair.Key, pair.Value.Unit ?? string.Empty, new HistorySample(at, sample.Value, sample.Limit, sample.PercentUsed, sample.LimitReached ?? false));
+						record.Add(pair.Key, label, unit, new HistorySample(at, sample.Value, sample.Limit, sample.PercentUsed, sample.LimitReached ?? false));
 					}
 				}
 			}
@@ -356,13 +363,13 @@ internal sealed class HistoryStore : IDisposable
 			ConnectionId = connectionId.ToString("D"),
 			Metrics = record.Snapshot().ToDictionary(
 				metric => metric.Id,
-				metric => new StoredMetric
+				metric => (StoredMetric?)new StoredMetric
 				{
 					Label = metric.Label,
 					Unit = metric.Unit,
 					Samples =
 					[
-						.. metric.Samples.Select(sample => new StoredSample
+						.. metric.Samples.Select(sample => (StoredSample?)new StoredSample
 						{
 							FetchedAt = sample.FetchedAt,
 							Value = sample.Value,
@@ -470,7 +477,7 @@ internal sealed class HistoryStore : IDisposable
 
 		public string? ConnectionId { get; set; }
 
-		public Dictionary<string, StoredMetric>? Metrics { get; set; }
+		public Dictionary<string, StoredMetric?>? Metrics { get; set; }
 	}
 
 	private sealed class StoredMetric
@@ -479,7 +486,7 @@ internal sealed class HistoryStore : IDisposable
 
 		public string? Unit { get; set; }
 
-		public List<StoredSample> Samples { get; set; } = [];
+		public List<StoredSample?>? Samples { get; set; }
 	}
 
 	private sealed class StoredSample

@@ -151,7 +151,7 @@ whether each point holds.
   `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code and Codex 5-hour/weekly, Copilot/Cursor/
   Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
   Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
-  graph then shows history without a projection.
+  graph then shows no line for that metric and reports "No reset window to graph".
 - Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
   `Strings.Setup.Experimental.*` instructions covering what to include in a GitHub issue and the log
   file locations per OS, plus Discord/GitHub links whenever the chosen provider or method is
@@ -187,7 +187,9 @@ whether each point holds.
   output (including `gh auth token` stdout), and never read conversation logs/history. Environment
   overrides `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CONFIG_DIR`, `AGY_BIN`, `GH_BIN`,
   `GH_TOKEN`/`GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_PROJECT_ID` are honoured. When
-  the Claude Code refresh token is rejected/expired, or no token exists, it reports sign-in required.
+  `CLAUDE_CONFIG_DIR` is set, Claude Code reads only that credential folder; the macOS Keychain
+  fallback applies only when it is unset. When the Claude Code refresh token is rejected/expired, or
+  no token exists, it reports sign-in required.
 - Browser-session providers (Claude web, ChatGPT web, Cursor) are
   `ProviderCredentialKind.SessionCookie`: the normalized Cookie header value is stored only in the
   encrypted `apiKey` secret field (no new config key), a pasted cURL is parsed in memory by
@@ -311,10 +313,13 @@ whether each point holds.
   plot are hidden while a placeholder message is shown. Series use a distinct
   `UsageGraphWidget.Palette` colour (never the reserved amber/red state colours). History is a solid
   `M/L` path; the single `UsageForecast` projection (used metrics only, fresh data only) is a separate
-  **dashed** `M/L` path from the live point to (1, projected/100). No smoothing, resampling,
-  interpolation or invented points. A series path is omitted when no percentage exists, the window is
-  undocumented, or fewer than two points are available; the legend row carries current value,
-  reset/context and projection text.
+  **dashed** `M/L` path from the live point to (1, projected/100), ending exactly at reset. No
+  smoothing, resampling, interpolation or invented points. Only used-direction metrics are charted
+  (supplied used percentage, or derived from supplied used value + limit); remaining-direction metrics
+  are never turned into a percentage and appear only in the legend. A stale snapshot's last point sits
+  at its `FetchedAt`, never at now. A series path is omitted when no usage percentage exists, the
+  window is undocumented, or fewer than two points are available; the legend row carries current
+  value, reset/context and projection text.
 - Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
   `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
   paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`

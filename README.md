@@ -13,10 +13,10 @@ history. One plugin, one integration, as many saved connections as you need.
   </picture>
 </a>
 
-> **Store status:** this repository is preparing for its first Store release. The icon in
-> `Assets/icon.svg` is an original hand-drawn asset. The screenshots and the Store listing copy in
-> `store/` were captured from a real Macro Deck session running the plugin's demo profile. The hub is
-> read-only: it never runs prompts, inference or generation, and it never changes a provider account.
+The icon in `Assets/icon.svg` is an original hand-drawn asset. The screenshots and the Store listing
+copy in `store/` were captured from a real Macro Deck session running the plugin's demo profile. The
+hub is read-only: it never runs prompts, inference or generation, and it never changes a provider
+account.
 
 ## What it does
 
@@ -74,7 +74,7 @@ the picker:
   the documented window length (`UsageForecast`). It is labelled as a projection, never presented as
   provider data, only computed for used-direction metrics with a supplied or derived percentage, a
   future reset time and a documented window, and hidden on stale or failed data; remaining metrics get
-  no usage projection. No other burn rate, pace or runway is estimated.
+  no usage line and no usage projection. No other burn rate, pace or runway is estimated.
 - A missing metric is shown as **"Not supplied"**, never as `0`, an empty bar or a made-up percentage.
   A metric removed from a successful response stops being shown.
 - A transient failure (network, rate limit, provider error) keeps the last successful values only with
@@ -295,8 +295,8 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
    No secret field is shown; the setup flow validates by reading usage once.
 3. Each poll reads only what is needed from the CLI's own state, read only:
    - **Claude Code:** `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`), with a
-     read-only macOS Keychain fallback (`Claude Code-credentials`), then
-     `GET https://api.anthropic.com/api/oauth/usage`. If the access token is empty or expired and the
+     read-only macOS Keychain fallback (`Claude Code-credentials`) when `CLAUDE_CONFIG_DIR` is not set,
+     then `GET https://api.anthropic.com/api/oauth/usage`. If the access token is empty or expired and the
      refresh token is still valid, the plugin refreshes it in memory only with Claude Code's public
      OAuth client (`platform.claude.com/v1/oauth/token`) and never writes the credential file. A
      rejected or expired refresh token reports "Sign-in failed" until you sign in with Claude Code
@@ -313,8 +313,8 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
    - **Antigravity CLI:** runs the user's `agy` executable with `--print /usage --print-timeout 20s
      --output-format json` (or `usage --json` on builds that support it) with auto-update disabled
      (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
-     `PATH`, then `~/.gemini/bin/agy(.exe)`. The plugin never reads or writes Antigravity credentials;
-     the CLI performs its own authenticated request.
+     `PATH` (with `agy.cmd` as a Windows shim fallback), then `~/.gemini/bin/agy(.exe)`. The plugin
+     never reads or writes Antigravity credentials; the CLI performs its own authenticated request.
    - **GitHub Copilot:** runs `gh auth token --hostname github.com` (or uses `GH_TOKEN` /
      `GITHUB_TOKEN` from the environment when set), keeps the token in memory only for the request and
      calls `GET https://api.github.com/copilot_internal/user`. Lookup order for `gh`: `%GH_BIN%` (or
@@ -465,16 +465,17 @@ colour is used.
     **Start** to **Reset** on the x-axis (0 = window start, 1 = reset), so 5-hour, daily, weekly and
     monthly limits compare directly. Each series has its own colour from an eight-colour palette on
     its solid history path and matching legend dot; the legend row lists current value, reset
-    countdown/context and projection. History points are the plugin's recorded percentages mapped to
-    the documented window (used percentage for used metrics, supplied remaining fraction for
-    remaining metrics with a value and limit). For used-direction metrics with a documented window
-    (hourly, 5-hour, daily, weekly or monthly) and a future reset time, a **dashed** segment marks
-    the linear projection to reset and the legend adds "Projected X% at reset" (amber from 80%, red
-    at 100% or above). Remaining metrics have no usage projection; stale data hides projections and
-    marks the series **Stale**; hard errors replace that series with the failure title and detail.
-    Metrics without a percentage show "No percentage to chart"; metrics without a documented window
-    show "No reset window to graph" and no line; fewer than two history points show "Collecting
-    history…". The axes and gridlines are hidden while a placeholder is shown.
+    countdown/context and projection. History points are the plugin's recorded used percentages mapped
+    to the documented window. For used-direction metrics with a documented window (hourly, 5-hour,
+    daily, weekly or monthly) and a future reset time, a **dashed** segment marks the linear
+    projection to reset and the legend adds "Projected X% at reset" (amber from 80%, red at 100% or
+    above). Remaining-direction metrics are never turned into a percentage: they get no line and no
+    projection, and their legend row shows the supplied remaining value with reset/context. Stale
+    data plots its last fetch at its fetch time, hides projections and marks the series **Stale**;
+    hard errors replace that series with the failure title and detail. Metrics without a usage
+    percentage show "No usage percentage to chart"; metrics without a documented window show "No
+    reset window to graph" and no line; fewer than two history points show "Collecting history…".
+    The axes and gridlines are hidden while a placeholder is shown.
 
 Picker samples and previews are static and read nothing live.
 

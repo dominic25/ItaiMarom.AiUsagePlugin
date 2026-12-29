@@ -63,7 +63,18 @@ internal sealed class CodexProvider : IUsageProvider
 
 	private static async Task<(string AccessToken, string? AccountId)?> ReadAuthAsync(CancellationToken cancellationToken)
 	{
-		var codexHome = LocalSignIn.Env("CODEX_HOME") ?? Path.Combine(LocalSignIn.HomeDirectory(), ".codex");
+		var codexHome = LocalSignIn.Env("CODEX_HOME");
+		if (codexHome is null)
+		{
+			var home = LocalSignIn.HomeDirectory();
+			if (home.Length == 0)
+			{
+				return null;
+			}
+
+			codexHome = Path.Combine(home, ".codex");
+		}
+
 		var path = Path.Combine(codexHome, "auth.json");
 		using var document = await LocalSignIn.ReadJsonFileAsync(path, cancellationToken).ConfigureAwait(false);
 		if (document is null ||

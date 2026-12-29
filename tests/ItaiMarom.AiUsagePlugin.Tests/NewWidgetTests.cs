@@ -630,7 +630,8 @@ public sealed class UsageOverviewGraphLayoutTests
 			// x = 0.1, 0.2, 0.3, 0.4; y = 1 - percent/100.
 			Assert.That(line, Is.EqualTo("M 0.1 0.9 L 0.2 0.85 L 0.3 0.8 L 0.4 0.75"));
 			Assert.That(projection, Does.StartWith("M 0.4 0.75 L "));
-			Assert.That(System.Text.RegularExpressions.Regex.Count(projection, "M "), Is.GreaterThan(4), "projection is a dotted path");
+			Assert.That(projection, Does.EndWith(" L 1 0.375"), "the projection reaches reset at 62.5%");
+			Assert.That(System.Text.RegularExpressions.Regex.Count(projection, "M "), Is.GreaterThan(4), "projection is a dashed path");
 			Assert.That(projection, Is.Not.EqualTo(line));
 			Assert.That(dot.Properties["color"].GetString(), Is.EqualTo("#38bdf8"));
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-line-0")!.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
@@ -700,7 +701,7 @@ public sealed class UsageOverviewGraphLayoutTests
 	}
 
 	[Test]
-	public void A_remaining_metric_charts_its_supplied_remaining_fraction_without_a_projection()
+	public void A_remaining_metric_is_never_turned_into_a_percentage_or_charted()
 	{
 		var metric = new MetricSnapshot
 		{
@@ -741,9 +742,45 @@ public sealed class UsageOverviewGraphLayoutTests
 		var texts = UiText.All(view.Tree.Root);
 		Assert.Multiple(() =>
 		{
-			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Does.StartWith("M "));
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty, "a remaining value/limit pair never becomes a graph percentage");
 			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Is.Empty);
 			Assert.That(texts, Has.Some.Contains("80 of 100 USD remaining"));
+			Assert.That(texts, Has.Some.EqualTo("No usage percentage to chart"));
+			Assert.That(texts, Has.None.Contains("Projected"));
+		});
+	}
+
+	[Test]
+	public void A_remaining_percentage_is_not_charted_on_the_usage_axis()
+	{
+		var metric = new MetricSnapshot
+		{
+			Id = "quota",
+			Label = "Weekly quota",
+			Value = 70m,
+			Unit = "%",
+			Direction = MetricDirection.Remaining,
+			WindowLabel = "Weekly",
+			Period = MetricPeriod.Weekly,
+			ResetsAt = _now.AddDays(2)
+		};
+		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "quota"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => null, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = UiText.All(view.Tree.Root);
+		Assert.Multiple(() =>
+		{
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
+			Assert.That(texts, Has.Some.Contains("70"));
+			Assert.That(texts, Has.Some.Contains("remaining"));
+			Assert.That(texts, Has.Some.EqualTo("No usage percentage to chart"));
 			Assert.That(texts, Has.None.Contains("Projected"));
 		});
 	}
@@ -768,7 +805,8 @@ public sealed class UsageOverviewGraphLayoutTests
 		using var view = new UiView(surface, controller.Root);
 		Assert.Multiple(() =>
 		{
-			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Does.StartWith("M "));
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.EqualTo("M 0.1 0.9 L 0.2 0.85 L 0.3 0.8 L 0.3833 0.75"),
+				"a stale snapshot is plotted at its fetch time, not at now");
 			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Is.Empty, "stale data never projects");
 			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Stale"));
 			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("Projected"));
@@ -812,7 +850,7 @@ public sealed class UsageOverviewGraphLayoutTests
 		Assert.Multiple(() =>
 		{
 			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
-			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No percentage to chart"));
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No usage percentage to chart"));
 		});
 	}
 

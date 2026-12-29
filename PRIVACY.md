@@ -36,7 +36,8 @@ connection you added:
 - **Z.AI BigModel China (experimental):** `https://open.bigmodel.cn/api/monitor/usage/quota/limit`.
 - **Claude Code sign-in (experimental, no API key):** `https://api.anthropic.com/api/oauth/usage`, with
   the OAuth access token Claude Code already stores in `~/.claude/.credentials.json` (or
-  `$CLAUDE_CONFIG_DIR/.credentials.json`) or the read-only macOS Keychain item `Claude Code-credentials`.
+  `$CLAUDE_CONFIG_DIR/.credentials.json`), or the read-only macOS Keychain item `Claude Code-credentials`
+  when `CLAUDE_CONFIG_DIR` is not set.
   When that access token is expired or empty, the plugin refreshes it in memory via
   `https://platform.claude.com/v1/oauth/token` using Claude Code's public OAuth client id and the stored
   refresh token; the refreshed token stays in memory and the credential file is never rewritten.
@@ -71,7 +72,7 @@ connection you added:
   (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.10` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.11` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an

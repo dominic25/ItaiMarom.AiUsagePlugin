@@ -534,7 +534,9 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 	private ConfigFlowResult CompleteGeneric()
 	{
-		var name = string.IsNullOrWhiteSpace(_state.Name) ? _state.Draft.GetValueOrDefault(NameKey) ?? "Connection" : _state.Name;
+		var name = string.IsNullOrWhiteSpace(_state.Name)
+			? _state.Draft.GetValueOrDefault(NameKey) ?? LocalizedTexts.Resolve(Strings.Setup.Generic.DefaultName())
+			: _state.Name;
 		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
 		{
 			[ProviderGroupField] = ConfigFlowValue.Plain(GenericJsonProvider.ProviderId),
@@ -1036,7 +1038,9 @@ internal sealed class UsageConfigFlow : IConfigFlow
 	private static string DescribeFailure(FailureCategory failure, string? detail)
 	{
 		var title = UsageText.FailureTitle(failure);
-		return string.IsNullOrWhiteSpace(detail) ? title : $"{title} ({detail})";
+		return string.IsNullOrWhiteSpace(detail)
+			? title
+			: LocalizedTexts.Resolve(Strings.Errors.WithDetail(Literal(title), Literal(detail)));
 	}
 
 	private static LocalizedText Literal(string text) => LocalizedText.FromLiteral(text);

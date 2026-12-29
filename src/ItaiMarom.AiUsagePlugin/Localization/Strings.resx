@@ -1265,7 +1265,7 @@
     <value>Z.AI international (api.z.ai) or BigModel China (open.bigmodel.cn) coding-plan quota, each with its own API key.</value>
   </data>
   <data name="Setup.Provider.Description" xml:space="preserve">
-    <value>Choose the provider first; on the next step choose how to sign in (API key, subscription or local CLI sign-in, or browser session cookie). OpenCode Go and the generic HTTP/JSON connector are live-tested. Every other provider and sign-in method is marked experimental and built from provider documentation or observed requests.</value>
+    <value>Choose the provider first; on the next step choose how to sign in (API key, subscription or local CLI sign-in, or browser session cookie). OpenCode Go is live-tested and the generic HTTP/JSON connector is tested against a local mock server. Every other provider and sign-in method is marked experimental and built from provider documentation or observed requests.</value>
   </data>
   <data name="Setup.SignIn.Description" xml:space="preserve">
     <value>How should {provider} read your usage? Pick a sign-in method; experimental methods are built from provider documentation or observed requests and not yet live-verified.</value>
@@ -1392,6 +1392,9 @@
   </data>
   <data name="Setup.Generic.ConfirmLabel" xml:space="preserve">
     <value>Save this connection</value>
+  </data>
+  <data name="Setup.Generic.DefaultName" xml:space="preserve">
+    <value>Connection</value>
   </data>
   <data name="Setup.Generic.ConnectionDescription" xml:space="preserve">
     <value>Describe the read-only request the provider's own dashboard makes. Credentials go in the encrypted auth fields, never in the URL or plain headers.</value>
@@ -1790,7 +1793,7 @@
     <value>No metrics yet. Add items in the widget settings.</value>
   </data>
   <data name="Widgets.Graph.NoPercent" xml:space="preserve">
-    <value>No percentage to chart</value>
+    <value>No usage percentage to chart</value>
   </data>
   <data name="Widgets.Graph.NoWindow" xml:space="preserve">
     <value>No reset window to graph</value>

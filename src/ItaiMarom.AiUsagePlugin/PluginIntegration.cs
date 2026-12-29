@@ -205,10 +205,6 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		if (surface.Kind == UiSurfaceKinds.Dialog)
 		{
 			var viewId = Attribute(surface, UiDialogSurfaceAttributes.ViewId);
-			_logger.Debug(
-				"Dialog UI request viewId={ViewId} attributes={Attributes}.",
-				viewId,
-				string.Join(",", surface.Attributes.Keys));
 			if (IsMine(viewId, ModalViewIds.Hub))
 			{
 				return Task.FromResult<IUiSession?>(CreateHubSession(surface, modal: true));

@@ -8,7 +8,7 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 25 AI providers on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
+Track quotas, credits and rate limits from 25 provider adapters on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
 
 ## Long description
 
@@ -45,8 +45,9 @@ directly. For used-direction metrics with a supplied percentage, a future reset 
 window, a **dashed** segment adds the linear end-of-period projection and the legend labels it
 "Projected X% at reset" (amber from 80%, red at 100% or above). It is an estimate computed locally
 from the supplied percentage and window length, never provider data, never stored, hidden on stale
-or failed data, and never shown for remaining-direction metrics. Remaining metrics chart their
-supplied remaining percentage without a usage projection.
+or failed data, and never shown for remaining-direction metrics. Remaining metrics stay in the legend
+with their supplied remaining value, reset and context; they are never turned into a chart percentage
+and get no usage line or projection.
 
 **Only what the provider actually reports**
 

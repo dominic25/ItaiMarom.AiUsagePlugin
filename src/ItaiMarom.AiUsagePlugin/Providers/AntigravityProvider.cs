@@ -104,10 +104,20 @@ internal sealed class AntigravityProvider : IUsageProvider
 
 		var executable = OperatingSystem.IsWindows() ? "agy.exe" : "agy";
 		var candidates = new List<string> { executable };
+		if (OperatingSystem.IsWindows())
+		{
+			// CLI shims installed through npm are .cmd files on Windows.
+			candidates.Add("agy.cmd");
+		}
+
 		if (LocalSignIn.HomeDirectory() is { Length: > 0 } home)
 		{
 			candidates.Add(Path.Combine(home, ".gemini", "bin", executable));
-			if (!OperatingSystem.IsWindows())
+			if (OperatingSystem.IsWindows())
+			{
+				candidates.Add(Path.Combine(home, ".gemini", "bin", "agy.cmd"));
+			}
+			else
 			{
 				candidates.Add(Path.Combine(home, ".local", "bin", executable));
 			}

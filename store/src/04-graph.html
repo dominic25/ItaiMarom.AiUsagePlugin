@@ -18,7 +18,7 @@
     <li><b>One shared chart</b> &mdash; every selected limit uses the same <span style="white-space:nowrap">0&ndash;100%</span> usage scale and Start-to-Reset window-progress axis, so 5-hour, daily, weekly and monthly limits compare directly.</li>
     <li><b>A colour per stat</b> &mdash; each series has its own line, dot and legend row with current value, reset countdown and projection.</li>
     <li><b>Clear projection</b> &mdash; for used-direction metrics with a documented window, a linear pace estimate is drawn as a <b>dashed</b> segment and labelled &ldquo;Projected X% at reset&rdquo;. It is an estimate, never provider data.</li>
-    <li>Remaining metrics chart their supplied remaining percentage with no usage projection; stale or failed connections never show an old projection.</li>
+    <li>Remaining metrics stay in the legend with their supplied remaining value; they have no usage line or projection, and stale or failed connections never show an old projection.</li>
   </ul>
   <p class="note">A projection needs a future reset time and a supplied percentage. Without them the series shows recorded history only.</p>
 </div>

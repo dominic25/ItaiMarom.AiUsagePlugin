@@ -99,17 +99,27 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 
 	private static async Task<ClaudeCredentials?> ReadCredentialsAsync(CancellationToken cancellationToken)
 	{
-		var configDir = LocalSignIn.Env("CLAUDE_CONFIG_DIR") ?? Path.Combine(LocalSignIn.HomeDirectory(), ".claude");
-		var path = Path.Combine(configDir, ".credentials.json");
-		using (var document = await LocalSignIn.ReadJsonFileAsync(path, cancellationToken).ConfigureAwait(false))
+		var configuredDir = LocalSignIn.Env("CLAUDE_CONFIG_DIR");
+		var configDir = configuredDir;
+		if (configDir is null)
 		{
+			var home = LocalSignIn.HomeDirectory();
+			configDir = home.Length > 0 ? Path.Combine(home, ".claude") : null;
+		}
+
+		if (configDir is not null)
+		{
+			var path = Path.Combine(configDir, ".credentials.json");
+			using var document = await LocalSignIn.ReadJsonFileAsync(path, cancellationToken).ConfigureAwait(false);
 			if (CredentialsFrom(document?.RootElement) is { } credentials)
 			{
 				return credentials;
 			}
 		}
 
-		if (!OperatingSystem.IsMacOS())
+		// An explicit CLAUDE_CONFIG_DIR selects that credential folder only. The default macOS Claude
+		// Code setup keeps its login in the login Keychain, so fall back there only when the dir is unset.
+		if (configuredDir is not null || !OperatingSystem.IsMacOS())
 		{
 			return null;
 		}
