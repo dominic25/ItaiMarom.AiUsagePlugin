@@ -69,6 +69,72 @@ public sealed class HistoryStoreTests
 	}
 
 	[Test]
+	public async Task History_export_records_direction_window_scope_and_currency()
+	{
+		var storage = new FakeIntegrationStorage();
+		using var store = Create(storage);
+		var t0 = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+		await store.ConfigureAsync([_connectionId], CancellationToken.None);
+		var balance = Fixtures.AmountMetric("balance", 80m, 100m, direction: MetricDirection.Remaining, window: "Monthly", scope: "Workspace");
+		var snapshot = new ConnectionSnapshot
+		{
+			ConnectionId = _connectionId,
+			ProviderId = "github-copilot",
+			ConnectionName = "Copilot",
+			Status = ConnectionStatus.Ok,
+			FetchedAt = t0,
+			AttemptedAt = t0,
+			Metrics = [balance]
+		};
+		await store.RecordAsync(snapshot, CancellationToken.None);
+
+		using var document = JsonDocument.Parse(store.ExportJson([Fixtures.OpenCode(_connectionId)], _connectionId, t0.AddHours(1)));
+		var metric = document.RootElement.GetProperty("connections")[0].GetProperty("metrics")[0];
+		Assert.Multiple(() =>
+		{
+			Assert.That(metric.GetProperty("direction").GetString(), Is.EqualTo("remaining"));
+			Assert.That(metric.GetProperty("window").GetString(), Is.EqualTo("Monthly"));
+			Assert.That(metric.GetProperty("scope").GetString(), Is.EqualTo("Workspace"));
+			Assert.That(metric.GetProperty("currency").GetString(), Is.EqualTo("USD"));
+		});
+	}
+
+	[Test]
+	public async Task History_metadata_survives_a_restart()
+	{
+		var storage = new FakeIntegrationStorage();
+		var t0 = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+		var balance = Fixtures.AmountMetric("balance", 80m, 100m, direction: MetricDirection.Remaining, window: "Monthly", scope: "Workspace");
+		var snapshot = new ConnectionSnapshot
+		{
+			ConnectionId = _connectionId,
+			ProviderId = "github-copilot",
+			ConnectionName = "Copilot",
+			Status = ConnectionStatus.Ok,
+			FetchedAt = t0,
+			AttemptedAt = t0,
+			Metrics = [balance]
+		};
+
+		using (var first = Create(storage))
+		{
+			await first.ConfigureAsync([_connectionId], CancellationToken.None);
+			await first.RecordAsync(snapshot, CancellationToken.None);
+		}
+
+		using var second = Create(storage);
+		await second.ConfigureAsync([_connectionId], CancellationToken.None);
+		var metric = second.Get(_connectionId)!.Metrics.Single();
+		Assert.Multiple(() =>
+		{
+			Assert.That(metric.Direction, Is.EqualTo(MetricDirection.Remaining));
+			Assert.That(metric.WindowLabel, Is.EqualTo("Monthly"));
+			Assert.That(metric.Scope, Is.EqualTo("Workspace"));
+			Assert.That(metric.Currency, Is.EqualTo("USD"));
+		});
+	}
+
+	[Test]
 	public async Task History_survives_a_restart_through_integration_storage()
 	{
 		var storage = new FakeIntegrationStorage();

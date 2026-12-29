@@ -403,7 +403,10 @@ public sealed class UsageOverviewRingsLayoutTests
 				AttemptedAt = DateTimeOffset.UtcNow
 			}
 		};
-		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id));
+		var controller = UsageBoardWidget.BuildView(
+			surface,
+			id => snapshots.GetValueOrDefault(id),
+			metricLabels: (_, metricId) => metricId == "rolling" ? "Rolling limit" : null);
 		using var view = new UiView(surface, controller.Root);
 
 		var texts = UiText.All(view.Tree.Root);
@@ -412,7 +415,8 @@ public sealed class UsageOverviewRingsLayoutTests
 			Assert.That(texts, Has.Some.EqualTo("88%"));
 			Assert.That(texts, Has.Some.Contains("Stale"));
 			Assert.That(texts, Has.Some.EqualTo("Not entitled"));
-			Assert.That(texts, Has.Some.EqualTo("HTTP 403"));
+			Assert.That(texts, Has.Some.Contains("Rolling limit"), "the failed ring keeps its metric identity");
+			Assert.That(texts, Has.Some.EqualTo("Account B · HTTP 403"));
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge-0")!.Properties["levelColor"].GetString(), Is.EqualTo("#f59e0b"));
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge-1"), Is.Null, "an error gauge never shows an old number or ring");
 		});
@@ -851,6 +855,56 @@ public sealed class UsageOverviewGraphLayoutTests
 		{
 			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
 			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No usage percentage to chart"));
+		});
+	}
+
+	[Test]
+	public void Waiting_and_failed_graphs_show_the_state_placeholder_and_keep_metric_labels()
+	{
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var current = new ConnectionSnapshot
+		{
+			ConnectionId = _a,
+			ProviderId = "opencode-go",
+			ConnectionName = "OpenCode Go",
+			Status = ConnectionStatus.NeverFetched
+		};
+		var controller = UsageBoardWidget.BuildView(
+			surface,
+			_ => current,
+			_ => null,
+			new ManualTimeProvider(_now),
+			(_, metricId) => metricId == "rolling" ? "Rolling limit" : null);
+		using var view = new UiView(surface, controller.Root);
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Waiting for the first update"));
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Rolling limit"));
+			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("No usage percentage"));
+		});
+
+		current = new ConnectionSnapshot
+		{
+			ConnectionId = _a,
+			ProviderId = "opencode-go",
+			ConnectionName = "OpenCode Go",
+			Status = ConnectionStatus.Error,
+			Failure = FailureCategory.Authentication,
+			FailureMessage = "HTTP 401",
+			AttemptedAt = _now
+		};
+		controller.Update();
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("The last fetch failed"));
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Rolling limit"));
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("HTTP 401"));
+			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("No usage percentage"));
 		});
 	}
 

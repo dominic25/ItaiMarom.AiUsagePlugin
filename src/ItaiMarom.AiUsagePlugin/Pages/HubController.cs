@@ -575,12 +575,16 @@ internal sealed class HubController
 
 			if (model.InputPricePerMillion is { } inputPrice)
 			{
-				parts.Add(LocalizedTexts.Resolve(Strings.Page.ModelInputPrice(Literal(UsageText.Number(inputPrice)), Literal(model.Currency ?? "USD"))));
+				parts.Add(model.Currency is { Length: > 0 } inputCurrency
+					? LocalizedTexts.Resolve(Strings.Page.ModelInputPrice(Literal(UsageText.Number(inputPrice)), Literal(inputCurrency)))
+					: LocalizedTexts.Resolve(Strings.Page.ModelInputPriceNoCurrency(Literal(UsageText.Number(inputPrice)))));
 			}
 
 			if (model.OutputPricePerMillion is { } outputPrice)
 			{
-				parts.Add(LocalizedTexts.Resolve(Strings.Page.ModelOutputPrice(Literal(UsageText.Number(outputPrice)), Literal(model.Currency ?? "USD"))));
+				parts.Add(model.Currency is { Length: > 0 } outputCurrency
+					? LocalizedTexts.Resolve(Strings.Page.ModelOutputPrice(Literal(UsageText.Number(outputPrice)), Literal(outputCurrency)))
+					: LocalizedTexts.Resolve(Strings.Page.ModelOutputPriceNoCurrency(Literal(UsageText.Number(outputPrice)))));
 			}
 
 			foreach (var allowance in model.Allowances)

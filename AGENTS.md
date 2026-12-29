@@ -274,9 +274,12 @@ whether each point holds.
   evaluator and starts the 15 s event tick. `ShutdownAsync` detaches events, stops the tick and the
   status service; usage loops stay until the service is disposed so a quick reconnect resumes them.
 - Events are evaluated on store changes and timer ticks, never block, and keep transition state per
-  binding and connection so an alert does not repeat every poll.
+  binding and connection so an alert does not repeat every poll. Stale-data events wait for at least
+  the larger of `afterMinutes` and 2.5 poll intervals of the connection, so slow healthy connections
+  do not alert between polls.
 - History is bounded (120 samples per metric, 600 per connection, 32 metrics) and persisted only through
-  `IIntegrationStorage`. Never write files anywhere else.
+  `IIntegrationStorage`. Never write files anywhere else. Export keeps each metric's direction, window,
+  scope and currency alongside its samples so remaining values stay distinguishable from used values.
 
 ## Async and concurrency
 
@@ -298,14 +301,19 @@ whether each point holds.
   `UiState`, `UiConfigButton`, ...). Widget roots use `UiWidgetSafeArea.For(surface)` padding and paint
   a background only when the appearance sets one. Text uses theme roles (`UiComponentTextRoles`);
   literal `#rrggbb` colours are only for data states (amber stale, red limit reached/failure), an
-  explicit user accent/fallback range-bar colour, the Graph's categorical series palette
+  explicit user accent/fallback range-bar colour (`WidgetChrome.DefaultAccent` when a range bar has no
+  accent or state colour; `UiRangeBar` has no reader-accent default), the Graph's categorical series palette
   (`UsageGraphWidget.Palette`) and its neutral chart scaffolding (`UsageGraphWidget.GridColor` and
   `UsageGraphWidget.AxisColor` for gridlines and the baseline only) - the accent override is the only
   colour painted on a healthy gauge when set, otherwise `UiGauge.LevelColor` stays unset so the
   reader's accent shows.
 - A usage visualization is drawn only with a `UiGauge` whose `Level` is the 0..1 percentage fraction
   (falling back to a `UiRangeBar` with the same 0..1 `End`) or a `UiRangeBar` whose `End` is that
-  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. The Graph layout uses
+  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. Widget metric pickers
+  merge the latest snapshot's metrics (including live-only metric ids) with the static catalogue by id
+  and keep a saved metric visible as "not currently supplied" when its provider stops returning it.
+  Waiting/error/not-supplied rows, rings and graph legends keep the metric label and show the
+  connection/error in their sub-line instead of replacing the label. The Graph layout uses
   `UiShape` path leaves in one combined chart instead of `UiChart`: each series is plotted at its true
   window-progress x (`(time - start) / (reset - start)`, clamped 0..1) and percent y from recorded
   `HistoryStore` samples (0..1) on a fixed 0–100% y scale with labels at 100/75/50/25/0% and

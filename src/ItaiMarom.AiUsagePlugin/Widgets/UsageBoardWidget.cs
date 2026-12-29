@@ -90,7 +90,8 @@ internal static class UsageBoardWidget
 
 	public static UiElement BuildConfiguration(
 		UiSurface surface,
-		IReadOnlyList<ProviderConnection> connections)
+		IReadOnlyList<ProviderConnection> connections,
+		Func<Guid, ConnectionSnapshot?>? snapshots = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var layout = new UiState<string>(ReadLayout(data));
@@ -144,7 +145,8 @@ internal static class UsageBoardWidget
 				Strings.Widgets.Overview.Config.ItemMetricDescription(),
 				connection,
 				metric,
-				connections);
+				connections,
+				snapshots);
 			metricOptions = metricPicker.OptionsState;
 
 			children.Add(connectionPicker);
@@ -205,18 +207,19 @@ internal static class UsageBoardWidget
 		UiSurface surface,
 		Func<Guid, ConnectionSnapshot?> snapshots,
 		Func<Guid, ConnectionHistory?>? history = null,
-		TimeProvider? time = null)
+		TimeProvider? time = null,
+		Func<Guid, string, string?>? metricLabels = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var layout = ReadLayout(data);
 		if (layout == LayoutRings)
 		{
-			return UsageGaugesWidget.BuildView(surface, snapshots, time);
+			return UsageGaugesWidget.BuildView(surface, snapshots, time, metricLabels);
 		}
 
 		if (layout == LayoutGraph)
 		{
-			return UsageGraphWidget.BuildView(surface, snapshots, history ?? (_ => null), time);
+			return UsageGraphWidget.BuildView(surface, snapshots, history ?? (_ => null), time, metricLabels);
 		}
 
 		var appearance = UiWidgetAppearance.Read(data);
@@ -241,7 +244,7 @@ internal static class UsageBoardWidget
 			!data.TryGetProperty(ShowTotalKey, out var stored) ||
 			stored.ValueKind != JsonValueKind.False;
 
-		var controller = new UsageBoardController(appearance, safeArea, rows, showTotal, snapshots, time);
+		var controller = new UsageBoardController(appearance, safeArea, rows, showTotal, snapshots, time, metricLabels);
 		controller.Update();
 		return controller;
 	}
@@ -260,6 +263,7 @@ internal sealed class UsageBoardController : IUsageWidgetController
 	private readonly IReadOnlyList<RowSelection> _selections;
 	private readonly bool _showTotal;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
+	private readonly Func<Guid, string, string?>? _metricLabels;
 	private readonly TimeProvider _time;
 	private readonly List<RowState> _rows = [];
 	private readonly UiState<bool> _totalVisible = new(false);
@@ -273,7 +277,8 @@ internal sealed class UsageBoardController : IUsageWidgetController
 		IReadOnlyList<RowSelection> selections,
 		bool showTotal,
 		Func<Guid, ConnectionSnapshot?> snapshots,
-		TimeProvider? time = null)
+		TimeProvider? time = null,
+		Func<Guid, string, string?>? metricLabels = null)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
@@ -283,6 +288,7 @@ internal sealed class UsageBoardController : IUsageWidgetController
 		_selections = selections;
 		_showTotal = showTotal;
 		_snapshots = snapshots;
+		_metricLabels = metricLabels;
 		_time = time ?? TimeProvider.System;
 		Root = BuildRoot();
 	}
@@ -301,6 +307,7 @@ internal sealed class UsageBoardController : IUsageWidgetController
 		_totalLabel.Set(string.Empty);
 		_showTotal = false;
 		_snapshots = null;
+		_metricLabels = null;
 		_time = TimeProvider.System;
 		_rows.AddRange(sampleRows);
 		Root = BuildRoot();
@@ -364,10 +371,11 @@ internal sealed class UsageBoardController : IUsageWidgetController
 
 	private void UpdateRow(RowState row, RowSelection selection, ConnectionSnapshot? snapshot)
 	{
+		var label = WidgetChrome.MetricLabel(snapshot, selection.ConnectionId, selection.MetricId, _metricLabels, row.LastLabel);
 		if (snapshot is null)
 		{
 			row.Set(
-				selection.MetricId,
+				label,
 				selection.ConnectionId.ToString("N")[..8],
 				LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfigured()),
 				string.Empty);
@@ -376,15 +384,17 @@ internal sealed class UsageBoardController : IUsageWidgetController
 
 		if (snapshot.Status == ConnectionStatus.NeverFetched)
 		{
-			row.Set(selection.MetricId, snapshot.ConnectionName, LocalizedTexts.Resolve(Strings.Widgets.Tile.Waiting()), string.Empty);
+			row.Set(label, snapshot.ConnectionName, LocalizedTexts.Resolve(Strings.Widgets.Tile.Waiting()), string.Empty);
 			return;
 		}
 
 		if (snapshot.Status == ConnectionStatus.Error)
 		{
 			var failure = UsageText.FailureTitle(snapshot.Failure);
-			var detail = string.IsNullOrEmpty(snapshot.FailureMessage) ? selection.MetricId : snapshot.FailureMessage;
-			row.Set(snapshot.ConnectionName, detail, failure, WidgetChrome.ErrorColor, alertColor: WidgetChrome.ErrorColor);
+			var detail = string.IsNullOrEmpty(snapshot.FailureMessage)
+				? snapshot.ConnectionName
+				: $"{snapshot.ConnectionName} · {snapshot.FailureMessage}";
+			row.Set(label, detail, failure, WidgetChrome.ErrorColor, alertColor: WidgetChrome.ErrorColor);
 			return;
 		}
 
@@ -396,7 +406,7 @@ internal sealed class UsageBoardController : IUsageWidgetController
 				? $"{snapshot.ConnectionName} · {LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale())}"
 				: snapshot.ConnectionName;
 			row.Set(
-				selection.MetricId,
+				label,
 				sub,
 				LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()),
 				string.Empty,
@@ -440,15 +450,21 @@ internal sealed class UsageBoardController : IUsageWidgetController
 
 	private void UpdateTotal()
 	{
-		if (!_showTotal || _selections.Count < 2)
+		if (!_showTotal)
 		{
 			_totalVisible.Set(false);
 			return;
 		}
 
-		var contributions = new List<MetricSnapshot>(_selections.Count);
+		var contributions = new List<MetricSnapshot>();
+		var seen = new HashSet<(Guid ConnectionId, string MetricId)>();
 		foreach (var selection in _selections)
 		{
+			if (!seen.Add((selection.ConnectionId, selection.MetricId)))
+			{
+				continue;
+			}
+
 			var snapshot = _snapshots!(selection.ConnectionId);
 			if (snapshot is not { Status: ConnectionStatus.Ok } ||
 				snapshot.FindMetric(selection.MetricId) is not { } metric ||
@@ -460,6 +476,12 @@ internal sealed class UsageBoardController : IUsageWidgetController
 			}
 
 			contributions.Add(metric);
+		}
+
+		if (contributions.Count < 2)
+		{
+			_totalVisible.Set(false);
+			return;
 		}
 
 		var first = contributions[0];
@@ -676,9 +698,16 @@ internal sealed class UsageBoardController : IUsageWidgetController
 
 		public int Index { get; }
 
+		public string LastLabel { get; private set; } = string.Empty;
+
 		public void Set(string label, string sub, string value, string valueColor, double? barFraction = null, string? barColor = null, string? alertColor = null)
 		{
 			_label.Set(label);
+			if (!string.IsNullOrEmpty(label))
+			{
+				LastLabel = label;
+			}
+
 			_sub.Set(sub);
 			_value.Set(value);
 			_valueColor.Set(valueColor);

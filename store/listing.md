@@ -12,7 +12,7 @@ Track quotas, credits and rate limits from 25 provider adapters on your Macro De
 
 ## Long description
 
-Put every AI limit on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 25 AI
+Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 25 AI
 provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
 page with recorded history.
 
@@ -51,8 +51,9 @@ and get no usage line or projection.
 
 **Only what the provider actually reports**
 
-- No estimates, no burn rate, no pace or runway, no currency conversion and no plan allowances
-  guessed from tier names.
+- The only projection is the labelled dashed Graph line, computed locally from the supplied percentage
+  and documented window length; no other estimates, burn rate, pace, runway, currency conversion or
+  plan allowances are shown.
 - Countdowns are clock differences to the provider's reset time.
 - Amber from 80% used; red at 100% or when the provider reports the limit reached.
 - A transient failure keeps the last successful values only with a clear **Stale** marker and their
@@ -87,8 +88,9 @@ and get no usage line or projection.
   authentication failure, stale data and provider status changes.
 - Actions: refresh usage, export recorded history, open quick links and show the hub.
 - The hub page shows connection status, usage, provider status, model inventory, quick links,
-  read-only credential details and recorded history. **Show AI usage hub** opens a live summary dialog
-  with quick-link buttons; **Export recorded history** opens the JSON as selectable text.
+  connection details (whatever the provider reports, never secrets) and recorded history. **Show AI
+  usage hub** opens a live summary dialog with quick-link buttons; **Export recorded history** opens
+  the JSON as selectable text.
 
 **Requirements**
 

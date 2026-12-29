@@ -54,7 +54,13 @@ internal static class Composition
 			services.GetRequiredService<SnapshotStore>(),
 			services.GetRequiredService<ProviderStatusStore>(),
 			services.GetRequiredService<ILogger>(),
-			services.GetRequiredService<TimeProvider>()));
+			services.GetRequiredService<TimeProvider>(),
+			connectionId =>
+			{
+				var usage = services.GetRequiredService<UsageService>();
+				var connection = usage.Connections.FirstOrDefault(item => item.Id == connectionId);
+				return connection is null ? null : usage.IntervalOf(connection);
+			}));
 
 		return builder.RegisterIntegration(services => new PluginIntegration(
 			services.GetRequiredService<ProviderRegistry>(),

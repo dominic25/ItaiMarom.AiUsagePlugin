@@ -39,13 +39,15 @@ the picker:
   appears only in Rows, and only when every selected row is a fresh supplied amount in the same unit,
   currency, window, scope and direction. Percentages are never added or averaged.
 - **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
-  read-only credential inventory and recorded history with a JSON export window.
+  connection details (whatever the provider reports, never secrets) and recorded history with a JSON
+  export window.
 - **Variables** - ready-to-use eager variables for every connection and documented metric (a number, a
   text form and a status variable), so any Macro Deck widget, template or script can reference them
   directly, plus a browsable catalog for metrics that only appear in a live response. Bound by stable
   resource id (`<connectionGuid>/<metricId>`, `.../text`, `<connectionGuid>/status`).
 - **Alerts and events** - usage threshold, quota reached, limit window reset, credit/key expiry
-  approaching, authentication/entitlement failure, stale data and provider status changed. Events can
+  approaching, authentication/entitlement failure, stale data and provider status changed. Stale-data
+  alerts wait for at least the configured minutes and 2.5 poll intervals of the connection. Events can
   publish to Macro Deck automations and optionally raise a Macro Deck notification.
 - **Actions** - refresh usage (the default short-press action of every widget), export recorded history,
   open quick links and show the hub. There are no prompt, inference, chat or generation actions.
@@ -422,13 +424,16 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
 ## Using the widgets
 
 All widgets use Macro Deck's standard appearance properties (background, label, label color, font,
-accent color) and expose flows. Their default short-press action is **Refresh AI usage**.
+accent color) and expose flows. Their default short-press action is **Refresh AI usage**. Metric
+pickers include both the provider's documented metrics and any extra metrics discovered in the latest
+fetch, such as per-model limits or extra quota buckets, and keep a saved metric selectable if it is
+temporarily not supplied.
 
 The visuals are designed to sit on any Macro Deck theme: text uses theme roles (`primary`, `secondary`,
 `muted`), no background is painted unless you set one, content keeps the tile's safe area so it stays
 clear of rounded corners, and literal colours are reserved for data states (amber for stale, red for
-limit reached or failure). An accent you set paints the ring/bars; without one the reader's own accent
-colour is used.
+limit reached or failure). An accent you set paints the ring/bars; without one, rings use the reader's
+own accent colour and bars use the default blue.
 
 - **AI Usage Hub · Metric:** choose a connection, a metric and a **Display style**.
   - **Ring** (default) renders a ring gauge with the value and qualifier inside ("30%" / "used",
@@ -484,7 +489,8 @@ Picker samples and previews are static and read nothing live.
 The integration page **AI Usage Hub** lists every connection and shows its status, meters, provider
 status (from a built-in verified Statuspage feed for OpenAI, Anthropic, Mistral AI, Groq, Vercel AI
 Gateway and GitHub, or a configured generic status feed; "Unknown" otherwise), models, quick links, read-only
-credential inventory and recorded history. **Show AI usage hub** opens a live summary dialog of the
+connection details (whatever the provider reports, never secrets) and recorded history. **Show AI
+usage hub** opens a live summary dialog of the
 same data with quick-link buttons; **Export recorded history** opens a window with the JSON as
 selectable text; **Open quick links** opens the link buttons for one connection.
 

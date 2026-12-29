@@ -23,7 +23,11 @@ internal static class UsageGaugesWidget
 {
 	public const int MaxItems = 8;
 
-	public static UsageGaugesController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
+	public static UsageGaugesController BuildView(
+		UiSurface surface,
+		Func<Guid, ConnectionSnapshot?> snapshots,
+		TimeProvider? time = null,
+		Func<Guid, string, string?>? metricLabels = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var appearance = UiWidgetAppearance.Read(data);
@@ -44,7 +48,7 @@ internal static class UsageGaugesWidget
 			}
 		}
 
-		var controller = new UsageGaugesController(appearance, safeArea, rows, snapshots, time);
+		var controller = new UsageGaugesController(appearance, safeArea, rows, snapshots, time, metricLabels);
 		controller.Update();
 		return controller;
 	}
@@ -60,6 +64,7 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 	private readonly double _fontScale;
 	private readonly IReadOnlyList<RowSelection> _selections;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
+	private readonly Func<Guid, string, string?>? _metricLabels;
 	private readonly TimeProvider _time;
 	private readonly List<GaugeCell> _cells = [];
 
@@ -68,7 +73,8 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 		UiSize safeArea,
 		IReadOnlyList<RowSelection> selections,
 		Func<Guid, ConnectionSnapshot?> snapshots,
-		TimeProvider? time = null)
+		TimeProvider? time = null,
+		Func<Guid, string, string?>? metricLabels = null)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
@@ -77,6 +83,7 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 		_fontScale = WidgetChrome.FontScale(appearance);
 		_selections = selections;
 		_snapshots = snapshots;
+		_metricLabels = metricLabels;
 		_time = time ?? TimeProvider.System;
 		for (var index = 0; index < selections.Count; index++)
 		{
@@ -95,6 +102,7 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 		_fontScale = WidgetChrome.FontScale(appearance);
 		_selections = [];
 		_snapshots = null;
+		_metricLabels = null;
 		_time = TimeProvider.System;
 		_cells = sampleCells;
 		Root = BuildRoot();
@@ -181,10 +189,11 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 
 	private void UpdateCell(GaugeCell cell, RowSelection selection, ConnectionSnapshot? snapshot)
 	{
+		var label = WidgetChrome.MetricLabel(snapshot, selection.ConnectionId, selection.MetricId, _metricLabels, cell.LastLabel);
 		if (snapshot is null)
 		{
 			cell.Set(
-				selection.MetricId,
+				label,
 				LocalizedTexts.Resolve(Strings.Widgets.Tile.NotConfigured()),
 				string.Empty,
 				string.Empty,
@@ -200,10 +209,10 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 		if (snapshot.Status == ConnectionStatus.NeverFetched)
 		{
 			cell.Set(
-				snapshot.ConnectionName,
+				label,
 				LocalizedTexts.Resolve(Strings.Widgets.Gauges.Waiting()),
 				string.Empty,
-				string.Empty,
+				snapshot.ConnectionName,
 				string.Empty,
 				hasGauge: false,
 				level: 0,
@@ -215,9 +224,11 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 
 		if (snapshot.Status == ConnectionStatus.Error)
 		{
-			var detail = string.IsNullOrEmpty(snapshot.FailureMessage) ? string.Empty : snapshot.FailureMessage;
+			var detail = string.IsNullOrEmpty(snapshot.FailureMessage)
+				? snapshot.ConnectionName
+				: $"{snapshot.ConnectionName} · {snapshot.FailureMessage}";
 			cell.Set(
-				snapshot.ConnectionName,
+				label,
 				UsageText.FailureTitle(snapshot.Failure),
 				string.Empty,
 				detail,
@@ -238,7 +249,7 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 				? LocalizedTexts.Resolve(Strings.Widgets.Usage.LastUpdated(LocalizedText.FromLiteral(UsageText.FormatTimestamp(oldAt))))
 				: string.Empty;
 			cell.Set(
-				selection.MetricId,
+				label,
 				LocalizedTexts.Resolve(Strings.Widgets.Usage.NotSupplied()),
 				stale ? LocalizedTexts.Resolve(Strings.Widgets.Usage.Stale()) : string.Empty,
 				footer,
@@ -427,6 +438,8 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 			_index = index;
 		}
 
+		public string LastLabel { get; private set; } = string.Empty;
+
 		public void Set(
 			string label,
 			string value,
@@ -440,6 +453,11 @@ internal sealed class UsageGaugesController : IUsageWidgetController
 			string? alertColor)
 		{
 			_label.Set(label);
+			if (!string.IsNullOrEmpty(label))
+			{
+				LastLabel = label;
+			}
+
 			_value.Set(value);
 			_qualifier.Set(qualifier);
 			_hasQualifier.Set(!string.IsNullOrEmpty(qualifier));

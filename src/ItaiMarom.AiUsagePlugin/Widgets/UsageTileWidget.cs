@@ -78,7 +78,8 @@ internal static class UsageTileWidget
 
 	public static UiElement BuildConfiguration(
 		UiSurface surface,
-		IReadOnlyList<ProviderConnection> connections)
+		IReadOnlyList<ProviderConnection> connections,
+		Func<Guid, ConnectionSnapshot?>? snapshots = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var connection = new UiState<string>(WidgetData.ReadString(data, ConnectionKey) ?? string.Empty);
@@ -104,7 +105,8 @@ internal static class UsageTileWidget
 			Strings.Widgets.Tile.Config.MetricDescription(),
 			connection,
 			metric,
-			connections);
+			connections,
+			snapshots);
 		metricOptions = metricPicker.OptionsState;
 
 		return new UiWidgetConfiguration

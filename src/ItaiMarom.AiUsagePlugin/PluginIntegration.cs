@@ -244,8 +244,8 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			(reportedId is not null && UiWidgetSurface.IsConfigurationFor(surface, reportedId)))
 		{
 			var root = widgetTypeId == UsageTileWidget.TypeId
-				? UsageTileWidget.BuildConfiguration(surface, _usage.Connections)
-				: UsageBoardWidget.BuildConfiguration(surface, _usage.Connections);
+				? UsageTileWidget.BuildConfiguration(surface, _usage.Connections, _snapshots.Get)
+				: UsageBoardWidget.BuildConfiguration(surface, _usage.Connections, _snapshots.Get);
 			return Task.FromResult<IUiSession?>(new UsageWidgetSession(new UiView(surface, root)));
 		}
 
@@ -303,7 +303,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	{
 		var controller = widgetTypeId == UsageTileWidget.TypeId
 			? UsageTileWidget.BuildView(surface, _snapshots.Get, _time)
-			: UsageBoardWidget.BuildView(surface, _snapshots.Get, _history.Get, _time);
+			: UsageBoardWidget.BuildView(surface, _snapshots.Get, _history.Get, _time, StaticMetricLabel);
 		var view = new UiView(surface, controller.Root);
 		Action<Guid> onSnapshots = _ => controller.Update();
 		Action<Guid> onHistory = _ => controller.Update();
@@ -317,6 +317,15 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			],
 			controller.Update,
 			TimeSpan.FromSeconds(30));
+	}
+
+	private string? StaticMetricLabel(Guid connectionId, string metricId)
+	{
+		var connection = _usage.Connections.FirstOrDefault(item => item.Id == connectionId);
+		return connection is null
+			? null
+			: MetricCatalogue.Static(connection)
+				.FirstOrDefault(metric => string.Equals(metric.Id, metricId, StringComparison.Ordinal))?.Label;
 	}
 
 	private string? ResolveWidgetType(UiSurface surface)

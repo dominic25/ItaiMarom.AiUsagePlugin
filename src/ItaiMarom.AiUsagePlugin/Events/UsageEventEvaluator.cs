@@ -35,6 +35,7 @@ internal sealed class UsageEventEvaluator
 	private readonly ProviderStatusStore _statuses;
 	private readonly ILogger _logger;
 	private readonly TimeProvider _time;
+	private readonly Func<Guid, TimeSpan?>? _pollIntervals;
 	private readonly ConcurrentDictionary<string, BindingState> _states = new(StringComparer.Ordinal);
 
 	private IEventPublisher? _publisher;
@@ -47,12 +48,14 @@ internal sealed class UsageEventEvaluator
 		SnapshotStore snapshots,
 		ProviderStatusStore statuses,
 		ILogger logger,
-		TimeProvider time)
+		TimeProvider time,
+		Func<Guid, TimeSpan?>? pollIntervals = null)
 	{
 		_snapshots = snapshots;
 		_statuses = statuses;
 		_logger = logger.ForContext<UsageEventEvaluator>();
 		_time = time;
+		_pollIntervals = pollIntervals;
 	}
 
 	public void Attach(IEventPublisher? publisher, IUserNotifier? notifier)
@@ -422,12 +425,24 @@ internal sealed class UsageEventEvaluator
 
 	private void EvaluateStaleData(IEventPublisher publisher, EventBinding binding, BindingState state, DateTimeOffset now)
 	{
-		var after = TimeSpan.FromMinutes(Math.Max(1, Number(binding, UsageEvents.AfterMinutesParameter) ?? 30));
+		var baseAfter = TimeSpan.FromMinutes(Math.Max(1, Number(binding, UsageEvents.AfterMinutesParameter) ?? 30));
 		foreach (var snapshot in SnapshotsFor(binding))
 		{
 			if (snapshot.FetchedAt is not { } fetchedAt)
 			{
 				continue;
+			}
+
+			var after = baseAfter;
+			if (_pollIntervals?.Invoke(snapshot.ConnectionId) is { TotalSeconds: > 0 } poll)
+			{
+				// A connection polling slower than the configured threshold is healthy between polls;
+				// wait for at least 2.5 poll intervals before calling its data stale.
+				var pollAllowance = TimeSpan.FromTicks((long)(poll.Ticks * 2.5));
+				if (pollAllowance > after)
+				{
+					after = pollAllowance;
+				}
 			}
 
 			var connectionState = state.For(snapshot.ConnectionId);

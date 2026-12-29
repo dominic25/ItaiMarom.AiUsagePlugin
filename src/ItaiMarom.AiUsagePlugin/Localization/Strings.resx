@@ -791,7 +791,7 @@
     <value>After (minutes)</value>
   </data>
   <data name="Events.StaleData.AfterMinutesDescription" xml:space="preserve">
-    <value>Fire when the last successful fetch is this many minutes old.</value>
+    <value>Fire when the last successful fetch is at least this many minutes old; slow connections wait for at least 2.5 poll intervals.</value>
   </data>
   <data name="Events.StaleData.Notification" xml:space="preserve">
     <value>{connectionName} · no fresh data for {minutes} minutes (last success {when})</value>
@@ -1076,7 +1076,7 @@
     <value>Recorded history</value>
   </data>
   <data name="Page.HistorySummary" xml:space="preserve">
-    <value>{samples} recorded samples across {metrics} metric(s). This is plugin-recorded history, not provider-reported history.</value>
+    <value>Samples recorded: {samples} · Metrics: {metrics}. This is plugin-recorded history, not provider-reported history.</value>
   </data>
   <data name="Page.IncidentLine" xml:space="preserve">
     <value>{name} · {status}</value>
@@ -1102,11 +1102,17 @@
   <data name="Page.ModelInputPrice" xml:space="preserve">
     <value>input {price} {currency}/1M tokens</value>
   </data>
+  <data name="Page.ModelInputPriceNoCurrency" xml:space="preserve">
+    <value>input {price}/1M tokens</value>
+  </data>
   <data name="Page.ModelOutput" xml:space="preserve">
     <value>output {value}</value>
   </data>
   <data name="Page.ModelOutputPrice" xml:space="preserve">
     <value>output {price} {currency}/1M tokens</value>
+  </data>
+  <data name="Page.ModelOutputPriceNoCurrency" xml:space="preserve">
+    <value>output {price}/1M tokens</value>
   </data>
   <data name="Page.ModelsError" xml:space="preserve">
     <value>The model list could not be read: {detail}</value>
@@ -1118,10 +1124,10 @@
     <value>No model list has been fetched yet.</value>
   </data>
   <data name="Page.ModelsSummary" xml:space="preserve">
-    <value>{count} models · fetched {when} ({age})</value>
+    <value>Models: {count} · fetched {when} ({age})</value>
   </data>
   <data name="Page.ModelsSummaryTruncated" xml:space="preserve">
-    <value>{count} models · showing the first 24 · fetched {when} ({age})</value>
+    <value>Models: {count} · showing the first 24 · fetched {when} ({age})</value>
   </data>
   <data name="Page.ModelsUnavailable" xml:space="preserve">
     <value>Models are not read while the connection is in error.</value>
@@ -1723,6 +1729,9 @@
   <data name="Widgets.Board.TotalSub" xml:space="preserve">
     <value>Computed sum of {count} selected rows</value>
   </data>
+  <data name="Widgets.Picker.LastKnown" xml:space="preserve">
+    <value>{metric} (not currently supplied)</value>
+  </data>
   <data name="Widgets.Common.None" xml:space="preserve">
     <value>None</value>
   </data>
@@ -1791,6 +1800,9 @@
   </data>
   <data name="Widgets.Graph.Empty" xml:space="preserve">
     <value>No metrics yet. Add items in the widget settings.</value>
+  </data>
+  <data name="Widgets.Graph.Failed" xml:space="preserve">
+    <value>The last fetch failed</value>
   </data>
   <data name="Widgets.Graph.NoPercent" xml:space="preserve">
     <value>No usage percentage to chart</value>

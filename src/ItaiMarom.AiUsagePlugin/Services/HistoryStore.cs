@@ -13,7 +13,15 @@ internal sealed record HistorySample(
 	decimal? PercentUsed,
 	bool LimitReached);
 
-internal sealed record MetricHistory(string Id, string Label, string Unit, IReadOnlyList<HistorySample> Samples);
+internal sealed record MetricHistory(
+	string Id,
+	string Label,
+	string Unit,
+	IReadOnlyList<HistorySample> Samples,
+	MetricDirection Direction = MetricDirection.Used,
+	string? WindowLabel = null,
+	string? Scope = null,
+	string? Currency = null);
 
 internal sealed record ConnectionHistory(Guid ConnectionId, IReadOnlyList<MetricHistory> Metrics);
 
@@ -120,7 +128,7 @@ internal sealed class HistoryStore : IDisposable
 					metric.Value,
 					metric.Limit,
 					metric.PercentUsed,
-					metric.LimitReached));
+					metric.LimitReached), metric.Direction, metric.WindowLabel, metric.Scope, metric.Currency);
 			}
 
 			record.Trim();
@@ -264,6 +272,10 @@ internal sealed class HistoryStore : IDisposable
 							Id = metric.Id,
 							Label = metric.Label,
 							Unit = metric.Unit,
+							Direction = metric.Direction == MetricDirection.Remaining ? "remaining" : "used",
+							Window = metric.WindowLabel,
+							Scope = metric.Scope,
+							Currency = metric.Currency,
 							Samples =
 							[
 								.. metric.Samples.Select(sample => new HistoryExportSample
@@ -332,11 +344,14 @@ internal sealed class HistoryStore : IDisposable
 
 				var label = pair.Value.Label ?? pair.Key;
 				var unit = pair.Value.Unit ?? string.Empty;
+				var direction = Enum.TryParse<MetricDirection>(pair.Value.Direction, ignoreCase: true, out var parsedDirection)
+					? parsedDirection
+					: MetricDirection.Used;
 				foreach (var sample in (pair.Value.Samples ?? []).TakeLast(MaxSamplesPerMetric))
 				{
 					if (sample?.FetchedAt is { } at)
 					{
-						record.Add(pair.Key, label, unit, new HistorySample(at, sample.Value, sample.Limit, sample.PercentUsed, sample.LimitReached ?? false));
+						record.Add(pair.Key, label, unit, new HistorySample(at, sample.Value, sample.Limit, sample.PercentUsed, sample.LimitReached ?? false), direction, pair.Value.Window, pair.Value.Scope, pair.Value.Currency);
 					}
 				}
 			}
@@ -367,6 +382,10 @@ internal sealed class HistoryStore : IDisposable
 				{
 					Label = metric.Label,
 					Unit = metric.Unit,
+					Direction = metric.Direction == MetricDirection.Remaining ? "remaining" : "used",
+					Window = metric.WindowLabel,
+					Scope = metric.Scope,
+					Currency = metric.Currency,
 					Samples =
 					[
 						.. metric.Samples.Select(sample => (StoredSample?)new StoredSample
@@ -406,7 +425,7 @@ internal sealed class HistoryStore : IDisposable
 	{
 		private readonly Dictionary<string, MetricRecord> _metrics = new(StringComparer.Ordinal);
 
-		public void Add(string id, string label, string unit, HistorySample sample)
+		public void Add(string id, string label, string unit, HistorySample sample, MetricDirection direction, string? window, string? scope, string? currency)
 		{
 			if (!_metrics.TryGetValue(id, out var metric))
 			{
@@ -421,6 +440,10 @@ internal sealed class HistoryStore : IDisposable
 
 			metric.Label = label;
 			metric.Unit = unit;
+			metric.Direction = direction;
+			metric.Window = window;
+			metric.Scope = scope;
+			metric.Currency = currency;
 			metric.Samples.Add(sample);
 		}
 
@@ -457,7 +480,15 @@ internal sealed class HistoryStore : IDisposable
 			[
 				.. _metrics
 					.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-					.Select(pair => new MetricHistory(pair.Key, pair.Value.Label, pair.Value.Unit, [.. pair.Value.Samples]))
+					.Select(pair => new MetricHistory(
+						pair.Key,
+						pair.Value.Label,
+						pair.Value.Unit,
+						[.. pair.Value.Samples],
+						pair.Value.Direction,
+						pair.Value.Window,
+						pair.Value.Scope,
+						pair.Value.Currency))
 			];
 		}
 	}
@@ -467,6 +498,14 @@ internal sealed class HistoryStore : IDisposable
 		public string Label { get; set; } = string.Empty;
 
 		public string Unit { get; set; } = string.Empty;
+
+		public MetricDirection Direction { get; set; } = MetricDirection.Used;
+
+		public string? Window { get; set; }
+
+		public string? Scope { get; set; }
+
+		public string? Currency { get; set; }
 
 		public List<HistorySample> Samples { get; } = [];
 	}
@@ -485,6 +524,14 @@ internal sealed class HistoryStore : IDisposable
 		public string? Label { get; set; }
 
 		public string? Unit { get; set; }
+
+		public string? Direction { get; set; }
+
+		public string? Window { get; set; }
+
+		public string? Scope { get; set; }
+
+		public string? Currency { get; set; }
 
 		public List<StoredSample?>? Samples { get; set; }
 	}
@@ -529,6 +576,14 @@ internal sealed class HistoryStore : IDisposable
 		public string Label { get; set; } = string.Empty;
 
 		public string Unit { get; set; } = string.Empty;
+
+		public string Direction { get; set; } = "used";
+
+		public string? Window { get; set; }
+
+		public string? Scope { get; set; }
+
+		public string? Currency { get; set; }
 
 		public List<HistoryExportSample> Samples { get; set; } = [];
 	}

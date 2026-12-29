@@ -46,7 +46,8 @@ internal static class UsageGraphWidget
 		UiSurface surface,
 		Func<Guid, ConnectionSnapshot?> snapshots,
 		Func<Guid, ConnectionHistory?> history,
-		TimeProvider? time = null)
+		TimeProvider? time = null,
+		Func<Guid, string, string?>? metricLabels = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var appearance = UiWidgetAppearance.Read(data);
@@ -67,7 +68,7 @@ internal static class UsageGraphWidget
 			}
 		}
 
-		var controller = new UsageGraphController(appearance, safeArea, rows, snapshots, history, time);
+		var controller = new UsageGraphController(appearance, safeArea, rows, snapshots, history, time, metricLabels);
 		controller.Update();
 		return controller;
 	}
@@ -83,6 +84,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 	private readonly IReadOnlyList<RowSelection> _selections;
 	private readonly Func<Guid, ConnectionSnapshot?>? _snapshots;
 	private readonly Func<Guid, ConnectionHistory?>? _history;
+	private readonly Func<Guid, string, string?>? _metricLabels;
 	private readonly TimeProvider _time;
 	private readonly List<GraphSeries> _series = [];
 	private readonly UiState<string> _placeholder = new(string.Empty);
@@ -93,7 +95,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		IReadOnlyList<RowSelection> selections,
 		Func<Guid, ConnectionSnapshot?> snapshots,
 		Func<Guid, ConnectionHistory?> history,
-		TimeProvider? time = null)
+		TimeProvider? time = null,
+		Func<Guid, string, string?>? metricLabels = null)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
@@ -102,6 +105,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		_selections = selections;
 		_snapshots = snapshots;
 		_history = history;
+		_metricLabels = metricLabels;
 		_time = time ?? TimeProvider.System;
 		for (var index = 0; index < selections.Count; index++)
 		{
@@ -120,6 +124,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		_selections = [];
 		_snapshots = null;
 		_history = null;
+		_metricLabels = null;
 		_time = TimeProvider.System;
 		_series = sampleSeries;
 		Root = BuildRoot();
@@ -184,6 +189,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		var anyPath = false;
 		var anyPercent = false;
 		var anyWindow = false;
+		var anyWaiting = false;
+		var anyFailed = false;
 		for (var index = 0; index < _selections.Count; index++)
 		{
 			var selection = _selections[index];
@@ -192,50 +199,58 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			anyPath |= result.HasPath;
 			anyPercent |= result.HasPercent;
 			anyWindow |= result.HasWindow;
+			anyWaiting |= result.Waiting;
+			anyFailed |= result.Failed;
 		}
 
 		_placeholder.Set(anyPath
 			? string.Empty
-			: !anyPercent
-				? LocalizedTexts.Resolve(Strings.Widgets.Graph.NoPercent())
-				: !anyWindow
-					? LocalizedTexts.Resolve(Strings.Widgets.Graph.NoWindow())
-					: LocalizedTexts.Resolve(Strings.Widgets.Graph.Collecting()));
+			: anyFailed
+				? LocalizedTexts.Resolve(Strings.Widgets.Graph.Failed())
+				: anyWaiting
+					? LocalizedTexts.Resolve(Strings.Widgets.Tile.Waiting())
+					: !anyPercent
+						? LocalizedTexts.Resolve(Strings.Widgets.Graph.NoPercent())
+						: !anyWindow
+							? LocalizedTexts.Resolve(Strings.Widgets.Graph.NoWindow())
+							: LocalizedTexts.Resolve(Strings.Widgets.Graph.Collecting()));
 	}
 
 	public void Dispose()
 	{
 	}
 
-	private static (bool HasPath, bool HasPercent, bool HasWindow) UpdateSeries(
+	private (bool HasPath, bool HasPercent, bool HasWindow, bool Waiting, bool Failed) UpdateSeries(
 		GraphSeries series,
 		RowSelection selection,
 		ConnectionSnapshot? snapshot,
 		ConnectionHistory? history,
 		DateTimeOffset now)
 	{
+		var label = WidgetChrome.MetricLabel(snapshot, selection.ConnectionId, selection.MetricId, _metricLabels, series.LastLabel);
+		series.SetLabel(label);
 		if (snapshot is null)
 		{
-			series.Clear(Text(Strings.Widgets.Tile.NotConfigured()), string.Empty);
-			return (false, false, false);
+			series.Clear($"{label}: {Text(Strings.Widgets.Tile.NotConfigured())}", string.Empty);
+			return (false, false, false, false, false);
 		}
 
 		if (snapshot.Status == ConnectionStatus.NeverFetched)
 		{
-			series.Clear($"{snapshot.ConnectionName} · {Text(Strings.Widgets.Tile.Waiting())}", string.Empty);
-			return (false, false, false);
+			series.Clear($"{label}: {Text(Strings.Widgets.Tile.Waiting())} · {snapshot.ConnectionName}", string.Empty);
+			return (false, false, false, true, false);
 		}
 
 		if (snapshot.Status == ConnectionStatus.Error)
 		{
-			var line = $"{selection.MetricId}: {UsageText.FailureTitle(snapshot.Failure)}";
+			var line = $"{label} · {snapshot.ConnectionName}: {UsageText.FailureTitle(snapshot.Failure)}";
 			if (!string.IsNullOrWhiteSpace(snapshot.FailureMessage))
 			{
 				line += " · " + snapshot.FailureMessage;
 			}
 
 			series.Clear(line, WidgetChrome.ErrorColor);
-			return (false, false, false);
+			return (false, false, false, false, true);
 		}
 
 		var stale = snapshot.Status == ConnectionStatus.Stale;
@@ -243,12 +258,13 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		if (metric is null)
 		{
 			var line = stale
-				? $"{selection.MetricId}: {Text(Strings.Widgets.Usage.NotSupplied())} · {Text(Strings.Widgets.Usage.Stale())}"
-				: $"{selection.MetricId}: {Text(Strings.Widgets.Usage.NotSupplied())}";
+				? $"{label}: {Text(Strings.Widgets.Usage.NotSupplied())} · {Text(Strings.Widgets.Usage.Stale())}"
+				: $"{label}: {Text(Strings.Widgets.Usage.NotSupplied())}";
 			series.Clear(line, stale ? WidgetChrome.WarningColor : string.Empty);
-			return (false, false, false);
+			return (false, false, false, false, false);
 		}
 
+		series.SetLabel(metric.Label);
 		var currentPercent = CurrentPercent(metric);
 		var historyPercentages = HistoryPercentages(metric, history);
 		var hasPercent = currentPercent is not null || historyPercentages.Count > 0;
@@ -259,7 +275,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		if (window is not { } windowValue)
 		{
 			series.Clear(legend + " · " + Text(Strings.Widgets.Graph.NoWindow()), string.Empty);
-			return (false, hasPercent, false);
+			return (false, hasPercent, false, false, false);
 		}
 
 		var (start, end) = windowValue;
@@ -344,7 +360,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 		series.SetPaths(historyPath, projectionPath);
 		series.SetLegend(legend, color);
-		return (historyPath.Length > 0 || projectionPath.Length > 0, hasPercent, true);
+		return (historyPath.Length > 0 || projectionPath.Length > 0, hasPercent, true, false, false);
 	}
 
 	private static (DateTimeOffset Start, DateTimeOffset End)? WindowOf(MetricSnapshot metric)
@@ -549,6 +565,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			]
 		};
 
+		var compactLegend = count > 4;
 		var legendRows = new List<UiElement>();
 		foreach (var series in _series)
 		{
@@ -578,8 +595,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 						Role = UiValue.Of(UiComponentTextRoles.Primary),
 						Color = UiValue.Optional(() => series.LegendColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>()),
 						Fill = UiValue.Of(true),
-						MaxLines = UiValue.Of(2),
-						Wrap = UiValue.Of(true),
+						MaxLines = UiValue.Of(compactLegend ? 1 : 2),
+						Wrap = UiValue.Of(!compactLegend),
 						FontFace = _fontFace
 					}
 				]
@@ -813,6 +830,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 		public string Color { get; }
 
+		public string LastLabel { get; private set; } = string.Empty;
+
 		public UiState<string> LinePath { get; } = new(string.Empty);
 
 		public UiState<string> ProjectionPath { get; } = new(string.Empty);
@@ -820,6 +839,14 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		public UiState<string> Legend { get; } = new(string.Empty);
 
 		public UiState<string> LegendColor { get; } = new(string.Empty);
+
+		public void SetLabel(string label)
+		{
+			if (!string.IsNullOrEmpty(label))
+			{
+				LastLabel = label;
+			}
+		}
 
 		public void SetPaths(string linePath, string projectionPath)
 		{

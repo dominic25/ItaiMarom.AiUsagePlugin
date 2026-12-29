@@ -2,6 +2,7 @@ using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Services;
 using ItaiMarom.AiUsagePlugin.Widgets;
+using MacroDeck.Localization;
 using MacroDeck.Ui.Model.Nodes;
 using MacroDeck.Ui.Model.Surfaces;
 using MacroDeck.Ui.Runtime;
@@ -341,6 +342,34 @@ public sealed class UsageTileWidgetTests
 	}
 
 	[Test]
+	public void Metric_picker_merges_live_metrics_and_keeps_a_saved_metric_that_is_not_currently_supplied()
+	{
+		var connection = Fixtures.OpenCode(_connectionId, "My Go");
+		var snapshot = Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok,
+			Fixtures.PercentMetric("rolling", "Rolling limit", percent: 10),
+			Fixtures.PercentMetric("weekly.opus", "Weekly Opus", percent: 20));
+		var options = WidgetPickers.LoadMetricOptions(
+			[connection],
+			connection.Id.ToString("D"),
+			"saved.only",
+			connection.Id.ToString("D"),
+			id => id == connection.Id ? snapshot : null,
+			null);
+
+		var values = options.Select(option => option.Value).ToList();
+		var saved = options.Single(option => option.Value == "saved.only");
+		Assert.Multiple(() =>
+		{
+			Assert.That(values, Does.Contain("rolling"), "live snapshot metric");
+			Assert.That(values, Does.Contain("weekly.opus"), "live-only metric");
+			Assert.That(values, Does.Contain("weekly"), "static metric missing from the snapshot is still offered");
+			Assert.That(values, Does.Contain("monthly"), "static metric missing from the snapshot is still offered");
+			Assert.That(values, Does.Contain("saved.only"), "saved metric is preserved");
+			Assert.That(LocalizedTexts.Resolve(saved.Label!), Is.EqualTo("saved.only (not currently supplied)"));
+		});
+	}
+
+	[Test]
 	public void The_tile_configuration_offers_connection_and_metric_pickers_and_appearance()
 	{
 		var connections = new List<ProviderConnection> { Fixtures.OpenCode(_connectionId, "My Go") };
@@ -425,6 +454,37 @@ public sealed class UsageBoardWidgetTests
 			Assert.That(texts, Has.Some.EqualTo("Selected total (computed)"));
 			Assert.That(texts, Has.Some.EqualTo("Computed sum of 2 selected rows"));
 			Assert.That(texts, Has.Some.EqualTo("30 USD used"));
+		});
+	}
+
+	[Test]
+	public void Duplicate_rows_do_not_double_count_the_computed_total()
+	{
+		var surface = WidgetSurface(new
+		{
+			row1Connection = _a.ToString("D"),
+			row1Metric = "spend",
+			row2Connection = _a.ToString("D"),
+			row2Metric = "spend",
+			row3Connection = _b.ToString("D"),
+			row3Metric = "spend",
+			showTotal = true
+		});
+		var snapshots = new Dictionary<Guid, ConnectionSnapshot>
+		{
+			[_a] = Snapshot(_a, ConnectionStatus.Ok, Fixtures.AmountMetric("spend", 10m, 100m)),
+			[_b] = Snapshot(_b, ConnectionStatus.Ok, Fixtures.AmountMetric("spend", 20m, 200m))
+		};
+		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id));
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = UiText.All(view.Tree.Root);
+		Assert.Multiple(() =>
+		{
+			Assert.That(texts, Has.Some.EqualTo("Selected total (computed)"));
+			Assert.That(texts, Has.Some.EqualTo("Computed sum of 2 selected rows"));
+			Assert.That(texts, Has.Some.EqualTo("30 USD used"));
+			Assert.That(texts, Has.None.EqualTo("40 USD used"));
 		});
 	}
 
@@ -532,13 +592,18 @@ public sealed class UsageBoardWidgetTests
 				AttemptedAt = DateTimeOffset.UtcNow
 			}
 		};
-		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id));
+		var controller = UsageBoardWidget.BuildView(
+			surface,
+			id => snapshots.GetValueOrDefault(id),
+			metricLabels: (_, metricId) => $"Configured {metricId}");
 		using var view = new UiView(surface, controller.Root);
 
 		var texts = UiText.All(view.Tree.Root);
 		Assert.Multiple(() =>
 		{
 			Assert.That(texts, Has.Some.EqualTo("Not entitled"));
+			Assert.That(texts, Has.Some.EqualTo("Configured spend"), "a failed row keeps its metric identity");
+			Assert.That(texts, Has.Some.EqualTo("Account B"), "the connection stays in the sub-line when there is no failure detail");
 			Assert.That(texts, Has.None.EqualTo("20 USD used"));
 		});
 	}

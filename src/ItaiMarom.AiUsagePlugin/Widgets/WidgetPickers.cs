@@ -54,10 +54,13 @@ internal static class WidgetPickers
 		LocalizedText description,
 		UiState<string> connection,
 		UiState<string> metric,
-		IReadOnlyList<ProviderConnection> connections)
+		IReadOnlyList<ProviderConnection> connections,
+		Func<Guid, ConnectionSnapshot?>? snapshots = null)
 	{
+		var initialConnection = connection.Peek();
+		var savedMetric = metric.Peek();
 		var options = new UiOptionsState(UiOptionSource.From((query, _) =>
-			Task.FromResult(LoadMetricOptions(connections, connection.Peek(), query.Filter))));
+			Task.FromResult(LoadMetricOptions(connections, connection.Peek(), savedMetric, initialConnection, snapshots, query.Filter))));
 		options.Reload();
 
 		return new UiDynamicChoiceInput
@@ -93,9 +96,12 @@ internal static class WidgetPickers
 		return options;
 	}
 
-	private static IReadOnlyList<UiOption> LoadMetricOptions(
+	internal static IReadOnlyList<UiOption> LoadMetricOptions(
 		IReadOnlyList<ProviderConnection> connections,
 		string connectionId,
+		string savedMetric,
+		string initialConnection,
+		Func<Guid, ConnectionSnapshot?>? snapshots,
 		string? filter)
 	{
 		var selected = Guid.TryParse(connectionId, out var id)
@@ -108,7 +114,39 @@ internal static class WidgetPickers
 
 		if (selected is not null)
 		{
-			foreach (var metric in MetricCatalogue.Known(selected, null))
+			// Merge the latest snapshot's metrics (including live-only metrics the adapter documents only
+			// in its response) with the static catalogue, and keep a saved metric visible if it currently
+			// has no supplier so editing a widget never clears it.
+			var metrics = new List<KnownMetric>();
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var metric in MetricCatalogue.Known(selected, snapshots?.Invoke(selected.Id)))
+			{
+				if (seen.Add(metric.Id))
+				{
+					metrics.Add(metric);
+				}
+			}
+
+			foreach (var metric in MetricCatalogue.Static(selected))
+			{
+				if (seen.Add(metric.Id))
+				{
+					metrics.Add(metric);
+				}
+			}
+
+			if (!string.IsNullOrEmpty(savedMetric) &&
+				string.Equals(connectionId, initialConnection, StringComparison.OrdinalIgnoreCase) &&
+				seen.Add(savedMetric))
+			{
+				metrics.Add(new KnownMetric(
+					savedMetric,
+					LocalizedTexts.Resolve(Strings.Widgets.Picker.LastKnown(LocalizedText.FromLiteral(savedMetric))),
+					string.Empty,
+					false));
+			}
+
+			foreach (var metric in metrics)
 			{
 				options.Add(new UiOption
 				{

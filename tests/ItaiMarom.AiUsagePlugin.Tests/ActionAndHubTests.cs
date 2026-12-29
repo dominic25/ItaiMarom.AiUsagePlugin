@@ -344,13 +344,13 @@ public sealed class HubControllerTests
 			Assert.That(texts, Has.Some.EqualTo("My Go"));
 			Assert.That(texts, Has.Some.EqualTo("30% used"));
 			Assert.That(texts, Has.Some.EqualTo("API key: go-...123 · label"));
-			Assert.That(texts, Has.Some.Contains("1 models"));
+			Assert.That(texts, Has.Some.Contains("Models: 1"));
 			Assert.That(texts, Has.Some.Contains("Model One"));
 			Assert.That(texts, Has.Some.Contains("context 128000"));
 			Assert.That(texts, Has.Some.Contains("Go: 100"));
 			Assert.That(texts, Has.Some.Contains("Minor incident: Elevated errors"));
 			Assert.That(texts, Has.Some.Contains("API · investigating"));
-			Assert.That(texts, Has.Some.Contains("1 recorded samples"));
+			Assert.That(texts, Has.Some.Contains("Samples recorded: 1"));
 			Assert.That(texts, Has.Some.Contains("Read-only:"));
 		});
 		Assert.That(controller.Links.Values.Select(uri => uri.ToString()), Does.Contain("https://opencode.ai/console"));

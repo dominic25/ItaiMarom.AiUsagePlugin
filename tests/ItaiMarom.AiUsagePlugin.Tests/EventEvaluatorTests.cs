@@ -46,14 +46,14 @@ public sealed class EventEvaluatorTests
 
 	private sealed class Fixture
 	{
-		public Fixture()
+		public Fixture(Func<Guid, TimeSpan?>? pollIntervals = null)
 		{
 			Snapshots = new SnapshotStore();
 			Statuses = new ProviderStatusStore();
 			Publisher = new FakeEventPublisher();
 			Notifier = new FakeUserNotifier();
 			Time = new ManualTimeProvider(_t0);
-			Evaluator = new UsageEventEvaluator(Snapshots, Statuses, new LoggerConfiguration().CreateLogger(), Time);
+			Evaluator = new UsageEventEvaluator(Snapshots, Statuses, new LoggerConfiguration().CreateLogger(), Time, pollIntervals);
 			Evaluator.Attach(Publisher, Notifier);
 		}
 
@@ -389,6 +389,25 @@ public sealed class EventEvaluatorTests
 		fixture.Time.Advance(TimeSpan.FromMinutes(31));
 		await fixture.EvaluateAsync();
 		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(2));
+	}
+
+	[Test]
+	public async Task Stale_data_waits_for_slow_poll_intervals_before_firing()
+	{
+		var fixture = new Fixture(_ => TimeSpan.FromHours(1));
+		fixture.Bind(Binding(
+			UsageEvents.StaleDataId,
+			(UsageEvents.ConnectionParameter, _connectionId.ToString("D")),
+			(UsageEvents.AfterMinutesParameter, 30d)));
+
+		fixture.Snapshots.Set(Ok(Fixtures.PercentMetric()));
+		fixture.Time.Advance(TimeSpan.FromMinutes(35));
+		await fixture.EvaluateAsync();
+		Assert.That(fixture.Publisher.Published, Is.Empty, "35 minutes is below 2.5 hours of poll interval");
+
+		fixture.Time.Advance(TimeSpan.FromMinutes(120));
+		await fixture.EvaluateAsync();
+		Assert.That(fixture.Publisher.Published, Has.Count.EqualTo(1), "155 minutes exceeds 2.5 hours of poll interval");
 	}
 
 	[Test]

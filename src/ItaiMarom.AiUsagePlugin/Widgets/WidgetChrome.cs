@@ -1,3 +1,4 @@
+using ItaiMarom.AiUsagePlugin.Domain;
 using MacroDeck.Ui.Components;
 using MacroDeck.Ui.Config;
 using MacroDeck.Ui.Dsl;
@@ -42,6 +43,30 @@ internal static class WidgetChrome
 	public static string? AccentOverride(UiWidgetAppearanceValues appearance)
 	{
 		return string.IsNullOrWhiteSpace(appearance.AccentColor) ? null : appearance.AccentColor;
+	}
+
+	/// <summary>
+	/// A metric's display label even when the snapshot has no metric (waiting, error or missing):
+	/// prefer the live metric label, then the provider's static catalogue, then the last shown label.
+	/// </summary>
+	public static string MetricLabel(
+		ConnectionSnapshot? snapshot,
+		Guid connectionId,
+		string metricId,
+		Func<Guid, string, string?>? staticLabels,
+		string? lastKnown)
+	{
+		if (snapshot?.FindMetric(metricId) is { } metric && !string.IsNullOrWhiteSpace(metric.Label))
+		{
+			return metric.Label;
+		}
+
+		if (staticLabels?.Invoke(connectionId, metricId) is { Length: > 0 } configured)
+		{
+			return configured;
+		}
+
+		return !string.IsNullOrWhiteSpace(lastKnown) ? lastKnown : metricId;
 	}
 
 	/// <summary>Paints the user's background only when they chose one; otherwise the reader's surface shows.</summary>
