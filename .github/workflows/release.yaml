@@ -16,4 +16,7 @@ jobs:
       # Pinned to the SDK version; the workflow default resolves the CLI by SemVer order and can pick
       # an older preview.
       cli-version: 3.0.5
+      # macos-latest currently maps to the macOS 26 arm64 image, whose hosted runner pool is heavily
+      # capacity-constrained; the macOS 15 arm64 image runs the same osx-arm64 build and stub host.
+      runners: '{"osx-arm64":"macos-15"}'
       changelog: ${{ github.event.release.body }}
