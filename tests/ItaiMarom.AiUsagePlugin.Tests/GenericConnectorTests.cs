@@ -12,7 +12,7 @@ public sealed class JsonPathTests
 {
 	private static JsonElement Parse(string json)
 	{
-		return JsonDocument.Parse(json).RootElement.Clone();
+		return JsonElement.Parse(json);
 	}
 
 	[Test]
@@ -53,7 +53,7 @@ public sealed class GenericMappingTests
 {
 	private static JsonElement Parse(string json)
 	{
-		return JsonDocument.Parse(json).RootElement.Clone();
+		return JsonElement.Parse(json);
 	}
 
 	[Test]

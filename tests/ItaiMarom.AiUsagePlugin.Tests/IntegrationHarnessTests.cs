@@ -111,7 +111,7 @@ public sealed class IntegrationHarnessTests
 			{
 				Metrics = [Fixtures.PercentMetric(percent: 77), snapshot.Metrics[1], snapshot.Metrics[2]]
 			});
-			await Task.WhenAny(changed.Task, Task.Delay(TimeSpan.FromSeconds(2)));
+			await changed.Task.WaitAsync(TimeSpan.FromSeconds(2));
 			Assert.That(UiText.All(session.BuildTree().Root), Has.Some.EqualTo("77%"));
 			Assert.That(session.DrainPatches(), Is.Not.Empty);
 		}
