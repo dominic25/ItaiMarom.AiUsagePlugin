@@ -17,16 +17,20 @@ using MacroDeck.Ui.Widgets;
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
-/// Usage Tile: one metric from one connection. A ring is drawn only when the provider supplied a percentage
-/// or a used value with a limit; an error replaces the number, and a stale value keeps an explicit stale
-/// marker with its timestamp. Colours come from the theme's text roles unless the appearance sets an accent
-/// or the reading is a data state (stale, limit reached, failure).
+/// AI Usage Hub Metric: one metric from one connection, drawn as a ring gauge (default) or a horizontal
+/// bar meter. A ring or bar is drawn only when the provider supplied a percentage or a used value with a
+/// limit; an error replaces the number, and a stale value keeps an explicit stale marker with its
+/// timestamp. Colours come from the theme's text roles unless the appearance sets an accent or the reading
+/// is a data state (stale, limit reached, failure).
 /// </summary>
 internal static class UsageTileWidget
 {
 	public const string TypeId = "usage-tile";
 	public const string ConnectionKey = "connection";
 	public const string MetricKey = "metric";
+	public const string StyleKey = "style";
+	public const string StyleRing = "ring";
+	public const string StyleBar = "bar";
 
 	private const string DataSchema = """
 		{
@@ -34,6 +38,7 @@ internal static class UsageTileWidget
 		  "properties": {
 		    "connection": { "type": "string" },
 		    "metric": { "type": "string" },
+		    "style": { "type": "string" },
 		    "flows": { "type": "array" },
 		    "backgroundColor": { "type": "string" },
 		    "label": { "type": "string" },
@@ -52,9 +57,9 @@ internal static class UsageTileWidget
 	{
 		return new WidgetTypeDescriptor(
 			TypeId,
-			Strings.Widgets.Tile.Name(),
-			Strings.Widgets.Tile.Description(),
-			DefaultData: $$"""{"{{ConnectionKey}}":"","{{MetricKey}}":""}""",
+			Strings.Widgets.Metric.Name(),
+			Strings.Widgets.Metric.Description(),
+			DefaultData: $$"""{"{{ConnectionKey}}":"","{{MetricKey}}":"","{{StyleKey}}":"{{StyleRing}}"}""",
 			DataSchema: DataSchema,
 			HasConfiguration: true)
 		{
@@ -78,6 +83,7 @@ internal static class UsageTileWidget
 		var data = UiWidgetSurface.Data(surface);
 		var connection = new UiState<string>(WidgetData.ReadString(data, ConnectionKey) ?? string.Empty);
 		var metric = new UiState<string>(WidgetData.ReadString(data, MetricKey) ?? string.Empty);
+		var style = new UiState<string>(ReadStyle(data));
 		var flows = new UiState<JsonElement>(WidgetData.Flows(data));
 
 		UiOptionsState? metricOptions = null;
@@ -111,6 +117,19 @@ internal static class UsageTileWidget
 				[
 					connectionPicker,
 					metricPicker,
+					new UiChoiceInput
+					{
+						Key = StyleKey,
+						Label = Strings.Widgets.Metric.Config.Style(),
+						Description = Strings.Widgets.Metric.Config.StyleDescription(),
+						Segmented = UiValue.Of(true),
+						Options = UiValue.Of<IReadOnlyList<UiOption>>(
+						[
+							new UiOption { Value = StyleRing, Label = Strings.Widgets.Metric.Config.StyleRing() },
+							new UiOption { Value = StyleBar, Label = Strings.Widgets.Metric.Config.StyleBar() }
+						]),
+						Binding = Bind.To(style)
+					},
 					UiWidgetAppearance.Section(data, UiWidgetAppearanceFields.All)
 				]
 			},
@@ -130,9 +149,20 @@ internal static class UsageTileWidget
 		};
 	}
 
-	public static UsageTileController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
+	/// <summary>The saved display style; unknown or missing values keep the original ring tile.</summary>
+	public static string ReadStyle(JsonElement data)
+	{
+		return WidgetData.ReadString(data, StyleKey) == StyleBar ? StyleBar : StyleRing;
+	}
+
+	public static IUsageWidgetController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
+		if (ReadStyle(data) == StyleBar)
+		{
+			return UsageMeterWidget.BuildView(surface, snapshots, time);
+		}
+
 		var appearance = UiWidgetAppearance.Read(data);
 		var safeArea = UiWidgetSafeArea.For(surface);
 		if (UiWidgetSurface.IsSampleRequested(surface))
@@ -165,7 +195,7 @@ internal static class UsageTileWidget
 }
 
 /// <summary>The tile's reactive states, root tree and update logic.</summary>
-internal sealed class UsageTileController : IDisposable
+internal sealed class UsageTileController : IUsageWidgetController
 {
 	private static readonly UiSize _gap = UiSize.Capped(0.02, 3);
 

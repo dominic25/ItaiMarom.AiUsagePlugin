@@ -1,10 +1,10 @@
-﻿# Agent guidance
+# Agent guidance
 
 This file must be kept up to date. When a rule here stops matching reality, or a new rule emerges from
 work in this repository, update this file as part of that change rather than leaving it to drift.
 
 This repository is a **Macro Deck 3 out-of-process plugin** that tracks AI service usage across
-providers: four widget types, a hub page, config flows, variables, events, issues, actions and recorded
+providers: two widget types with four layouts, a hub page, config flows, variables, events, issues, actions and recorded
 history. The user-facing guide is [README.md](README.md), the provider verification matrix is
 [VERIFICATION.md](VERIFICATION.md), and this file is the rule set for changing the code.
 
@@ -28,7 +28,7 @@ src/ItaiMarom.AiUsagePlugin/
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
                              session cookie / local sign-in), generic import/preview flow
-  Widgets/                   AI Usage Hub Tile, Board, Meter and Gauges views, configuration and session adapter
+  Widgets/                   AI Usage Hub Metric (ring/bar) and Overview (rows/rings) views, configuration and session adapter
   Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
   Actions/                   refresh, export history, quick links, show hub
@@ -84,12 +84,15 @@ whether each point holds.
   `generatedAssets: false`: the plugin runs no inference, generates no content and its icon is
   hand-drawn. Do not generate icon or Store assets with AI.
 - Ids written in source are stored in user data. **Never rename them:**
-  - Widget type ids: `usage-tile`, `usage-board`, `usage-meter`, `usage-gauges`. Every widget display
-    name starts with `AI Usage Hub · ` so it is identifiable in the picker; rename display names only,
-    never these ids.
-  - Widget data keys: `connection`, `metric`, `row1Connection`..`row8Connection`,
-    `row1Metric`..`row8Metric` (Board uses all eight rows; Gauges uses rows 1-4), `showTotal`, `flows`
-    and the standard appearance keys.
+  - Widget type ids: `usage-tile` (**AI Usage Hub · Metric**) and `usage-board` (**AI Usage Hub ·
+    Overview**). Every widget display name starts with `AI Usage Hub · ` so it is identifiable in the
+    picker; rename display names only, never these ids. The short-lived local ids `usage-meter` and
+    `usage-gauges` were merged into the `style` and `layout` keys below before the first release and
+    must not return as widget types.
+  - Widget data keys: `connection`, `metric`, `style` (`ring` default, `bar`), `row1Connection`..
+    `row8Connection`, `row1Metric`..`row8Metric`, `layout` (`rows` default, `rings`; rings uses the
+    same eight row keys), `showTotal`, `flows` and the standard appearance keys. Missing or unknown
+    `style` / `layout` values fall back to `ring` / `rows` so existing stored widgets keep working.
   - Action ids: `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`.
   - Event ids: `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
     `stale-data`, `provider-status`.
@@ -279,6 +282,13 @@ whether each point holds.
   `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
   paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`
   (`UsageText.ResetsInLine`/`Countdown`); never estimate burn rate, pace or runway.
+- Dialog (modal) surfaces render only the generic `ui.*` components (`UiStack`, `UiTextRun`, `UiButton`,
+  `UiList`, `UiIcon`, `UiWhen`, `UiGauge`, ...). Config-only components (`UiSplit`, `UiConfigStack`,
+  `UiHeading`, `UiConfigButton`, `UiCodeInput`, `UiCopyValue`, `UiEmptyState`) render on config and page
+  surfaces and show nothing inside a modal, leaving the dialog blank. Keep a dialog root a non-filling
+  stack (`ModalChrome.Wrap`) so a tall view keeps its height and the modal scrolls instead of squeezing
+  children to zero. Use generic components for `HubDialogController`, `QuickLinksView` and
+  `ExportViews`.
 - Variables: `IVariableProvider.Variables` returns the eager declarations built from configured
   connections and `MetricCatalogue.Static` (status plus numeric, text and reset variables per metric,
   capped at `VariableLimits.MaxEagerVariablesPerProvider`); `DeclaredVariables` returns name templates
@@ -309,8 +319,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.2.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.2.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

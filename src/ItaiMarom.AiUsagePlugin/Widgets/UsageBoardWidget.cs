@@ -17,8 +17,9 @@ using MacroDeck.Ui.Widgets;
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
-/// Usage Board: an arbitrary list of metric rows across connections. The optional selected-total row is
-/// shown only when every selected row is a fresh supplied amount in the same unit, currency, window,
+/// AI Usage Hub Overview: up to eight metrics across connections, drawn either as compact rows with slim
+/// bars (default) or as compact rings. The optional selected-total row exists only in the rows layout and
+/// is shown only when every selected row is a fresh supplied amount in the same unit, currency, window,
 /// scope and direction; it is labelled as a computed sum of the selected rows, and percentages are never
 /// added or averaged.
 /// </summary>
@@ -26,12 +27,16 @@ internal static class UsageBoardWidget
 {
 	public const string TypeId = "usage-board";
 	public const string ShowTotalKey = "showTotal";
+	public const string LayoutKey = "layout";
+	public const string LayoutRows = "rows";
+	public const string LayoutRings = "rings";
 	public const int MaxRows = 8;
 
 	private const string DataSchema = """
 		{
 		  "type": "object",
 		  "properties": {
+		    "layout": { "type": "string" },
 		    "row1Connection": { "type": "string" }, "row1Metric": { "type": "string" },
 		    "row2Connection": { "type": "string" }, "row2Metric": { "type": "string" },
 		    "row3Connection": { "type": "string" }, "row3Metric": { "type": "string" },
@@ -63,9 +68,9 @@ internal static class UsageBoardWidget
 	{
 		return new WidgetTypeDescriptor(
 			TypeId,
-			Strings.Widgets.Board.Name(),
-			Strings.Widgets.Board.Description(),
-			DefaultData: $$"""{"{{ShowTotalKey}}":true}""",
+			Strings.Widgets.Overview.Name(),
+			Strings.Widgets.Overview.Description(),
+			DefaultData: $$"""{"{{LayoutKey}}":"{{LayoutRows}}","{{ShowTotalKey}}":true}""",
 			DataSchema: DataSchema,
 			HasConfiguration: true)
 		{
@@ -87,16 +92,30 @@ internal static class UsageBoardWidget
 		IReadOnlyList<ProviderConnection> connections)
 	{
 		var data = UiWidgetSurface.Data(surface);
+		var layout = new UiState<string>(ReadLayout(data));
 		var showTotal = new UiState<bool>(
 			data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(ShowTotalKey, out var storedTotal) || storedTotal.ValueKind != JsonValueKind.False);
 		var flows = new UiState<JsonElement>(WidgetData.Flows(data));
 
 		var children = new List<UiElement>
 		{
+			new UiChoiceInput
+			{
+				Key = LayoutKey,
+				Label = Strings.Widgets.Overview.Config.Layout(),
+				Description = Strings.Widgets.Overview.Config.LayoutDescription(),
+				Segmented = UiValue.Of(true),
+				Options = UiValue.Of<IReadOnlyList<UiOption>>(
+				[
+					new UiOption { Value = LayoutRows, Label = Strings.Widgets.Overview.Config.LayoutRows() },
+					new UiOption { Value = LayoutRings, Label = Strings.Widgets.Overview.Config.LayoutRings() }
+				]),
+				Binding = Bind.To(layout)
+			},
 			new UiHeading
 			{
 				Key = "heading-rows",
-				Text = Strings.Widgets.Board.Config.RowsHeading()
+				Text = Strings.Widgets.Overview.Config.ItemsHeading()
 			}
 		};
 
@@ -110,8 +129,8 @@ internal static class UsageBoardWidget
 
 			var connectionPicker = WidgetPickers.Connection(
 				connectionKey,
-				Strings.Widgets.Board.Config.RowConnection(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
-				Strings.Widgets.Board.Config.RowConnectionDescription(),
+				Strings.Widgets.Overview.Config.ItemConnection(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
+				Strings.Widgets.Overview.Config.ItemConnectionDescription(),
 				connection,
 				connections,
 				() => metricOptions?.Reload(),
@@ -119,8 +138,8 @@ internal static class UsageBoardWidget
 
 			var metricPicker = WidgetPickers.Metric(
 				metricKey,
-				Strings.Widgets.Board.Config.RowMetric(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
-				Strings.Widgets.Board.Config.RowMetricDescription(),
+				Strings.Widgets.Overview.Config.ItemMetric(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
+				Strings.Widgets.Overview.Config.ItemMetricDescription(),
 				connection,
 				metric,
 				connections);
@@ -135,7 +154,13 @@ internal static class UsageBoardWidget
 			Key = ShowTotalKey,
 			Label = Strings.Widgets.Board.Config.ShowTotal(),
 			Description = Strings.Widgets.Board.Config.ShowTotalDescription(),
-			Binding = Bind.To(showTotal)
+			Binding = Bind.To(showTotal),
+			VisibleWhen = UiValue.Of(new UiVisibleWhen
+			{
+				ParameterName = LayoutKey,
+				Values = [LayoutRows],
+				SiblingValue = () => layout.Value
+			})
 		});
 		children.Add(UiWidgetAppearance.Section(data, UiWidgetAppearanceFields.All));
 
@@ -163,9 +188,20 @@ internal static class UsageBoardWidget
 		};
 	}
 
-	public static UsageBoardController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
+	/// <summary>The saved layout; unknown or missing values keep the original rows board.</summary>
+	public static string ReadLayout(JsonElement data)
+	{
+		return WidgetData.ReadString(data, LayoutKey) == LayoutRings ? LayoutRings : LayoutRows;
+	}
+
+	public static IUsageWidgetController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
+		if (ReadLayout(data) == LayoutRings)
+		{
+			return UsageGaugesWidget.BuildView(surface, snapshots, time);
+		}
+
 		var appearance = UiWidgetAppearance.Read(data);
 		var safeArea = UiWidgetSafeArea.For(surface);
 		if (UiWidgetSurface.IsSampleRequested(surface))
@@ -197,7 +233,7 @@ internal static class UsageBoardWidget
 internal sealed record RowSelection(Guid ConnectionId, string MetricId);
 
 /// <summary>The board's rows, the computed total row and their reactive states.</summary>
-internal sealed class UsageBoardController : IDisposable
+internal sealed class UsageBoardController : IUsageWidgetController
 {
 	private readonly UiWidgetAppearanceValues _appearance;
 	private readonly UiSize _safeArea;

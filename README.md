@@ -1,4 +1,4 @@
-﻿<img width="1920" height="1080" alt="AI Usage Hub for Macro Deck 3" src="store/01-hero.png">
+<img width="1920" height="1080" alt="AI Usage Hub for Macro Deck 3" src="store/01-hero.png">
 
 # AI Usage Hub for Macro Deck
 
@@ -20,24 +20,22 @@ history. One plugin, one integration, as many saved connections as you need.
 
 ## What it does
 
-All widget names in the picker start with **AI Usage Hub ·** so they are easy to find alongside other
-plugins' widgets:
+Two widgets cover four looks, and both names start with **AI Usage Hub ·** so they are easy to find in
+the picker:
 
-- **AI Usage Hub · Tile** (`usage-tile`) - one metric from one connection as a theme-aware tile with a
-  ring gauge, status icon badge, reset countdown with icon, adaptive compact/wide layouts, context line
-  in wide tiles and safe-area padding. The ring is drawn only when the provider supplies a percentage
-  or a used value with a limit.
-- **AI Usage Hub · Board** (`usage-board`) - up to eight metric rows across connections, each with a
-  title, sub-line, reset countdown and slim bar when the provider supplies a percentage, warning/error
-  alert icon on problem rows, adaptive row density for long lists, plus an optional "Selected total
-  (computed)" row that appears only when every selected row is a fresh supplied amount in the same
-  unit, currency, window, scope and direction. Percentages are never added or averaged.
-- **AI Usage Hub · Meter** (`usage-meter`) - one metric as a horizontal meter card: connection and
-  metric heading, status badge, big value, qualifier, slim progress bar, reset countdown with icon and
-  an adaptive wide layout. The bar appears only when a percentage is available.
-- **AI Usage Hub · Gauges** (`usage-gauges`) - up to four metrics from any connections as compact ring
-  gauges in one tile (one, two or a 2×2 grid), each with its value, qualifier, label, alert icon and
-  reset countdown. Rings appear only where a percentage exists.
+- **AI Usage Hub · Metric** (`usage-tile`) - one metric from one connection. Choose **Ring** (a
+  theme-aware ring gauge tile with the value and qualifier inside, status icon badge, reset countdown,
+  adaptive compact/wide layouts and a context line in wide tiles) or **Bar** (a horizontal meter card
+  with a heading, status badge, big value, qualifier, slim progress bar, reset countdown and a wide
+  side-by-side layout). A ring or bar is drawn only when the provider supplies a percentage or a used
+  value with a limit.
+- **AI Usage Hub · Overview** (`usage-board`) - up to eight connection + metric items in one tile.
+  Choose **Rows** (compact rows with a title, sub-line, reset countdown, slim bar when a percentage
+  exists, alert icons on problem rows, adaptive density and an optional "Selected total (computed)"
+  row) or **Rings** (the same items as one to eight compact ring gauges with value, qualifier, label,
+  alert icon and reset countdown). The computed total appears only in Rows, and only when every
+  selected row is a fresh supplied amount in the same unit, currency, window, scope and direction.
+  Percentages are never added or averaged.
 - **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
   read-only credential inventory and recorded history with a JSON export window.
 - **Variables** - ready-to-use eager variables for every connection and documented metric (a number, a
@@ -78,15 +76,15 @@ plugins' widgets:
 
 ## Screenshots
 
-These are real captures from Macro Deck 3.1.2 with version 1.8.2 installed, composed into Store
+These are real captures from Macro Deck 3.1.2 with version 1.9.3 installed, composed into Store
 slides (sources and rebuild scripts live in [`store/`](store/README.md)). The deck is the **AI Usage
 Hub Demo** profile on its default **AI Usage** folder, reading the publisher's live OpenCode Go
-connection (6% rolling, 9% weekly and 45% monthly at capture time).
+connection (3% rolling, 11% weekly and 46% monthly at capture time).
 
 | | |
 | --- | --- |
-| ![The Tile and Meter widgets up close](store/02-widgets.png) | ![The Board and Gauges widgets up close](store/03-board-gauges.png) |
-| ![The four AI Usage Hub widgets listed on the integration page](store/04-names.png) | ![The 5 by 4 demo deck at a glance](store/01-hero.png) |
+| ![The Metric widget in Bar and Ring styles](store/02-widgets.png) | ![The Overview widget in Rows and Rings layouts](store/03-board-gauges.png) |
+| ![The two AI Usage Hub widgets listed on the integration page](store/04-names.png) | ![The 5 by 4 demo deck at a glance](store/01-hero.png) |
 
 ## Providers
 
@@ -388,34 +386,36 @@ clear of rounded corners, and literal colours are reserved for data states (ambe
 limit reached or failure). An accent you set paints the ring/bars; without one the reader's own accent
 colour is used.
 
-- **AI Usage Hub · Tile:** choose a connection and a metric. It renders a ring gauge with the value and
-  qualifier inside ("30%" / "used", "25 USD" / "used of 100 USD", "74.5 USD" / "remaining of 100 USD"),
-  the connection name above the metric label and a reset countdown with a refresh icon (or the
-  window/scope when the provider gives no reset time) underneath; wide tiles add a separate context
-  line. The layout switches automatically to a side-by-side ring and details on wide tiles. The ring is
-  built only when the provider supplies a percentage or a used value with a limit; balances without a
-  percentage show the value without a ring. The gauge turns amber from 80% used and red at 100% or when
-  the provider reports the limit reached. Stale, limit-reached and error states show a small alert icon
-  badge. A stale value keeps its number with an amber **Stale** marker and "Last updated ...". A hard
-  error replaces the number with the failure title (for example "Sign-in failed") and detail.
-- **AI Usage Hub · Board:** configure up to eight rows of connection + metric and toggle **Show selected
-  total**. Each row shows the metric label, connection, reset countdown and window/scope, the value and
-  a slim bar when a percentage exists; rows tighten their typography automatically for long lists and
-  show an alert icon when stale, exhausted or failed. The total row has a chart icon and is labelled
-  "Selected total (computed)" with "Computed sum of N selected rows" and appears only when at least two
-  rows are selected and every selected row is a fresh supplied amount (not percent-only) with the same
-  unit, currency, window, scope and direction. Rows that are stale, failed or missing hide the total.
-- **AI Usage Hub · Meter:** choose a connection and a metric. It renders a dashboard-style meter card
-  with the heading/status badge, big value and qualifier, a horizontal bar when a percentage exists,
-  and the reset countdown/context with an icon. On wide tiles the heading/value sit on the left and the
-  bar/footer on the right; on compact tiles they stack. The bar follows the same accent/amber/red rules
-  as the tile, with the same truthful stale and error states.
-- **AI Usage Hub · Gauges:** configure up to four connection + metric pairs. One gauge fills the tile;
-  two sit side by side; three or four arrange as a two-column grid with compact rings. Each cell shows
-  its value and qualifier inside the ring (or without a ring when no percentage exists), the metric
-  label, an alert icon on stale/exhausted/error states and a reset countdown/context line. Long labels
-  stay single-line; errors replace the number and stale cells keep the amber **Stale** marker with
-  "Last updated ...".
+- **AI Usage Hub · Metric:** choose a connection, a metric and a **Display style**.
+  - **Ring** (default) renders a ring gauge with the value and qualifier inside ("30%" / "used",
+    "25 USD" / "used of 100 USD", "74.5 USD" / "remaining of 100 USD"), the connection name above the
+    metric label and a reset countdown with a refresh icon (or the window/scope when the provider gives
+    no reset time) underneath; wide tiles switch to a side-by-side ring and details with a separate
+    context line. The ring is built only when the provider supplies a percentage or a used value with a
+    limit; balances without a percentage show the value without a ring.
+  - **Bar** renders a dashboard-style meter card with the heading, status badge, big value and
+    qualifier, a horizontal bar when a percentage exists, and the reset countdown/context with an icon.
+    On wide tiles the heading/value sit on the left and the bar/footer on the right; on compact tiles
+    they stack.
+  - Both styles turn amber from 80% used and red at 100% or when the provider reports the limit
+    reached, show a small alert icon on stale/limit-reached/error states, keep a stale value with an
+    amber **Stale** marker and "Last updated ...", and replace the number with the failure title (for
+    example "Sign-in failed") and detail on a hard error.
+- **AI Usage Hub · Overview:** choose a **Layout** and configure up to eight connection + metric
+  items.
+  - **Rows** (default) shows each item as a compact row with the metric label, connection, reset
+    countdown and window/scope, the value and a slim bar when a percentage exists; rows share the tile
+    height evenly, tighten their typography for long lists and show an alert icon when stale,
+    exhausted or failed. **Show selected total (Rows layout)** adds a chart-icon row labelled "Selected
+    total (computed)" with "Computed sum of N selected rows" only when at least two rows are selected
+    and every selected row is a fresh supplied amount (not percent-only) with the same unit, currency,
+    window, scope and direction. Rows that are stale, failed or missing hide the total.
+  - **Rings** shows the same items as compact ring gauges: one item fills the tile, two sit side by
+    side, three or four use a two-column grid, five or six a three-column grid and seven or eight a
+    four-column grid. Each cell shows its value and qualifier inside the ring (or without a ring when
+    no percentage exists), the metric label, an alert icon on stale/exhausted/error states and a reset
+    countdown/context line. Long labels stay single-line; errors replace the number and stale cells
+    keep the amber **Stale** marker with "Last updated ...".
 
 Picker samples and previews are static and read nothing live.
 
@@ -424,7 +424,9 @@ Picker samples and previews are static and read nothing live.
 The integration page **AI Usage Hub** lists every connection and shows its status, meters, provider
 status (from a built-in verified Statuspage feed for OpenAI, Anthropic, Mistral AI, Groq, Vercel AI
 Gateway and GitHub, or a configured generic status feed; "Unknown" otherwise), models, quick links, read-only
-credential inventory and recorded history. History export opens a window with the JSON ready to copy.
+credential inventory and recorded history. **Show AI usage hub** opens a live summary dialog of the
+same data with quick-link buttons; **Export recorded history** opens a window with the JSON as
+selectable text; **Open quick links** opens the link buttons for one connection.
 
 | Action | What it does |
 | --- | --- |
@@ -534,8 +536,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.2.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.8.2.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

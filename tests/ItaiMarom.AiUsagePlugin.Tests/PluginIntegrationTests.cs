@@ -39,26 +39,31 @@ public sealed class PluginIntegrationTests
 	}
 
 	[Test]
-	public async Task All_widget_types_are_registered_with_clear_ai_usage_hub_names()
+	public async Task Both_widget_types_are_registered_with_clear_ai_usage_hub_names()
 	{
 		var (harness, _) = await CreateInitializedAsync();
 		await using var _harness = harness;
 
-		foreach (var id in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId, UsageMeterWidget.TypeId, UsageGaugesWidget.TypeId })
+		var expected = new Dictionary<string, string>(StringComparer.Ordinal)
 		{
-			Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Does.Contain(id), id);
+			[UsageTileWidget.TypeId] = "AI Usage Hub · Metric",
+			[UsageBoardWidget.TypeId] = "AI Usage Hub · Overview"
+		};
+		Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Is.EquivalentTo(expected.Keys));
+		foreach (var (id, name) in expected)
+		{
 			var descriptor = harness.Context.WidgetTypes.WidgetTypes[id];
-			Assert.That(LocalizedTexts.Resolve(descriptor.Name), Does.StartWith("AI Usage Hub · "), id);
+			Assert.That(LocalizedTexts.Resolve(descriptor.Name), Is.EqualTo(name), id);
 		}
 	}
 
 	[Test]
-	public async Task The_default_short_press_action_of_all_widgets_is_refresh()
+	public async Task The_default_short_press_action_of_both_widgets_is_refresh()
 	{
 		var (harness, _) = await CreateInitializedAsync();
 		await using var _harness = harness;
 
-		foreach (var id in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId, UsageMeterWidget.TypeId, UsageGaugesWidget.TypeId })
+		foreach (var id in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId })
 		{
 			var descriptor = harness.Context.WidgetTypes.WidgetTypes[id];
 			Assert.That(descriptor.DefaultShortPressAction?.ActionId, Is.EqualTo(Actions.RefreshUsageAction.ActionId), id);

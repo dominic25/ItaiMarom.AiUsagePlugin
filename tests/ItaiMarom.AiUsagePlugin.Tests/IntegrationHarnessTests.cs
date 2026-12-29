@@ -282,7 +282,7 @@ public sealed class IntegrationHarnessTests
 		var (harness, integration, _) = await StartOpenCodeAsync(handler);
 		await using var _harness = harness;
 
-		foreach (var typeId in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId, UsageMeterWidget.TypeId, UsageGaugesWidget.TypeId })
+		foreach (var typeId in new[] { UsageTileWidget.TypeId, UsageBoardWidget.TypeId })
 		{
 			var configSurface = new UiSurface
 			{

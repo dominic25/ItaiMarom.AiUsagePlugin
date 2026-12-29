@@ -46,9 +46,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	private static readonly string[] _widgetTypeIds =
 	[
 		UsageTileWidget.TypeId,
-		UsageBoardWidget.TypeId,
-		UsageMeterWidget.TypeId,
-		UsageGaugesWidget.TypeId
+		UsageBoardWidget.TypeId
 	];
 
 	private readonly ProviderRegistry _providers;
@@ -171,7 +169,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	public Task InitializeAsync(IWidgetTypeProviderContext context, CancellationToken cancellationToken = default)
 	{
-		_widgetTypes = [UsageTileWidget.Descriptor(), UsageBoardWidget.Descriptor(), UsageMeterWidget.Descriptor(), UsageGaugesWidget.Descriptor()];
+		_widgetTypes = [UsageTileWidget.Descriptor(), UsageBoardWidget.Descriptor()];
 		return RegisterWidgetTypesAsync(context, cancellationToken);
 	}
 
@@ -198,7 +196,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			var pageId = Attribute(surface, UiPageSurfaceAttributes.PageId);
 			if (IsMine(pageId, HubPageId))
 			{
-				return Task.FromResult<IUiSession?>(CreateHubSession());
+				return Task.FromResult<IUiSession?>(CreateHubSession(surface, modal: false));
 			}
 
 			return Task.FromResult<IUiSession?>(null);
@@ -207,21 +205,25 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		if (surface.Kind == UiSurfaceKinds.Dialog)
 		{
 			var viewId = Attribute(surface, UiDialogSurfaceAttributes.ViewId);
+			_logger.Debug(
+				"Dialog UI request viewId={ViewId} attributes={Attributes}.",
+				viewId,
+				string.Join(",", surface.Attributes.Keys));
 			if (IsMine(viewId, ModalViewIds.Hub))
 			{
-				return Task.FromResult<IUiSession?>(CreateHubSession());
+				return Task.FromResult<IUiSession?>(CreateHubSession(surface, modal: true));
 			}
 
 			if (IsMine(viewId, ModalViewIds.QuickLinks))
 			{
 				var (root, links) = QuickLinksView.Build(surface, _usage, _providers);
-				var view = new UiView(surface, root);
+				var view = new UiView(surface, ModalChrome.Wrap(root));
 				return Task.FromResult<IUiSession?>(new LinkSession(view, links));
 			}
 
 			if (IsMine(viewId, ModalViewIds.Export))
 			{
-				var view = new UiView(surface, ExportViews.Build(surface));
+				var view = new UiView(surface, ModalChrome.Wrap(ExportViews.Build(surface)));
 				return Task.FromResult<IUiSession?>(new UsageWidgetSession(view));
 			}
 
@@ -245,13 +247,9 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			UiWidgetSurface.IsConfigurationFor(surface, widgetTypeId) ||
 			(reportedId is not null && UiWidgetSurface.IsConfigurationFor(surface, reportedId)))
 		{
-			var root = widgetTypeId switch
-			{
-				UsageTileWidget.TypeId => UsageTileWidget.BuildConfiguration(surface, _usage.Connections),
-				UsageMeterWidget.TypeId => UsageMeterWidget.BuildConfiguration(surface, _usage.Connections),
-				UsageGaugesWidget.TypeId => UsageGaugesWidget.BuildConfiguration(surface, _usage.Connections),
-				_ => UsageBoardWidget.BuildConfiguration(surface, _usage.Connections)
-			};
+			var root = widgetTypeId == UsageTileWidget.TypeId
+				? UsageTileWidget.BuildConfiguration(surface, _usage.Connections)
+				: UsageBoardWidget.BuildConfiguration(surface, _usage.Connections);
 			return Task.FromResult<IUiSession?>(new UsageWidgetSession(new UiView(surface, root)));
 		}
 
@@ -265,11 +263,30 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		return Task.FromResult<IUiSession?>(null);
 	}
 
-	private LinkSession CreateHubSession()
+	private LinkSession CreateHubSession(UiSurface surface, bool modal)
 	{
 		var services = new HubServices(_usage, _snapshots, _models, _statuses, _providers, _history, _time);
+		if (modal)
+		{
+			var dialog = new HubDialogController(services);
+			var dialogView = new UiView(surface, dialog.Root);
+			Action<Guid> onDialogSnapshots = _ => dialog.Update();
+			Action<Guid> onDialogModels = _ => dialog.Update();
+			Action<Guid> onDialogStatuses = _ => dialog.Update();
+			_snapshots.Changed += onDialogSnapshots;
+			_models.Changed += onDialogModels;
+			_statuses.Changed += onDialogStatuses;
+			var dialogUnsubscribe = new List<Action>
+			{
+				() => _snapshots.Changed -= onDialogSnapshots,
+				() => _models.Changed -= onDialogModels,
+				() => _statuses.Changed -= onDialogStatuses
+			};
+			return new LinkSession(dialogView, dialog.Links, dialog.Actions, dialogUnsubscribe, dialog.Update);
+		}
+
 		var controller = new HubController(services);
-		var view = new UiView(HubSurface(), controller.Root);
+		var view = new UiView(surface, controller.Root);
 		Action<Guid> onSnapshots = _ => controller.Update();
 		Action<Guid> onModels = _ => controller.Update();
 		Action<Guid> onStatuses = _ => controller.Update();
@@ -288,50 +305,17 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	private UsageWidgetSession CreateWidgetSession(UiSurface surface, string widgetTypeId)
 	{
-		var (root, update) = widgetTypeId switch
-		{
-			UsageTileWidget.TypeId => CreateController(UsageTileWidget.BuildView(surface, _snapshots.Get, _time)),
-			UsageMeterWidget.TypeId => CreateController(UsageMeterWidget.BuildView(surface, _snapshots.Get, _time)),
-			UsageGaugesWidget.TypeId => CreateController(UsageGaugesWidget.BuildView(surface, _snapshots.Get, _time)),
-			_ => CreateController(UsageBoardWidget.BuildView(surface, _snapshots.Get, _time))
-		};
-		var view = new UiView(surface, root);
-		Action<Guid> onSnapshots = _ => update();
+		var controller = widgetTypeId == UsageTileWidget.TypeId
+			? UsageTileWidget.BuildView(surface, _snapshots.Get, _time)
+			: UsageBoardWidget.BuildView(surface, _snapshots.Get, _time);
+		var view = new UiView(surface, controller.Root);
+		Action<Guid> onSnapshots = _ => controller.Update();
 		_snapshots.Changed += onSnapshots;
-		return new UsageWidgetSession(view, [() => _snapshots.Changed -= onSnapshots], update, TimeSpan.FromSeconds(30));
-	}
-
-	private static (UiElement Root, Action Update) CreateController(UsageTileController controller)
-	{
-		return (controller.Root, controller.Update);
-	}
-
-	private static (UiElement Root, Action Update) CreateController(UsageBoardController controller)
-	{
-		return (controller.Root, controller.Update);
-	}
-
-	private static (UiElement Root, Action Update) CreateController(UsageMeterController controller)
-	{
-		return (controller.Root, controller.Update);
-	}
-
-	private static (UiElement Root, Action Update) CreateController(UsageGaugesController controller)
-	{
-		return (controller.Root, controller.Update);
-	}
-
-	private static UiSurface HubSurface()
-	{
-		return new UiSurface
-		{
-			Kind = UiSurfaceKinds.Page,
-			SessionMode = UiSessionModes.Exclusive,
-			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-			{
-				[UiPageSurfaceAttributes.PageId] = JsonSerializer.SerializeToElement(HubPageId)
-			}
-		};
+		return new UsageWidgetSession(
+			view,
+			[() => _snapshots.Changed -= onSnapshots],
+			controller.Update,
+			TimeSpan.FromSeconds(30));
 	}
 
 	private string? ResolveWidgetType(UiSurface surface)

@@ -430,6 +430,69 @@ public sealed class HubControllerTests
 	}
 }
 
+[TestFixture]
+public sealed class HubDialogTests
+{
+	private static readonly DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+
+	private static (HubServices Services, UsageService Usage, SnapshotStore Snapshots, ProviderConnection Connection) Create(params ProviderConnection[] connections)
+	{
+		var logger = new LoggerConfiguration().CreateLogger();
+		var time = new ManualTimeProvider(_now);
+		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), time);
+		var snapshots = new SnapshotStore();
+		var models = new ModelCatalogueStore();
+		var statuses = new ProviderStatusStore();
+		var history = new HistoryStore(logger);
+		var usage = new UsageService(registry, snapshots, models, history, logger, time);
+		usage.Configure(connections);
+		var services = new HubServices(usage, snapshots, models, statuses, registry, history, time);
+		return (services, usage, snapshots, connections.FirstOrDefault()!);
+	}
+
+	[Test]
+	public async Task The_hub_dialog_renders_usage_and_links_with_generic_components_on_a_dialog_surface()
+	{
+		var go = Fixtures.OpenCode(Guid.NewGuid(), "My Go");
+		var (services, usage, snapshots, _) = Create(go);
+		await using var _usage = usage;
+		using var _history = services.History;
+		snapshots.Set(Fixtures.Snapshot(go.Id, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 30, resetsAt: _now.AddHours(5))) with
+		{
+			ConnectionName = "My Go",
+			FetchedAt = _now
+		});
+
+		var controller = new HubDialogController(services);
+		var surface = new UiSurface { Kind = UiSurfaceKinds.Dialog, SessionMode = UiSessionModes.Exclusive, Attributes = new Dictionary<string, JsonElement>() };
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = SessionTestText.All(view.Tree.Root);
+		Assert.Multiple(() =>
+		{
+			Assert.That(texts, Has.Some.EqualTo("My Go"));
+			Assert.That(texts, Has.Some.Contains("30% used"));
+			Assert.That(texts, Has.Some.Contains("Resets in"));
+			Assert.That(texts, Has.None.Contains("ago ago"));
+			Assert.That(controller.Links.Values.Select(uri => uri.ToString()), Does.Contain("https://opencode.ai/console"));
+		});
+	}
+
+	[Test]
+	public async Task The_hub_dialog_explains_when_there_are_no_connections()
+	{
+		var (services, usage, _, _) = Create();
+		await using var _usage = usage;
+		using var _history = services.History;
+
+		var controller = new HubDialogController(services);
+		var surface = new UiSurface { Kind = UiSurfaceKinds.Dialog, SessionMode = UiSessionModes.Exclusive, Attributes = new Dictionary<string, JsonElement>() };
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.That(SessionTestText.All(view.Tree.Root), Has.Some.EqualTo("No connections yet"));
+	}
+}
+
 internal static class SessionTestText
 {
 	public static IReadOnlyList<string> All(UiElement root)

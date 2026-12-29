@@ -571,7 +571,7 @@ public sealed class UsageBoardWidgetTests
 		var controller = UsageBoardWidget.BuildView(surface, _ => null);
 		using var view = new UiView(surface, controller.Root);
 
-		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No rows yet. Add rows in the widget settings."));
+		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No metrics yet. Add items in the widget settings."));
 	}
 
 	[Test]

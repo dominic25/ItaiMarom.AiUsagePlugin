@@ -1,4 +1,4 @@
-﻿# Store listing copy
+# Store listing copy
 
 Ready to paste into the Creator Portal.
 
@@ -8,7 +8,7 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 25 AI providers on your Macro Deck with Tile, Board, Meter and Gauges widgets.
+Track quotas, credits and rate limits from 25 AI providers on your Macro Deck with two widgets and four layouts: ring, bar, rows and rings.
 
 ## Long description
 
@@ -16,19 +16,19 @@ Put every AI limit on your deck. AI Usage Hub tracks quota, credit and rate-limi
 provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
 page with recorded history.
 
-**Four widgets, named for the plugin**
+**Two widgets, four layouts**
 
-Every widget starts with **AI Usage Hub ·** in the picker, with a short description and a sample
-preview in the plugin page:
+Both names start with **AI Usage Hub ·** in the picker, with a short description and a sample preview
+on the integration page:
 
-- **AI Usage Hub · Tile** - one metric in a ring gauge with its value, qualifier, reset countdown and
-  an alert marker, in compact or wide layouts.
-- **AI Usage Hub · Board** - up to eight metric rows across connections with slim bars, reset
-  countdowns, alert icons and an optional computed total.
-- **AI Usage Hub · Meter** - one metric as a dashboard card with a big value, slim bar, reset
-  countdown and a wide side-by-side layout on big tiles.
-- **AI Usage Hub · Gauges** - up to four metrics as compact rings in one tile, each with its value,
-  qualifier, label and countdown.
+- **AI Usage Hub · Metric** - one connection and metric as either a **Ring** (a thin ring gauge with
+  the value and qualifier inside, reset countdown and alert marker, switching to a side-by-side layout
+  on wide tiles) or a **Bar** (a dashboard meter card with heading, big value, slim bar and reset
+  countdown). Choose Ring or Bar in the widget settings.
+- **AI Usage Hub · Overview** - up to eight connection and metric items in one tile, either as
+  **Rows** (compact rows with slim bars, reset countdowns, alert icons, rows that share the tile
+  height and an optional computed total) or as **Rings** (one to eight compact ring gauges with
+  values, qualifiers, labels and countdowns). Choose Rows or Rings in the widget settings.
 
 Rings and bars are drawn only when the provider supplies a percentage or a used value with a limit.
 Numbers that are not supplied show "Not supplied" instead of zero.
@@ -41,9 +41,9 @@ Numbers that are not supplied show "Not supplied" instead of zero.
 - Amber from 80% used; red at 100% or when the provider reports the limit reached.
 - A transient failure keeps the last successful values only with a clear **Stale** marker and their
   timestamp. A hard error never shows an old number.
-- The Board total row appears only when fresh amounts share unit, currency, window, scope and
-  direction. Percentages are never added or averaged, and provider buckets are never summed into a
-  total the provider did not return.
+- The Overview total row appears only in the Rows layout, and only when fresh amounts share unit,
+  currency, window, scope and direction. Percentages are never added or averaged, and provider buckets
+  are never summed into a total the provider did not return.
 
 **Providers**
 
@@ -67,7 +67,8 @@ Numbers that are not supplied show "Not supplied" instead of zero.
   authentication failure, stale data and provider status changes.
 - Actions: refresh usage, export recorded history, open quick links and show the hub.
 - The hub page shows connection status, usage, provider status, model inventory, quick links,
-  read-only credential details and recorded history with JSON export.
+  read-only credential details and recorded history. **Show AI usage hub** opens a live summary dialog
+  with quick-link buttons; **Export recorded history** opens the JSON as selectable text.
 
 **Requirements**
 
@@ -88,7 +89,7 @@ telemetry.
 
 `01-hero.png`, `02-widgets.png`, `03-board-gauges.png`, `04-names.png` in the `store/` folder, in that
 order. Each one is 1920x1080 and under the 1 MB upload limit. Captures are from Macro Deck 3.1.2 with
-the plugin installed on the publisher's OpenCode Go connection.
+version 1.9.3 installed on the publisher's OpenCode Go connection.
 
 ## Tags
 

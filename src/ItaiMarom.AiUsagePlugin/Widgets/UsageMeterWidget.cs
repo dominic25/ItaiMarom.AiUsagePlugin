@@ -1,9 +1,7 @@
-using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Services;
 using MacroDeck.Localization;
 using MacroDeck.Sdk.Ui;
-using MacroDeck.Sdk.Widgets;
 using MacroDeck.Ui.Components;
 using MacroDeck.Ui.Config;
 using MacroDeck.Ui.Config.Options;
@@ -16,115 +14,12 @@ using MacroDeck.Ui.Widgets;
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
-/// AI Usage Hub · Meter: one metric from one connection as a horizontal meter card. The bar is drawn only
-/// when the provider supplied a percentage or a used value with a limit; errors replace the number and a
-/// stale value keeps an explicit stale marker with its timestamp.
+/// Bar style of the AI Usage Hub Metric widget: one metric from one connection as a horizontal meter card.
+/// The bar is drawn only when the provider supplied a percentage or a used value with a limit; errors
+/// replace the number and a stale value keeps an explicit stale marker with its timestamp.
 /// </summary>
 internal static class UsageMeterWidget
 {
-	public const string TypeId = "usage-meter";
-	public const string ConnectionKey = "connection";
-	public const string MetricKey = "metric";
-
-	private const string DataSchema = """
-		{
-		  "type": "object",
-		  "properties": {
-		    "connection": { "type": "string" },
-		    "metric": { "type": "string" },
-		    "flows": { "type": "array" },
-		    "backgroundColor": { "type": "string" },
-		    "label": { "type": "string" },
-		    "labelColor": { "type": "string" },
-		    "fontFaceId": { "type": "string" },
-		    "fontSize": { "type": "number" },
-		    "textAlign": { "type": "string" },
-		    "labelPosition": { "type": "string" },
-		    "accentColor": { "type": "string" },
-		    "border": { "type": "object" }
-		  }
-		}
-		""";
-
-	public static WidgetTypeDescriptor Descriptor()
-	{
-		return new WidgetTypeDescriptor(
-			TypeId,
-			Strings.Widgets.Meter.Name(),
-			Strings.Widgets.Meter.Description(),
-			DefaultData: $$"""{"{{ConnectionKey}}":"","{{MetricKey}}":""}""",
-			DataSchema: DataSchema,
-			HasConfiguration: true)
-		{
-			SupportsFlows = true,
-			DefaultShortPressAction = new WidgetDefaultAction(Actions.RefreshUsageAction.ActionId),
-			AppearanceProperties =
-			[
-				WidgetAppearanceProperty.BackgroundColor,
-				WidgetAppearanceProperty.Label,
-				WidgetAppearanceProperty.LabelColor,
-				WidgetAppearanceProperty.Font,
-				WidgetAppearanceProperty.AccentColor
-			]
-		};
-	}
-
-	public static UiElement BuildConfiguration(
-		UiSurface surface,
-		IReadOnlyList<ProviderConnection> connections)
-	{
-		var data = UiWidgetSurface.Data(surface);
-		var connection = new UiState<string>(WidgetData.ReadString(data, ConnectionKey) ?? string.Empty);
-		var metric = new UiState<string>(WidgetData.ReadString(data, MetricKey) ?? string.Empty);
-		var flows = new UiState<JsonElement>(WidgetData.Flows(data));
-
-		UiOptionsState? metricOptions = null;
-		var connectionPicker = WidgetPickers.Connection(
-			ConnectionKey,
-			Strings.Widgets.Tile.Config.Connection(),
-			Strings.Widgets.Tile.Config.ConnectionDescription(),
-			connection,
-			connections,
-			() => metricOptions?.Reload(),
-			Strings.Widgets.Tile.Config.NoConnections());
-		var metricPicker = WidgetPickers.Metric(
-			MetricKey,
-			Strings.Widgets.Tile.Config.Metric(),
-			Strings.Widgets.Tile.Config.MetricDescription(),
-			connection,
-			metric,
-			connections);
-		metricOptions = metricPicker.OptionsState;
-
-		return new UiWidgetConfiguration
-		{
-			Key = "root",
-			Properties = new UiWidgetProperties
-			{
-				Key = "properties",
-				Children =
-				[
-					connectionPicker,
-					metricPicker,
-					UiWidgetAppearance.Section(data, UiWidgetAppearanceFields.All)
-				]
-			},
-			Editor = new UiWidgetEditor
-			{
-				Key = "editor",
-				Children =
-				[
-					new UiActionsListEditor
-					{
-						Key = "flows",
-						Binding = Bind.To(flows),
-						CanRun = true
-					}
-				]
-			}
-		};
-	}
-
 	public static UsageMeterController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
@@ -135,8 +30,8 @@ internal static class UsageMeterWidget
 			return UsageMeterController.Sample(appearance, safeArea);
 		}
 
-		var connectionId = WidgetData.ReadGuid(data, ConnectionKey);
-		var metricId = WidgetData.ReadString(data, MetricKey);
+		var connectionId = WidgetData.ReadGuid(data, UsageTileWidget.ConnectionKey);
+		var metricId = WidgetData.ReadString(data, UsageTileWidget.MetricKey);
 		var controller = new UsageMeterController(appearance, safeArea, connectionId, metricId, snapshots, time);
 		controller.Update();
 		return controller;
@@ -144,7 +39,7 @@ internal static class UsageMeterWidget
 }
 
 /// <summary>The meter's reactive states, root tree and update logic.</summary>
-internal sealed class UsageMeterController : IDisposable
+internal sealed class UsageMeterController : IUsageWidgetController
 {
 	private static readonly UiSize _gap = UiSize.Capped(0.022, 3);
 

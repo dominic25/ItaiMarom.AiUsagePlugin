@@ -1115,10 +1115,10 @@
     <value>No model list has been fetched yet.</value>
   </data>
   <data name="Page.ModelsSummary" xml:space="preserve">
-    <value>{count} models · fetched {when} ({age} ago)</value>
+    <value>{count} models · fetched {when} ({age})</value>
   </data>
   <data name="Page.ModelsSummaryTruncated" xml:space="preserve">
-    <value>{count} models · showing the first 24 · fetched {when} ({age} ago)</value>
+    <value>{count} models · showing the first 24 · fetched {when} ({age})</value>
   </data>
   <data name="Page.ModelsUnavailable" xml:space="preserve">
     <value>Models are not read while the connection is in error.</value>
@@ -1172,10 +1172,10 @@
     <value>Waiting for the first update…</value>
   </data>
   <data name="Page.StatusLineOk" xml:space="preserve">
-    <value>Last updated {when} ({age} ago)</value>
+    <value>Last updated {when} ({age})</value>
   </data>
   <data name="Page.StatusLineStale" xml:space="preserve">
-    <value>Stale · last updated {when} ({age} ago)</value>
+    <value>Stale · last updated {when} ({age})</value>
   </data>
   <data name="Page.StatusUnknown" xml:space="preserve">
     <value>Unknown: this connection has no status feed configured.</value>
@@ -1669,35 +1669,14 @@
   <data name="Variables.TextSuffix" xml:space="preserve">
     <value>text</value>
   </data>
-  <data name="Widgets.Board.Config.RowConnection" xml:space="preserve">
-    <value>Row {row} connection</value>
-  </data>
-  <data name="Widgets.Board.Config.RowConnectionDescription" xml:space="preserve">
-    <value>Pick the connection for this row.</value>
-  </data>
-  <data name="Widgets.Board.Config.RowMetric" xml:space="preserve">
-    <value>Row {row} metric</value>
-  </data>
-  <data name="Widgets.Board.Config.RowMetricDescription" xml:space="preserve">
-    <value>Pick the metric to show on this row.</value>
-  </data>
-  <data name="Widgets.Board.Config.RowsHeading" xml:space="preserve">
-    <value>Rows</value>
-  </data>
   <data name="Widgets.Board.Config.ShowTotal" xml:space="preserve">
-    <value>Show selected total</value>
+    <value>Show selected total (Rows layout)</value>
   </data>
   <data name="Widgets.Board.Config.ShowTotalDescription" xml:space="preserve">
-    <value>Shows a computed sum row only when every selected row is a fresh supplied amount in the same unit, currency, window, scope and direction. Percentages are never added.</value>
-  </data>
-  <data name="Widgets.Board.Description" xml:space="preserve">
-    <value>AI Usage Hub: up to eight metrics across connections as compact rows with slim bars and reset countdowns, plus an optional clearly labelled computed total when selected rows share the same unit, currency, window, scope and direction.</value>
+    <value>In the Rows layout, shows a computed sum row only when every selected row is a fresh supplied amount in the same unit, currency, window, scope and direction. Percentages are never added.</value>
   </data>
   <data name="Widgets.Board.Empty" xml:space="preserve">
-    <value>No rows yet. Add rows in the widget settings.</value>
-  </data>
-  <data name="Widgets.Board.Name" xml:space="preserve">
-    <value>AI Usage Hub · Board</value>
+    <value>No metrics yet. Add items in the widget settings.</value>
   </data>
   <data name="Widgets.Board.Sample.Connection" xml:space="preserve">
     <value>Sample connection</value>
@@ -1729,29 +1708,8 @@
   <data name="Widgets.Common.None" xml:space="preserve">
     <value>None</value>
   </data>
-  <data name="Widgets.Gauges.Config.Heading" xml:space="preserve">
-    <value>Gauges (up to four)</value>
-  </data>
-  <data name="Widgets.Gauges.Config.RowConnection" xml:space="preserve">
-    <value>Gauge {row} connection</value>
-  </data>
-  <data name="Widgets.Gauges.Config.RowConnectionDescription" xml:space="preserve">
-    <value>Pick the connection for this gauge.</value>
-  </data>
-  <data name="Widgets.Gauges.Config.RowMetric" xml:space="preserve">
-    <value>Gauge {row} metric</value>
-  </data>
-  <data name="Widgets.Gauges.Config.RowMetricDescription" xml:space="preserve">
-    <value>Pick the metric to show on this gauge.</value>
-  </data>
-  <data name="Widgets.Gauges.Description" xml:space="preserve">
-    <value>AI Usage Hub: up to four metrics from any connections as compact ring gauges in one tile, each with its value, label and reset countdown. A ring is drawn only when the provider supplies a percentage or a used value with a limit.</value>
-  </data>
   <data name="Widgets.Gauges.Empty" xml:space="preserve">
-    <value>No gauges yet. Add up to four in the widget settings.</value>
-  </data>
-  <data name="Widgets.Gauges.Name" xml:space="preserve">
-    <value>AI Usage Hub · Gauges</value>
+    <value>No gauges yet. Add items in the widget settings.</value>
   </data>
   <data name="Widgets.Gauges.Sample.FourthLabel" xml:space="preserve">
     <value>Sample: credits</value>
@@ -1759,11 +1717,56 @@
   <data name="Widgets.Gauges.Waiting" xml:space="preserve">
     <value>Waiting…</value>
   </data>
-  <data name="Widgets.Meter.Description" xml:space="preserve">
-    <value>AI Usage Hub: one metric from one connection as a horizontal meter card with a big value, slim progress bar, reset countdown and data-state marker. The bar appears only when the provider supplies a percentage or a used value with a limit.</value>
+  <data name="Widgets.Metric.Config.Style" xml:space="preserve">
+    <value>Display style</value>
   </data>
-  <data name="Widgets.Meter.Name" xml:space="preserve">
-    <value>AI Usage Hub · Meter</value>
+  <data name="Widgets.Metric.Config.StyleBar" xml:space="preserve">
+    <value>Bar</value>
+  </data>
+  <data name="Widgets.Metric.Config.StyleDescription" xml:space="preserve">
+    <value>Ring draws a ring gauge tile; Bar draws a horizontal meter card.</value>
+  </data>
+  <data name="Widgets.Metric.Config.StyleRing" xml:space="preserve">
+    <value>Ring</value>
+  </data>
+  <data name="Widgets.Metric.Description" xml:space="preserve">
+    <value>AI Usage Hub: one metric from one connection, drawn as a ring gauge or a horizontal bar meter with value, qualifier, reset countdown and data-state marker. The ring or bar is drawn only when the provider supplies a percentage or a used value with a limit.</value>
+  </data>
+  <data name="Widgets.Metric.Name" xml:space="preserve">
+    <value>AI Usage Hub · Metric</value>
+  </data>
+  <data name="Widgets.Overview.Config.ItemConnection" xml:space="preserve">
+    <value>Item {row} connection</value>
+  </data>
+  <data name="Widgets.Overview.Config.ItemConnectionDescription" xml:space="preserve">
+    <value>Pick the connection for this item.</value>
+  </data>
+  <data name="Widgets.Overview.Config.ItemMetric" xml:space="preserve">
+    <value>Item {row} metric</value>
+  </data>
+  <data name="Widgets.Overview.Config.ItemMetricDescription" xml:space="preserve">
+    <value>Pick the metric to show on this item.</value>
+  </data>
+  <data name="Widgets.Overview.Config.ItemsHeading" xml:space="preserve">
+    <value>Metrics (up to eight)</value>
+  </data>
+  <data name="Widgets.Overview.Config.Layout" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="Widgets.Overview.Config.LayoutDescription" xml:space="preserve">
+    <value>Rows lists metrics with slim bars; Rings shows up to eight compact ring gauges in one tile.</value>
+  </data>
+  <data name="Widgets.Overview.Config.LayoutRings" xml:space="preserve">
+    <value>Rings</value>
+  </data>
+  <data name="Widgets.Overview.Config.LayoutRows" xml:space="preserve">
+    <value>Rows</value>
+  </data>
+  <data name="Widgets.Overview.Description" xml:space="preserve">
+    <value>AI Usage Hub: up to eight metrics across connections, either as compact rows with slim bars, reset countdowns and an optional computed total, or as compact ring gauges. A bar or ring is drawn only when the provider supplies a percentage or a used value with a limit.</value>
+  </data>
+  <data name="Widgets.Overview.Name" xml:space="preserve">
+    <value>AI Usage Hub · Overview</value>
   </data>
   <data name="Widgets.Tile.Config.Connection" xml:space="preserve">
     <value>Connection</value>
@@ -1779,12 +1782,6 @@
   </data>
   <data name="Widgets.Tile.Config.NoConnections" xml:space="preserve">
     <value>No connections yet. Add one in the integration setup.</value>
-  </data>
-  <data name="Widgets.Tile.Description" xml:space="preserve">
-    <value>AI Usage Hub: one metric from one connection as a ring-gauge tile with value, qualifier, reset countdown and data-state marker. The ring is drawn only when the provider supplies a percentage or a used value with a limit.</value>
-  </data>
-  <data name="Widgets.Tile.Name" xml:space="preserve">
-    <value>AI Usage Hub · Tile</value>
   </data>
   <data name="Widgets.Tile.NotConfigured" xml:space="preserve">
     <value>Not configured</value>

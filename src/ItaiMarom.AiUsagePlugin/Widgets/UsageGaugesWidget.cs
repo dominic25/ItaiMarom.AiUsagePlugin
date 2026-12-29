@@ -1,10 +1,7 @@
-using System.Globalization;
-using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Services;
 using MacroDeck.Localization;
 using MacroDeck.Sdk.Ui;
-using MacroDeck.Sdk.Widgets;
 using MacroDeck.Ui.Components;
 using MacroDeck.Ui.Config;
 using MacroDeck.Ui.Config.Options;
@@ -17,133 +14,14 @@ using MacroDeck.Ui.Widgets;
 namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
-/// AI Usage Hub · Gauges: up to four metrics as compact ring gauges in one tile. A ring is drawn only when
-/// the provider supplied a percentage or a used value with a limit; errors replace the number and a stale
-/// value keeps an explicit stale marker with its timestamp.
+/// Rings layout of the AI Usage Hub Overview widget: up to eight metrics across connections as compact
+/// ring gauges in one tile. A ring is drawn only when the provider supplied a percentage or a used value
+/// with a limit; errors replace the number and a stale value keeps an explicit stale marker with its
+/// timestamp.
 /// </summary>
 internal static class UsageGaugesWidget
 {
-	public const string TypeId = "usage-gauges";
-	public const int MaxItems = 4;
-
-	private const string DataSchema = """
-		{
-		  "type": "object",
-		  "properties": {
-		    "row1Connection": { "type": "string" }, "row1Metric": { "type": "string" },
-		    "row2Connection": { "type": "string" }, "row2Metric": { "type": "string" },
-		    "row3Connection": { "type": "string" }, "row3Metric": { "type": "string" },
-		    "row4Connection": { "type": "string" }, "row4Metric": { "type": "string" },
-		    "flows": { "type": "array" },
-		    "backgroundColor": { "type": "string" },
-		    "label": { "type": "string" },
-		    "labelColor": { "type": "string" },
-		    "fontFaceId": { "type": "string" },
-		    "fontSize": { "type": "number" },
-		    "textAlign": { "type": "string" },
-		    "labelPosition": { "type": "string" },
-		    "accentColor": { "type": "string" },
-		    "border": { "type": "object" }
-		  }
-		}
-		""";
-
-	public static string ConnectionKey(int row) => $"row{row}Connection";
-
-	public static string MetricKey(int row) => $"row{row}Metric";
-
-	public static WidgetTypeDescriptor Descriptor()
-	{
-		return new WidgetTypeDescriptor(
-			TypeId,
-			Strings.Widgets.Gauges.Name(),
-			Strings.Widgets.Gauges.Description(),
-			DefaultData: "{}",
-			DataSchema: DataSchema,
-			HasConfiguration: true)
-		{
-			SupportsFlows = true,
-			DefaultShortPressAction = new WidgetDefaultAction(Actions.RefreshUsageAction.ActionId),
-			AppearanceProperties =
-			[
-				WidgetAppearanceProperty.BackgroundColor,
-				WidgetAppearanceProperty.Label,
-				WidgetAppearanceProperty.LabelColor,
-				WidgetAppearanceProperty.Font,
-				WidgetAppearanceProperty.AccentColor
-			]
-		};
-	}
-
-	public static UiElement BuildConfiguration(
-		UiSurface surface,
-		IReadOnlyList<ProviderConnection> connections)
-	{
-		var data = UiWidgetSurface.Data(surface);
-		var flows = new UiState<JsonElement>(WidgetData.Flows(data));
-		var children = new List<UiElement>
-		{
-			new UiHeading
-			{
-				Key = "heading-gauges",
-				Text = Strings.Widgets.Gauges.Config.Heading()
-			}
-		};
-
-		for (var row = 1; row <= MaxItems; row++)
-		{
-			var connectionKey = ConnectionKey(row);
-			var metricKey = MetricKey(row);
-			var connection = new UiState<string>(WidgetData.ReadString(data, connectionKey) ?? string.Empty);
-			var metric = new UiState<string>(WidgetData.ReadString(data, metricKey) ?? string.Empty);
-			UiOptionsState? metricOptions = null;
-
-			var connectionPicker = WidgetPickers.Connection(
-				connectionKey,
-				Strings.Widgets.Gauges.Config.RowConnection(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
-				Strings.Widgets.Gauges.Config.RowConnectionDescription(),
-				connection,
-				connections,
-				() => metricOptions?.Reload(),
-				Strings.Widgets.Tile.Config.NoConnections());
-			var metricPicker = WidgetPickers.Metric(
-				metricKey,
-				Strings.Widgets.Gauges.Config.RowMetric(LocalizedText.FromLiteral(row.ToString(CultureInfo.InvariantCulture))),
-				Strings.Widgets.Gauges.Config.RowMetricDescription(),
-				connection,
-				metric,
-				connections);
-			metricOptions = metricPicker.OptionsState;
-
-			children.Add(connectionPicker);
-			children.Add(metricPicker);
-		}
-
-		children.Add(UiWidgetAppearance.Section(data, UiWidgetAppearanceFields.All));
-
-		return new UiWidgetConfiguration
-		{
-			Key = "root",
-			Properties = new UiWidgetProperties
-			{
-				Key = "properties",
-				Children = children
-			},
-			Editor = new UiWidgetEditor
-			{
-				Key = "editor",
-				Children =
-				[
-					new UiActionsListEditor
-					{
-						Key = "flows",
-						Binding = Bind.To(flows),
-						CanRun = true
-					}
-				]
-			}
-		};
-	}
+	public const int MaxItems = 8;
 
 	public static UsageGaugesController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
 	{
@@ -158,8 +36,8 @@ internal static class UsageGaugesWidget
 		var rows = new List<RowSelection>();
 		for (var row = 1; row <= MaxItems; row++)
 		{
-			var connectionId = WidgetData.ReadGuid(data, ConnectionKey(row));
-			var metricId = WidgetData.ReadString(data, MetricKey(row));
+			var connectionId = WidgetData.ReadGuid(data, UsageBoardWidget.ConnectionKey(row));
+			var metricId = WidgetData.ReadString(data, UsageBoardWidget.MetricKey(row));
 			if (connectionId is not null && !string.IsNullOrEmpty(metricId))
 			{
 				rows.Add(new RowSelection(connectionId.Value, metricId));
@@ -173,7 +51,7 @@ internal static class UsageGaugesWidget
 }
 
 /// <summary>The gauges grid's reactive states, root tree and update logic.</summary>
-internal sealed class UsageGaugesController : IDisposable
+internal sealed class UsageGaugesController : IUsageWidgetController
 {
 	private readonly UiWidgetAppearanceValues _appearance;
 	private readonly UiSize _safeArea;
@@ -457,10 +335,20 @@ internal sealed class UsageGaugesController : IDisposable
 			1 => 1d,
 			2 => 0.94d,
 			3 => 0.82d,
-			_ => 0.74d
+			4 => 0.74d,
+			<= 6 => 0.62d,
+			_ => 0.54d
 		});
-		var columns = count == 1 ? 1 : 2;
+		var columns = count switch
+		{
+			1 => 1,
+			2 => 2,
+			<= 4 => 2,
+			<= 6 => 3,
+			_ => 4
+		};
 		var rows = new List<UiElement>();
+		var rowIndex = 0;
 		for (var start = 0; start < count; start += columns)
 		{
 			var cells = new List<UiElement>();
@@ -473,19 +361,20 @@ internal sealed class UsageGaugesController : IDisposable
 				}
 				else
 				{
-					cells.Add(new UiStack { Key = $"cell-spacer-{offset}", Fill = UiValue.Of(true) });
+					cells.Add(new UiStack { Key = $"cell-spacer-{rowIndex}-{offset}", Fill = UiValue.Of(true) });
 				}
 			}
 
 			rows.Add(new UiStack
 			{
-				Key = $"grid-row-{start / columns}",
+				Key = $"grid-row-{rowIndex}",
 				Fill = UiValue.Of(true),
 				Direction = UiValue.Of(UiComponentDirections.Horizontal),
 				Align = UiValue.Of(UiComponentAlignments.Stretch),
 				Gap = UiSize.FromBasis(0.025),
 				Children = cells
 			});
+			rowIndex++;
 		}
 
 		var grid = new UiStack
