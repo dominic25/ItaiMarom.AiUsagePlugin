@@ -20,7 +20,7 @@ history. One plugin, one integration, as many saved connections as you need.
 
 ## What it does
 
-Two widgets cover four looks, and both names start with **AI Usage Hub ·** so they are easy to find in
+Two widgets cover five looks, and both names start with **AI Usage Hub ·** so they are easy to find in
 the picker:
 
 - **AI Usage Hub · Metric** (`usage-tile`) - one metric from one connection. Choose **Ring** (a
@@ -32,10 +32,11 @@ the picker:
 - **AI Usage Hub · Overview** (`usage-board`) - up to eight connection + metric items in one tile.
   Choose **Rows** (compact rows with a title, sub-line, reset countdown, slim bar when a percentage
   exists, alert icons on problem rows, adaptive density and an optional "Selected total (computed)"
-  row) or **Rings** (the same items as one to eight compact ring gauges with value, qualifier, label,
-  alert icon and reset countdown). The computed total appears only in Rows, and only when every
-  selected row is a fresh supplied amount in the same unit, currency, window, scope and direction.
-  Percentages are never added or averaged.
+  row), **Rings** (the same items as one to eight compact ring gauges with value, qualifier, label,
+  alert icon and reset countdown) or **Graph** (recorded percentage history for each item with a
+  clearly labelled linear projection to period end when the window is documented). The computed total
+  appears only in Rows, and only when every selected row is a fresh supplied amount in the same unit,
+  currency, window, scope and direction. Percentages are never added or averaged.
 - **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
   read-only credential inventory and recorded history with a JSON export window.
 - **Variables** - ready-to-use eager variables for every connection and documented metric (a number, a
@@ -67,7 +68,12 @@ the picker:
   supplied. Currency is never converted.
 - Countdowns ("Resets in 2h 15m") are clock differences to a provider-supplied reset time. Warning
   colours come only from supplied percentages (amber from 80%, red at 100% or when the provider reports
-  the limit reached); burn rate, pace and runway are never estimated.
+  the limit reached). The one estimate the plugin shows is the Graph layout's **"Projected X% at
+  reset"**: a linear end-of-period projection computed locally from the supplied used percentage and
+  the documented window length (`UsageForecast`). It is labelled as a projection, never presented as
+  provider data, only computed for used-direction metrics with a supplied or derived percentage, a
+  future reset time and a documented window, and hidden on stale or failed data; remaining metrics get
+  no usage projection. No other burn rate, pace or runway is estimated.
 - A missing metric is shown as **"Not supplied"**, never as `0`, an empty bar or a made-up percentage.
   A metric removed from a successful response stops being shown.
 - A transient failure (network, rate limit, provider error) keeps the last successful values only with
@@ -76,15 +82,16 @@ the picker:
 
 ## Screenshots
 
-These are real captures from Macro Deck 3.1.2 with version 1.9.3 installed, composed into Store
+These are real captures from Macro Deck 3.1.2 with version 1.10.0 installed, composed into Store
 slides (sources and rebuild scripts live in [`store/`](store/README.md)). The deck is the **AI Usage
-Hub Demo** profile on its default **AI Usage** folder, reading the publisher's live OpenCode Go
-connection (3% rolling, 11% weekly and 46% monthly at capture time).
+Hub Demo** profile on its **AI Usage** and **Usage Graph** folders, reading the publisher's live
+OpenCode Go connection (4% rolling, 12% weekly and 47% monthly at capture time).
 
 | | |
 | --- | --- |
 | ![The Metric widget in Bar and Ring styles](store/02-widgets.png) | ![The Overview widget in Rows and Rings layouts](store/03-board-gauges.png) |
-| ![The two AI Usage Hub widgets listed on the integration page](store/04-names.png) | ![The 5 by 4 demo deck at a glance](store/01-hero.png) |
+| ![The Overview widget in the Graph layout with recorded history and projections](store/04-graph.png) | ![The two AI Usage Hub widgets listed on the integration page](store/05-names.png) |
+| ![The 5 by 4 demo deck at a glance](store/01-hero.png) | |
 
 ## Providers
 
@@ -127,6 +134,24 @@ Experimental providers are labelled "(experimental)" in the picker, descriptor a
 provided as best-effort adapters from published documentation; anything they cannot read is reported as
 an error or "Not supplied", never guessed. Until a live verification is recorded for one, treat it as
 unsupported by the Store listing's tested scope. The generic connector covers other providers today.
+
+### Reporting experimental providers
+
+Experimental providers and sign-in methods show a feedback note in the setup flow with two links:
+
+- **If it works on your account**, please tell us on the [Macro Deck Discord](https://discord.macrodeck.app)
+  so the result can be recorded.
+- **If it does not work**, open a GitHub issue using the
+  [experimental provider report](https://github.com/dominic25/ItaiMarom.AiUsagePlugin/issues/new?template=experimental-provider.yml)
+  template and attach your latest Macro Deck log file (`host-YYYYMMDD.log` in the Macro Deck logs
+  folder, `%APPDATA%\MacroDeck\logs` on Windows).
+
+Failed fetches are logged at warning level once per failure episode (and again if the failure category
+changes) with the connection id, connection name, provider id, whether the adapter is experimental, the
+failure category, the safe failure detail and the consecutive failure count. A recovery is logged at
+information level. Credentials, request headers, response bodies and file contents are never logged.
+The same report link appears on integration issues for experimental connections. Logs are only attached
+when you choose to attach the file yourself; the plugin sends no telemetry.
 
 **Providers that cannot be read honestly with this integration model are not built in.** A Google
 Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
@@ -416,6 +441,15 @@ colour is used.
     no percentage exists), the metric label, an alert icon on stale/exhausted/error states and a reset
     countdown/context line. Long labels stay single-line; errors replace the number and stale cells
     keep the amber **Stale** marker with "Last updated ...".
+  - **Graph** plots each item as a small line chart of the plugin's recorded percentage history (used
+    percentage for used metrics, supplied remaining fraction for remaining metrics with a value and
+    limit). One item fills the tile; two, three, four and more arrange in a responsive grid. For
+    used-direction metrics with a documented window (hourly, 5-hour, daily, weekly or monthly) and a
+    future reset time, the chart appends a linear projection to the end of the period at the current
+    pace and shows "Projected X% at reset" (amber from 80%, red at 100% or above). Remaining metrics
+    get no usage projection; stale data hides the projection and keeps the last history with the
+    **Stale** marker; hard errors replace the chart with the failure title and detail. Metrics without
+    a percentage show "No percentage to chart"; fewer than two points show "Collecting history…".
 
 Picker samples and previews are static and read nothing live.
 
@@ -536,8 +570,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

@@ -122,14 +122,22 @@ public sealed class ConfigFlowTests
 		Assert.That(webSession.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
 		Assert.That(webSession.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey }));
 		Assert.That(LocalizedTexts.Resolve(webSession.NextStep.Fields.Single(field => field.Name == ConnectionKeys.ApiKey).Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Label())));
-		Assert.That(webSession.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)), Has.Some.Contains("Cookie"));
-		Assert.That(webSession.NextStep.Links!.Single().Url, Is.EqualTo("https://claude.ai/settings/usage"));
-		Assert.That(LocalizedTexts.Resolve(webSession.NextStep.Links!.Single().Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())));
+		var webInstructions = webSession.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)).ToList();
+		Assert.That(webInstructions, Has.Some.Contains("Cookie"));
+		Assert.That(webInstructions, Has.Some.Contains("Discord"));
+		Assert.That(webInstructions, Has.Some.Contains("GitHub issue"));
+		var webLinks = webSession.NextStep.Links!;
+		var dashboard = webLinks.Single(link => link.Url == "https://claude.ai/settings/usage");
+		Assert.That(LocalizedTexts.Resolve(dashboard.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())));
+		Assert.That(webLinks.Select(link => link.Url), Does.Contain(CommunityLinks.DiscordUrl));
+		Assert.That(webLinks.Select(link => link.Url), Does.Contain(CommunityLinks.ExperimentalIssueUrl));
 
 		var openAi = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
 		Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
 		Assert.That(openAi.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider).Options!.Select(option => option.Value),
 			Is.EqualTo(new[] { OpenAiProvider.ProviderId, CodexProvider.ProviderId, ChatGptWebProvider.ProviderId }));
+		Assert.That(openAi.NextStep.Links!.Select(link => link.Url), Does.Contain(CommunityLinks.DiscordUrl));
+		Assert.That(openAi.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)), Has.Some.Contains("Discord"));
 
 		var google = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.GoogleGeminiId));
 		Assert.That(google.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
@@ -144,12 +152,16 @@ public sealed class ConfigFlowTests
 
 		var go = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, OpenCodeGoProvider.ProviderId));
 		Assert.That(go.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(go.NextStep.Links, Is.Empty, "a tested provider does not ask for experimental feedback");
+		Assert.That(go.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)), Has.None.Contains("Discord"));
 
 		var generic = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, GenericJsonProvider.ProviderId));
 		Assert.That(generic.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericImportStep));
 
 		var copilot = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, GitHubCopilotProvider.ProviderId));
 		Assert.That(copilot.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(copilot.NextStep.Links!.Select(link => link.Url), Does.Contain(CommunityLinks.ExperimentalIssueUrl));
+		Assert.That(copilot.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)), Has.Some.Contains("Discord"));
 	}
 
 	[Test]

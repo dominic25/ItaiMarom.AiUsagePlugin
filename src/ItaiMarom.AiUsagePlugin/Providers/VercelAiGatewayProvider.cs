@@ -154,6 +154,7 @@ internal sealed class VercelAiGatewayProvider : IUsageProvider, IModelsProvider
 				Currency = "USD",
 				Direction = MetricDirection.Used,
 				WindowLabel = LocalizedTexts.Resolve(Strings.Providers.VercelAiGateway.TokenPassWindowName()),
+				Period = MetricPeriod.RollingFiveHours,
 				ResetsAt = window.TryGetProperty("resets_at", out var windowReset) ? ProviderHttp.ReadTimestamp(windowReset) : null,
 				Scope = scope
 			}.WithDerivedPercent());

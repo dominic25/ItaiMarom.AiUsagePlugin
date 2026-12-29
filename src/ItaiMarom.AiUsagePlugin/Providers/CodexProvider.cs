@@ -284,6 +284,9 @@ internal sealed class CodexProvider : IUsageProvider
 			PercentIsSupplied = true,
 			Direction = MetricDirection.Used,
 			WindowLabel = label,
+			Period = windowSeconds == FiveHourSeconds
+				? MetricPeriod.RollingFiveHours
+				: windowSeconds == WeeklySeconds ? MetricPeriod.Weekly : MetricPeriod.None,
 			ResetsAt = resetsAt,
 			Scope = scope,
 			LimitReached = rateLimitReached || percent >= 100m

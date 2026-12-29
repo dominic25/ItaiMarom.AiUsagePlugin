@@ -62,19 +62,19 @@ internal sealed class SyntheticProvider : IUsageProvider
 
 		if (TryGetObject(source, "subscription", out var subscription))
 		{
-			AddUsed(metrics, seen, subscription, "subscription.requests", LocalizedTexts.Resolve(Strings.Providers.Synthetic.SubscriptionRequests()), "requests", LocalizedTexts.Resolve(Strings.Providers.Common.WindowBillingPeriod()), scope);
+			AddUsed(metrics, seen, subscription, "subscription.requests", LocalizedTexts.Resolve(Strings.Providers.Synthetic.SubscriptionRequests()), "requests", LocalizedTexts.Resolve(Strings.Providers.Common.WindowBillingPeriod()), MetricPeriod.Monthly, scope);
 		}
 
 		if (TryGetObject(source, "search", out var search) && TryGetObject(search, "hourly", out var hourly))
 		{
-			AddUsed(metrics, seen, hourly, "search.hourly", LocalizedTexts.Resolve(Strings.Providers.Synthetic.SearchHourly()), "requests", LocalizedTexts.Resolve(Strings.Providers.Common.WindowHourly()), scope);
+			AddUsed(metrics, seen, hourly, "search.hourly", LocalizedTexts.Resolve(Strings.Providers.Synthetic.SearchHourly()), "requests", LocalizedTexts.Resolve(Strings.Providers.Common.WindowHourly()), MetricPeriod.Hourly, scope);
 		}
 
 		foreach (var name in new[] { "freeToolCalls", "toolCallDiscounts" })
 		{
 			if (TryGetObject(source, name, out var toolCalls))
 			{
-				AddUsed(metrics, seen, toolCalls, "tool_calls.daily", LocalizedTexts.Resolve(Strings.Providers.Synthetic.FreeToolCalls()), "requests", LocalizedTexts.Resolve(Strings.Providers.Common.WindowDaily()), scope);
+				AddUsed(metrics, seen, toolCalls, "tool_calls.daily", LocalizedTexts.Resolve(Strings.Providers.Synthetic.FreeToolCalls()), "requests", LocalizedTexts.Resolve(Strings.Providers.Common.WindowDaily()), MetricPeriod.Daily, scope);
 				break;
 			}
 		}
@@ -93,6 +93,7 @@ internal sealed class SyntheticProvider : IUsageProvider
 				Unit = "requests",
 				Direction = MetricDirection.Remaining,
 				WindowLabel = LocalizedTexts.Resolve(Strings.Providers.Common.WindowRollingFiveHours()),
+				Period = MetricPeriod.RollingFiveHours,
 				Scope = scope,
 				LimitReached = rolling.TryGetProperty("limited", out var limited) && limited.ValueKind == JsonValueKind.True
 			});
@@ -114,6 +115,7 @@ internal sealed class SyntheticProvider : IUsageProvider
 				Unit = "credits",
 				Direction = MetricDirection.Remaining,
 				WindowLabel = LocalizedTexts.Resolve(Strings.Providers.Common.WindowWeekly()),
+				Period = MetricPeriod.Weekly,
 				ResetsAt = weekly.TryGetProperty("nextRegenAt", out var weeklyReset) ? ProviderHttp.ReadTimestamp(weeklyReset) : null,
 				Scope = scope
 			});
@@ -132,6 +134,7 @@ internal sealed class SyntheticProvider : IUsageProvider
 				Unit = "%",
 				Direction = MetricDirection.Remaining,
 				WindowLabel = LocalizedTexts.Resolve(Strings.Providers.Common.WindowWeekly()),
+				Period = MetricPeriod.Weekly,
 				ResetsAt = planWeekly.TryGetProperty("nextRegenAt", out var planReset) ? ProviderHttp.ReadTimestamp(planReset) : null,
 				Scope = scope
 			});
@@ -153,6 +156,7 @@ internal sealed class SyntheticProvider : IUsageProvider
 		string label,
 		string unit,
 		string window,
+		MetricPeriod period,
 		string scope)
 	{
 		if (!seen.Add(id) ||
@@ -171,6 +175,7 @@ internal sealed class SyntheticProvider : IUsageProvider
 			Unit = unit,
 			Direction = MetricDirection.Used,
 			WindowLabel = window,
+			Period = period,
 			ResetsAt = item.TryGetProperty("renewsAt", out var renews) ? ProviderHttp.ReadTimestamp(renews) : null,
 			Scope = scope
 		}.WithDerivedPercent());

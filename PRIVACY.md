@@ -71,7 +71,7 @@ connection you added:
   (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.9` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.10` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
@@ -80,6 +80,18 @@ same encrypted `apiKey` field holds the cookie you pasted; for the local CLI sig
 Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) it is unused. The local CLI sign-in providers read
 only the CLI-owned credential/state files named above (or run the CLI's read-only usage/token command)
 and never read conversation logs, prompts, history files or browser cookie databases.
+
+## Logs
+
+The plugin writes to Macro Deck's own local host log file (for example
+`%APPDATA%\MacroDeck\logs\host-YYYYMMDD.log` on Windows). When a usage fetch fails it logs one warning
+per failure episode (and again if the failure category changes) with the connection id, connection
+name, provider id, whether the adapter is experimental, the failure category, the short safe failure
+detail already shown in Macro Deck, and the consecutive failure count; a later success logs one
+information line. It does not log credentials, request headers, query strings, response bodies or file
+contents. Nothing is uploaded automatically: the log file stays on your computer and is only shared if
+you choose to attach it to a GitHub issue. The Graph layout's end-of-period projection is computed
+locally from the supplied percentage and documented window length and is never sent anywhere.
 
 ## Credentials
 
@@ -122,9 +134,13 @@ and never read conversation logs, prompts, history files or browser cookie datab
 - Request headers, cookies or credentials in logs, errors or issues.
 - Local CLI credential contents: they are read only from where the CLI keeps them, never copied into
   Macro Deck configuration, history or variables, and never written back.
-- Inferred, estimated or interpolated values. Missing metrics are shown as "Not supplied"; stale values
-  are shown only with an explicit stale marker and timestamp; hard errors show the error state instead
-  of an old number.
+- Inferred, estimated or interpolated values, with one exception: the Graph layout shows a locally
+  computed linear end-of-period **projection** ("Projected X% at reset") derived from the supplied used
+  percentage and documented window length. It is displayed only as an estimate, is never stored in
+  configuration, history, variables or events, is never shown for remaining-direction metrics and is
+  hidden when data is stale or failed. Missing metrics are shown as "Not supplied"; stale values are
+  shown only with an explicit stale marker and timestamp; hard errors show the error state instead of an
+  old number.
 
 ## Removing your data
 

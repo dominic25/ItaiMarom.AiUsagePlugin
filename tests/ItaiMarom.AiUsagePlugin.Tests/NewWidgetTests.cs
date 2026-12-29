@@ -1,7 +1,9 @@
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
+using ItaiMarom.AiUsagePlugin.Providers;
 using ItaiMarom.AiUsagePlugin.Services;
 using ItaiMarom.AiUsagePlugin.Widgets;
+using MacroDeck.Plugin.Testing;
 using MacroDeck.Ui.Model.Nodes;
 using MacroDeck.Ui.Model.Surfaces;
 using MacroDeck.Ui.Runtime;
@@ -446,6 +448,336 @@ public sealed class UsageOverviewRingsLayoutTests
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "showTotal"), Is.Not.Null);
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "accentColor"), Is.Not.Null);
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "flows"), Is.Not.Null);
+		});
+	}
+}
+
+[TestFixture]
+public sealed class UsageOverviewGraphLayoutTests
+{
+	private static readonly Guid _a = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
+	private static readonly Guid _b = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002");
+	private static readonly DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+	private static readonly double[] _rollingPoints = [0.1, 0.15, 0.2, 0.625];
+	private static readonly double[] _remainingPoints = [0.95, 0.9, 0.85];
+
+	private static UiSurface WidgetSurface(object? data)
+	{
+		return new UiSurface
+		{
+			Kind = UiSurfaceKinds.Widget,
+			SessionMode = UiSessionModes.Shared,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				[UiWidgetSurfaceAttributes.WidgetType] = JsonSerializer.SerializeToElement("com.itaimarom.ai-usage-hub::usage-board"),
+				[UiWidgetSurfaceAttributes.Data] = JsonSerializer.SerializeToElement(data ?? new { })
+			}
+		};
+	}
+
+	private static UiSurface SampleSurface()
+	{
+		return new UiSurface
+		{
+			Kind = UiSurfaceKinds.Preview,
+			SessionMode = UiSessionModes.Shared,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				[UiWidgetSurfaceAttributes.WidgetType] = JsonSerializer.SerializeToElement("com.itaimarom.ai-usage-hub::usage-board"),
+				[UiWidgetSurfaceAttributes.Sample] = JsonSerializer.SerializeToElement(true),
+				[UiWidgetSurfaceAttributes.Data] = JsonSerializer.SerializeToElement(new { layout = "graph" })
+			}
+		};
+	}
+
+	private static MetricSnapshot RollingMetric(decimal percent, DateTimeOffset resetsAt, bool reached = false)
+	{
+		return new MetricSnapshot
+		{
+			Id = "rolling",
+			Label = "Rolling limit",
+			Unit = "%",
+			PercentUsed = percent,
+			PercentIsSupplied = true,
+			Direction = MetricDirection.Used,
+			WindowLabel = "5-hour window",
+			Period = MetricPeriod.RollingFiveHours,
+			ResetsAt = resetsAt,
+			LimitReached = reached
+		};
+	}
+
+	private static ConnectionHistory RollingHistory(params (DateTimeOffset At, decimal Percent)[] samples)
+	{
+		return new ConnectionHistory(
+			_a,
+			[
+				new MetricHistory(
+					"rolling",
+					"Rolling limit",
+					"%",
+					[.. samples.Select(sample => new HistorySample(sample.At, null, null, sample.Percent, false))])
+			]);
+	}
+
+	[Test]
+	public void The_graph_sample_preview_draws_four_charts_with_projections()
+	{
+		var surface = SampleSurface();
+		var controller = UsageBoardWidget.BuildView(
+			surface,
+			_ => throw new InvalidOperationException("sample must not read snapshots"),
+			_ => throw new InvalidOperationException("sample must not read history"));
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = UiText.All(view.Tree.Root);
+		Assert.Multiple(() =>
+		{
+			for (var index = 0; index < 4; index++)
+			{
+				Assert.That(UiNodeFind.ById(view.Tree.Root, $"chart-{index}"), Is.Not.Null, $"chart-{index}");
+				Assert.That(UiNodeFind.ById(view.Tree.Root, $"cell-{index}"), Is.Not.Null, $"cell-{index}");
+			}
+
+			Assert.That(texts, Has.Some.EqualTo("Sample: rolling limit"));
+			Assert.That(texts, Has.Some.EqualTo("Projected 60% at reset"));
+			Assert.That(texts, Has.Some.EqualTo("Projected 72% at reset"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-0-bar"), Is.Null);
+		});
+	}
+
+	[Test]
+	public void An_empty_graph_shows_onboarding_text()
+	{
+		var surface = WidgetSurface(new { layout = "graph" });
+		var controller = UsageBoardWidget.BuildView(surface, _ => null, _ => null);
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No metrics yet. Add items in the widget settings."));
+	}
+
+	[Test]
+	public void A_used_metric_draws_recorded_history_and_a_labelled_linear_projection()
+	{
+		// Resets in 3 hours on a 5-hour window: the window started 2 hours ago, so 25% used at
+		// 2/5 of the window projects to 25 * 5 / 2 = 62.5% at reset.
+		var metric = RollingMetric(25m, _now.AddHours(3));
+		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
+		var history = RollingHistory((_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => history, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		var chart = UiNodeFind.ById(view.Tree.Root, "chart-0");
+		var texts = UiText.All(view.Tree.Root);
+		Assert.Multiple(() =>
+		{
+			Assert.That(chart, Is.Not.Null);
+			Assert.That(texts, Has.Some.EqualTo("Rolling limit"));
+			Assert.That(texts, Has.Some.EqualTo("25% used"));
+			Assert.That(texts, Has.Some.EqualTo("Projected 62.5% at reset"));
+			Assert.That(texts, Has.Some.Contains("Resets in 3h"));
+			var points = chart!.Properties["points"].EnumerateArray().Select(point => point.GetDouble()).ToList();
+			Assert.That(points, Is.EqualTo(_rollingPoints).Within(0.0001));
+		});
+	}
+
+	[Test]
+	public void A_remaining_metric_charts_its_supplied_remaining_fraction_without_a_projection()
+	{
+		var metric = new MetricSnapshot
+		{
+			Id = "balance",
+			Label = "Balance",
+			Value = 80m,
+			Limit = 100m,
+			Unit = "USD",
+			Currency = "USD",
+			Direction = MetricDirection.Remaining,
+			WindowLabel = "Monthly",
+			Period = MetricPeriod.Monthly,
+			ResetsAt = _now.AddDays(10)
+		};
+		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
+		var history = new ConnectionHistory(
+			_a,
+			[
+				new MetricHistory(
+					"balance",
+					"Balance",
+					"USD",
+					[
+						new HistorySample(_now.AddHours(-2), 95m, 100m, null, false),
+						new HistorySample(_now.AddHours(-1), 90m, 100m, null, false),
+						new HistorySample(_now, 85m, 100m, null, false)
+					])
+			]);
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "balance"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => history, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = UiText.All(view.Tree.Root);
+		var chart = UiNodeFind.ById(view.Tree.Root, "chart-0");
+		Assert.Multiple(() =>
+		{
+			Assert.That(chart, Is.Not.Null);
+			Assert.That(texts, Has.Some.EqualTo("80 of 100 USD remaining"));
+			Assert.That(texts, Has.None.Contains("Projected"));
+			var points = chart!.Properties["points"].EnumerateArray().Select(point => point.GetDouble()).ToList();
+			Assert.That(points, Is.EqualTo(_remainingPoints).Within(0.0001));
+		});
+	}
+
+	[Test]
+	public void Stale_hides_the_projection_and_error_replaces_the_chart()
+	{
+		var metric = RollingMetric(25m, _now.AddHours(3));
+		ConnectionSnapshot current = Fixtures.Snapshot(_a, ConnectionStatus.Stale, metric) with
+		{
+			FetchedAt = _now.AddMinutes(-5),
+			Failure = FailureCategory.Network
+		};
+		var history = RollingHistory((_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => current, _ => history, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Stale"));
+			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("Projected"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0")!.Properties["color"].GetString(), Is.EqualTo("#f59e0b"));
+		});
+
+		current = new ConnectionSnapshot
+		{
+			ConnectionId = _a,
+			ProviderId = "opencode-go",
+			ConnectionName = "OpenCode Go",
+			Status = ConnectionStatus.Error,
+			Failure = FailureCategory.Authentication,
+			FailureMessage = "HTTP 401",
+			AttemptedAt = _now
+		};
+		controller.Update();
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("Sign-in failed"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0"), Is.Null);
+			Assert.That(UiText.All(view.Tree.Root), Has.None.EqualTo("25% used"));
+		});
+	}
+
+	[Test]
+	public void A_metric_without_a_percentage_shows_a_placeholder_instead_of_a_chart()
+	{
+		var metric = Fixtures.AmountMetric("balance", 12.5m, null, direction: MetricDirection.Remaining);
+		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "balance"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => null, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "chart-0"), Is.Null);
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No percentage to chart"));
+		});
+	}
+}
+
+[TestFixture]
+public sealed class UsageForecastTests
+{
+	private static readonly DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+
+	private static MetricSnapshot Metric(
+		MetricPeriod period,
+		decimal percent,
+		DateTimeOffset? resetsAt,
+		MetricDirection direction = MetricDirection.Used)
+	{
+		return new MetricSnapshot
+		{
+			Id = "m",
+			Label = "Metric",
+			Unit = "%",
+			PercentUsed = percent,
+			Direction = direction,
+			Period = period,
+			ResetsAt = resetsAt
+		};
+	}
+
+	[Test]
+	public void Window_starts_follow_the_documented_period_lengths()
+	{
+		var reset = new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero);
+		Assert.Multiple(() =>
+		{
+			Assert.That(UsageForecast.PeriodStart(reset, MetricPeriod.Hourly), Is.EqualTo(reset.AddHours(-1)));
+			Assert.That(UsageForecast.PeriodStart(reset, MetricPeriod.RollingFiveHours), Is.EqualTo(reset.AddHours(-5)));
+			Assert.That(UsageForecast.PeriodStart(reset, MetricPeriod.Daily), Is.EqualTo(reset.AddDays(-1)));
+			Assert.That(UsageForecast.PeriodStart(reset, MetricPeriod.Weekly), Is.EqualTo(reset.AddDays(-7)));
+			Assert.That(UsageForecast.PeriodStart(reset, MetricPeriod.Monthly), Is.EqualTo(reset.AddMonths(-1)));
+			Assert.That(UsageForecast.PeriodStart(reset, MetricPeriod.None), Is.Null);
+		});
+	}
+
+	[Test]
+	public void Projection_is_percent_times_total_over_elapsed_for_used_metrics_only()
+	{
+		// 5-hour window resetting at 15:00 starts at 10:00; at 12:00 two of five hours elapsed.
+		var rolling = Metric(MetricPeriod.RollingFiveHours, 40m, _now.AddHours(3));
+		var projection = UsageForecast.Project(rolling, _now);
+		Assert.That(projection, Is.Not.Null);
+		Assert.Multiple(() =>
+		{
+			Assert.That(projection!.ProjectedPercent, Is.EqualTo(100d).Within(0.0001));
+			Assert.That(projection.ElapsedFraction, Is.EqualTo(0.4).Within(0.0001));
+			Assert.That(projection.ReachesLimit, Is.True);
+		});
+
+		// Weekly: reset in 3.5 days started 3.5 days ago, so 50% projects to 100%.
+		var weekly = Metric(MetricPeriod.Weekly, 50m, _now.AddDays(3.5));
+		Assert.That(UsageForecast.Project(weekly, _now)!.ProjectedPercent, Is.EqualTo(100d).Within(0.0001));
+
+		Assert.That(UsageForecast.Project(Metric(MetricPeriod.RollingFiveHours, 40m, _now.AddHours(3), MetricDirection.Remaining), _now), Is.Null);
+		Assert.That(UsageForecast.Project(Metric(MetricPeriod.None, 40m, _now.AddHours(3)), _now), Is.Null);
+		Assert.That(UsageForecast.Project(Metric(MetricPeriod.RollingFiveHours, 40m, _now.AddHours(-1)), _now), Is.Null);
+		Assert.That(UsageForecast.Project(Metric(MetricPeriod.RollingFiveHours, 40m, null), _now), Is.Null);
+	}
+
+	[Test]
+	public void OpenCodeGo_metrics_carry_their_documented_periods()
+	{
+		using var document = JsonDocument.Parse(Fixtures.GoUsageBody);
+		var result = OpenCodeGoProvider.ParseUsage(document.RootElement);
+		Assert.That(result.Succeeded, Is.True);
+		var periods = result.Metrics.ToDictionary(metric => metric.Id, metric => metric.Period);
+		Assert.Multiple(() =>
+		{
+			Assert.That(periods["rolling"], Is.EqualTo(MetricPeriod.RollingFiveHours));
+			Assert.That(periods["weekly"], Is.EqualTo(MetricPeriod.Weekly));
+			Assert.That(periods["monthly"], Is.EqualTo(MetricPeriod.Monthly));
 		});
 	}
 }

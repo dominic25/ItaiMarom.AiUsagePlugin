@@ -139,6 +139,7 @@ internal sealed class ZaiProvider : IUsageProvider
 					PercentIsSupplied = true,
 					Direction = MetricDirection.Used,
 					WindowLabel = label,
+					Period = id == "five_hour" ? MetricPeriod.RollingFiveHours : MetricPeriod.Weekly,
 					ResetsAt = resetsAt,
 					Scope = scope,
 					LimitReached = usedPercent >= 100m
@@ -164,6 +165,7 @@ internal sealed class ZaiProvider : IUsageProvider
 					PercentUsed = derivedPercent,
 					PercentIsSupplied = supplied is not null,
 					WindowLabel = LocalizedTexts.Resolve(Strings.Providers.Common.WindowMonthly()),
+					Period = MetricPeriod.Monthly,
 					ResetsAt = resetsAt,
 					Scope = scope,
 					LimitReached = derivedPercent is >= 100m

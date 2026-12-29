@@ -409,6 +409,9 @@ internal sealed class ClaudeCodeProvider : IUsageProvider
 			PercentIsSupplied = true,
 			Direction = MetricDirection.Used,
 			WindowLabel = label,
+			Period = id == "five_hour"
+				? MetricPeriod.RollingFiveHours
+				: id.StartsWith("weekly", StringComparison.Ordinal) ? MetricPeriod.Weekly : MetricPeriod.None,
 			ResetsAt = resetsAt,
 			Scope = scope,
 			LimitReached = percent >= 100m

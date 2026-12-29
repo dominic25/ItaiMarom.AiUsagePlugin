@@ -92,6 +92,7 @@ internal sealed class MistralProvider : IUsageProvider
 			PercentIsSupplied = true,
 			Direction = MetricDirection.Used,
 			WindowLabel = LocalizedTexts.Resolve(Strings.Providers.Common.WindowMonthly()),
+			Period = MetricPeriod.Monthly,
 			ResetsAt = budget.TryGetProperty("reset_at", out var resetElement) ? ProviderHttp.ReadTimestamp(resetElement) : null,
 			Scope = LocalizedTexts.Resolve(Strings.Providers.Common.ScopeAccount()),
 			LimitReached = percent >= 100m

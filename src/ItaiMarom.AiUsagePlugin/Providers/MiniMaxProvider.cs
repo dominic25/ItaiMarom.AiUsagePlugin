@@ -150,6 +150,9 @@ internal sealed class MiniMaxProvider : IUsageProvider
 			PercentIsSupplied = true,
 			Direction = MetricDirection.Used,
 			WindowLabel = label,
+			Period = id == "five_hour"
+				? MetricPeriod.RollingFiveHours
+				: id == "weekly" ? MetricPeriod.Weekly : MetricPeriod.None,
 			ResetsAt = resetsAt,
 			Scope = scope,
 			LimitReached = status == 2 || percent >= 100m

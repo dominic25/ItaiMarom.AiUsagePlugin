@@ -1,0 +1,47 @@
+name: Experimental provider or sign-in method
+description: Report that an experimental provider works, or attach logs when it fails.
+title: "[Experimental] <provider / method>: works / does not work"
+labels: ["experimental-provider"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Experimental providers and sign-in methods are built from provider documentation or observed requests and have not been live-verified across plans yet. Reports from real accounts are what move a provider to tested.
+
+        If it **works**, please also mention it on the [Macro Deck Discord](https://discord.macrodeck.app) so other users can find it. If it **fails**, attach your latest Macro Deck host log file (`host-YYYYMMDD.log` in the Macro Deck logs folder) so we can see the failure category and safe detail. The plugin logs connection id, provider id, failure category and safe failure detail for failed fetches without credentials or response bodies; please review the log file and remove anything else you do not want to share.
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and sign-in method
+      description: For example "Mistral AI - API key" or "Claude web session".
+      placeholder: Provider / method
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works on my account
+        - Does not work
+        - Partially works (some metrics missing or wrong)
+    validations:
+      required: true
+  - type: input
+    id: plan
+    attributes:
+      label: Plan, region and Macro Deck version
+      description: For example "Pro plan, EU, Macro Deck 3.1.2 on Windows 11".
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: For a failure, paste the message shown in Macro Deck (for example "Not entitled (HTTP 403)") and when it started. Do not paste API keys, cookies or full response bodies.
+      placeholder: What you expected, what happened instead, and the message shown in Macro Deck.
+  - type: checkboxes
+    id: logs
+    attributes:
+      label: Logs
+      options:
+        - label: I attached the latest Macro Deck host log file (host-YYYYMMDD.log) when reporting a failure.
+        - label: I reviewed the attached file and removed any secrets or private data not related to this plugin.

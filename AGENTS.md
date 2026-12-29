@@ -4,7 +4,7 @@ This file must be kept up to date. When a rule here stops matching reality, or a
 work in this repository, update this file as part of that change rather than leaving it to drift.
 
 This repository is a **Macro Deck 3 out-of-process plugin** that tracks AI service usage across
-providers: two widget types with four layouts, a hub page, config flows, variables, events, issues, actions and recorded
+providers: two widget types with five layouts, a hub page, config flows, variables, events, issues, actions and recorded
 history. The user-facing guide is [README.md](README.md), the provider verification matrix is
 [VERIFICATION.md](VERIFICATION.md), and this file is the rule set for changing the code.
 
@@ -90,9 +90,10 @@ whether each point holds.
     `usage-gauges` were merged into the `style` and `layout` keys below before the first release and
     must not return as widget types.
   - Widget data keys: `connection`, `metric`, `style` (`ring` default, `bar`), `row1Connection`..
-    `row8Connection`, `row1Metric`..`row8Metric`, `layout` (`rows` default, `rings`; rings uses the
-    same eight row keys), `showTotal`, `flows` and the standard appearance keys. Missing or unknown
-    `style` / `layout` values fall back to `ring` / `rows` so existing stored widgets keep working.
+    `row8Connection`, `row1Metric`..`row8Metric`, `layout` (`rows` default, `rings` or `graph`; both
+    use the same eight row keys), `showTotal`, `flows` and the standard appearance keys. Missing or
+    unknown `style` / `layout` values fall back to `ring` / `rows` so existing stored widgets keep
+    working.
   - Action ids: `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`.
   - Event ids: `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
     `stale-data`, `provider-status`.
@@ -124,10 +125,16 @@ whether each point holds.
   Gemini CLI / Antigravity `remainingFraction`/`remaining_fraction` 0..1 → remaining percent by
   multiplying by 100). Never derive a percentage for a `remaining` metric, never invert a remaining
   fraction into a used percentage, and never sum provider buckets.
-- Never infer plan allowances from tier names or pricing, never estimate, never read conversation logs
-  or browser cookie databases, never count tokens, never convert currency, never make inference
-  requests. Local CLI credential/state files may be read only for a local sign-in connection and only
-  read-only; a pasted browser session cookie is a credential the user chose to provide.
+- The one estimate allowed is the Graph layout's clearly labelled end-of-period projection
+  (`UsageForecast.Project`): `percentUsed * totalWindow / elapsedWindow` from a supplied or derived
+  used percentage, a future `ResetsAt` and a documented `MetricPeriod` (hourly, rolling 5 hours,
+  daily, weekly or monthly). It is shown only as "Projected X% at reset", never stored in snapshots,
+  variables, history or events, never shown for remaining-direction metrics, and hidden when the
+  snapshot is stale or failed. No other burn rate, pace or runway is estimated.
+- Never infer plan allowances from tier names or pricing, never read conversation logs or browser
+  cookie databases, never count tokens, never convert currency, never make inference requests. Local
+  CLI credential/state files may be read only for a local sign-in connection and only read-only; a
+  pasted browser session cookie is a credential the user chose to provide.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
 - A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
   successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
@@ -140,6 +147,19 @@ whether each point holds.
 
 ## Provider rules
 
+- Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
+  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code and Codex 5-hour/weekly, Copilot/Cursor/
+  Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
+  Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
+  graph then shows history without a projection.
+- Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
+  `Strings.Setup.Experimental.*` instruction and Discord/GitHub links whenever the chosen provider or
+  method is experimental), on integration issues (`HelpUrl = CommunityLinks.ExperimentalIssueUrl` and
+  the experimental hint), and in README. Failed fetches are logged at Warning once per failure episode
+  and on category change, recoveries at Information, with connection id/name, provider id, experimental
+  flag, failure category, safe failure detail and failure count; never log credentials, headers,
+  response bodies or file contents. The issue template lives at
+  `.github/ISSUE_TEMPLATE/experimental-provider.yml`.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
@@ -277,11 +297,16 @@ whether each point holds.
   healthy gauge when set, otherwise `UiGauge.LevelColor` stays unset so the reader's accent shows.
 - A usage visualization is drawn only with a `UiGauge` whose `Level` is the 0..1 percentage fraction
   (falling back to a `UiRangeBar` with the same 0..1 `End`) or a `UiRangeBar` whose `End` is that
-  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists.
+  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. The Graph layout may
+  use `UiChart` instead: its `Points` are the recorded percentage samples from `HistoryStore` (0..1)
+  optionally followed by the single labelled `UsageForecast` projection point; no other synthetic
+  points, interpolated gaps or invented axis values. A chart is hidden when no percentage exists and
+  shows a placeholder when fewer than two points are available.
 - Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
   `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
   paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`
-  (`UsageText.ResetsInLine`/`Countdown`); never estimate burn rate, pace or runway.
+  (`UsageText.ResetsInLine`/`Countdown`). The only pace-derived value is the labelled Graph projection
+  above; never add other burn-rate, pace or runway estimates.
 - Dialog (modal) surfaces render only the generic `ui.*` components (`UiStack`, `UiTextRun`, `UiButton`,
   `UiList`, `UiIcon`, `UiWhen`, `UiGauge`, ...). Config-only components (`UiSplit`, `UiConfigStack`,
   `UiHeading`, `UiConfigButton`, `UiCodeInput`, `UiCopyValue`, `UiEmptyState`) render on config and page
@@ -319,8 +344,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.9.3.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.10.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

@@ -30,6 +30,7 @@ internal static class UsageBoardWidget
 	public const string LayoutKey = "layout";
 	public const string LayoutRows = "rows";
 	public const string LayoutRings = "rings";
+	public const string LayoutGraph = "graph";
 	public const int MaxRows = 8;
 
 	private const string DataSchema = """
@@ -108,7 +109,8 @@ internal static class UsageBoardWidget
 				Options = UiValue.Of<IReadOnlyList<UiOption>>(
 				[
 					new UiOption { Value = LayoutRows, Label = Strings.Widgets.Overview.Config.LayoutRows() },
-					new UiOption { Value = LayoutRings, Label = Strings.Widgets.Overview.Config.LayoutRings() }
+					new UiOption { Value = LayoutRings, Label = Strings.Widgets.Overview.Config.LayoutRings() },
+					new UiOption { Value = LayoutGraph, Label = Strings.Widgets.Overview.Config.LayoutGraph() }
 				]),
 				Binding = Bind.To(layout)
 			},
@@ -191,15 +193,30 @@ internal static class UsageBoardWidget
 	/// <summary>The saved layout; unknown or missing values keep the original rows board.</summary>
 	public static string ReadLayout(JsonElement data)
 	{
-		return WidgetData.ReadString(data, LayoutKey) == LayoutRings ? LayoutRings : LayoutRows;
+		return WidgetData.ReadString(data, LayoutKey) switch
+		{
+			LayoutRings => LayoutRings,
+			LayoutGraph => LayoutGraph,
+			_ => LayoutRows
+		};
 	}
 
-	public static IUsageWidgetController BuildView(UiSurface surface, Func<Guid, ConnectionSnapshot?> snapshots, TimeProvider? time = null)
+	public static IUsageWidgetController BuildView(
+		UiSurface surface,
+		Func<Guid, ConnectionSnapshot?> snapshots,
+		Func<Guid, ConnectionHistory?>? history = null,
+		TimeProvider? time = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
-		if (ReadLayout(data) == LayoutRings)
+		var layout = ReadLayout(data);
+		if (layout == LayoutRings)
 		{
 			return UsageGaugesWidget.BuildView(surface, snapshots, time);
+		}
+
+		if (layout == LayoutGraph)
+		{
+			return UsageGraphWidget.BuildView(surface, snapshots, history ?? (_ => null), time);
 		}
 
 		var appearance = UiWidgetAppearance.Read(data);

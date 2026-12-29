@@ -8,7 +8,7 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 25 AI providers on your Macro Deck with two widgets and four layouts: ring, bar, rows and rings.
+Track quotas, credits and rate limits from 25 AI providers on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
 
 ## Long description
 
@@ -16,7 +16,7 @@ Put every AI limit on your deck. AI Usage Hub tracks quota, credit and rate-limi
 provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
 page with recorded history.
 
-**Two widgets, four layouts**
+**Two widgets, five layouts**
 
 Both names start with **AI Usage Hub ·** in the picker, with a short description and a sample preview
 on the integration page:
@@ -25,13 +25,25 @@ on the integration page:
   the value and qualifier inside, reset countdown and alert marker, switching to a side-by-side layout
   on wide tiles) or a **Bar** (a dashboard meter card with heading, big value, slim bar and reset
   countdown). Choose Ring or Bar in the widget settings.
-- **AI Usage Hub · Overview** - up to eight connection and metric items in one tile, either as
-  **Rows** (compact rows with slim bars, reset countdowns, alert icons, rows that share the tile
-  height and an optional computed total) or as **Rings** (one to eight compact ring gauges with
-  values, qualifiers, labels and countdowns). Choose Rows or Rings in the widget settings.
+- **AI Usage Hub · Overview** - up to eight connection and metric items in one tile, as **Rows**
+  (compact rows with slim bars, reset countdowns, alert icons, rows that share the tile height and an
+  optional computed total), **Rings** (one to eight compact ring gauges with values, qualifiers,
+  labels and countdowns) or **Graph** (recorded percentage history charts for any mix of 5-hour,
+  daily, weekly and monthly limits across providers, with a clearly labelled linear projection to
+  period end). Choose Rows, Rings or Graph in the widget settings.
 
 Rings and bars are drawn only when the provider supplies a percentage or a used value with a limit.
 Numbers that are not supplied show "Not supplied" instead of zero.
+
+**A graph that tells you what is an estimate**
+
+The Graph layout draws the plugin's own recorded history samples as small line charts, one per
+selected metric. For used-direction metrics with a supplied percentage, a future reset time and a
+documented window, the chart adds a linear end-of-period projection and labels it "Projected X% at
+reset" (amber from 80%, red at 100% or above). It is an estimate computed locally from the supplied
+percentage and window length, never provider data, never stored, hidden on stale or failed data, and
+never shown for remaining-direction metrics. Remaining metrics chart their supplied remaining
+percentage without a usage projection.
 
 **Only what the provider actually reports**
 
@@ -58,6 +70,9 @@ Numbers that are not supplied show "Not supplied" instead of zero.
   Copilot, Claude web, ChatGPT web and Cursor.
 - Setup picks the provider first, then the sign-in method: API key, a local CLI sign-in already on
   your computer, or a pasted browser session cookie. Single-method providers skip the second step.
+- Experimental providers and methods ask you to report results: tell us on the Macro Deck Discord if
+  it works, or open a GitHub issue with your latest Macro Deck log attached if it does not. Failed
+  fetches are logged locally with the provider, failure category and safe detail, never credentials.
 
 **Variables, events and the hub**
 
@@ -87,9 +102,9 @@ telemetry.
 
 ## Screenshots
 
-`01-hero.png`, `02-widgets.png`, `03-board-gauges.png`, `04-names.png` in the `store/` folder, in that
-order. Each one is 1920x1080 and under the 1 MB upload limit. Captures are from Macro Deck 3.1.2 with
-version 1.9.3 installed on the publisher's OpenCode Go connection.
+`01-hero.png`, `02-widgets.png`, `03-board-gauges.png`, `04-graph.png`, `05-names.png` in the `store/`
+folder, in that order. Each one is 1920x1080 and under the 1 MB upload limit. Captures are from Macro
+Deck 3.1.2 with version 1.10.0 installed on the publisher's OpenCode Go connection.
 
 ## Tags
 

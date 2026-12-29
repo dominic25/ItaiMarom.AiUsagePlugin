@@ -53,6 +53,9 @@ internal sealed class HistoryStore : IDisposable
 		_logger = logger.ForContext<HistoryStore>();
 	}
 
+	/// <summary>Raised after a fetch appended history samples, with the connection id; never inside the lock.</summary>
+	public event Action<Guid>? Changed;
+
 	/// <summary>Binds the integration's storage. Called from InitializeAsync; safe to call again on reconnect.</summary>
 	public void Attach(IIntegrationStorage storage)
 	{
@@ -96,6 +99,7 @@ internal sealed class HistoryStore : IDisposable
 	{
 		await WaitForPendingForgetAsync().ConfigureAwait(false);
 		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+		var changed = false;
 		try
 		{
 			if (!_records.TryGetValue(snapshot.ConnectionId, out var record))
@@ -122,10 +126,36 @@ internal sealed class HistoryStore : IDisposable
 			record.Trim();
 			await PersistAsync(snapshot.ConnectionId, record, cancellationToken).ConfigureAwait(false);
 			PublishView();
+			changed = true;
 		}
 		finally
 		{
 			_gate.Release();
+		}
+
+		if (changed)
+		{
+			RaiseChanged(snapshot.ConnectionId);
+		}
+	}
+
+	private void RaiseChanged(Guid connectionId)
+	{
+		if (Changed is not { } handlers)
+		{
+			return;
+		}
+
+		foreach (var handler in handlers.GetInvocationList())
+		{
+			try
+			{
+				((Action<Guid>)handler)(connectionId);
+			}
+			catch (Exception)
+			{
+				// A failing widget subscriber must never stop history recording or another subscriber.
+			}
 		}
 	}
 

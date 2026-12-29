@@ -718,16 +718,44 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			})
 			.ToList();
 
+		var experimental = group.ProviderIds.Any(providerId => _providers.FindDescriptor(providerId) is { Experimental: true });
 		return new ConfigFlowStep
 		{
 			StepId = SignInStep,
 			Title = Strings.Setup.SignIn.Title(),
 			Description = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SignIn.Description(group.Name))),
+			Instructions = experimental ? [ExperimentalInstruction()] : [],
+			Links = experimental ? ExperimentalLinks() : [],
 			Fields =
 			[
 				ActionParameter.Choice(ProviderKey, options, label: Strings.Setup.SignIn.Label(), required: true)
 			]
 		};
+	}
+
+	private static ConfigFlowInstruction ExperimentalInstruction()
+	{
+		return new ConfigFlowInstruction
+		{
+			Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.Feedback()))
+		};
+	}
+
+	private static ConfigFlowLink[] ExperimentalLinks()
+	{
+		return
+		[
+			new ConfigFlowLink
+			{
+				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.DiscordLink())),
+				Url = CommunityLinks.DiscordUrl
+			},
+			new ConfigFlowLink
+			{
+				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.IssueLink())),
+				Url = CommunityLinks.ExperimentalIssueUrl
+			}
+		];
 	}
 
 	private ConfigFlowStep AccountStepDefinition(ProviderDescriptor descriptor)
@@ -749,29 +777,33 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			]
 		};
 
-		ConfigFlowInstruction[] instructions = descriptor.Credential switch
+		var instructions = new List<ConfigFlowInstruction>();
+		switch (descriptor.Credential)
 		{
-			ProviderCredentialKind.LocalSignIn =>
-			[
-				new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.LocalSignIn.Instructions())) }
-			],
-			ProviderCredentialKind.SessionCookie =>
-			[
-				new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Instructions())) }
-			],
-			_ => []
-		};
+			case ProviderCredentialKind.LocalSignIn:
+				instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.LocalSignIn.Instructions())) });
+				break;
+			case ProviderCredentialKind.SessionCookie:
+				instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Instructions())) });
+				break;
+		}
 
-		ConfigFlowLink[] links = descriptor.Credential == ProviderCredentialKind.SessionCookie &&
-			(descriptor.UsageDashboardUrl ?? descriptor.ConsoleUrl) is { Length: > 0 } dashboardUrl
-			? [
-				new ConfigFlowLink
-				{
-					Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())),
-					Url = dashboardUrl
-				}
-			]
-			: [];
+		var links = new List<ConfigFlowLink>();
+		if (descriptor.Credential == ProviderCredentialKind.SessionCookie &&
+			(descriptor.UsageDashboardUrl ?? descriptor.ConsoleUrl) is { Length: > 0 } dashboardUrl)
+		{
+			links.Add(new ConfigFlowLink
+			{
+				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())),
+				Url = dashboardUrl
+			});
+		}
+
+		if (descriptor.Experimental)
+		{
+			instructions.Add(ExperimentalInstruction());
+			links.AddRange(ExperimentalLinks());
+		}
 
 		return new ConfigFlowStep
 		{

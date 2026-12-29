@@ -307,13 +307,18 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	{
 		var controller = widgetTypeId == UsageTileWidget.TypeId
 			? UsageTileWidget.BuildView(surface, _snapshots.Get, _time)
-			: UsageBoardWidget.BuildView(surface, _snapshots.Get, _time);
+			: UsageBoardWidget.BuildView(surface, _snapshots.Get, _history.Get, _time);
 		var view = new UiView(surface, controller.Root);
 		Action<Guid> onSnapshots = _ => controller.Update();
+		Action<Guid> onHistory = _ => controller.Update();
 		_snapshots.Changed += onSnapshots;
+		_history.Changed += onHistory;
 		return new UsageWidgetSession(
 			view,
-			[() => _snapshots.Changed -= onSnapshots],
+			[
+				() => _snapshots.Changed -= onSnapshots,
+				() => _history.Changed -= onHistory
+			],
 			controller.Update,
 			TimeSpan.FromSeconds(30));
 	}
@@ -458,15 +463,19 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		var issues = new List<IntegrationIssue>();
 		foreach (var snapshot in _snapshots.GetAll())
 		{
+			var experimental = _providers.FindDescriptor(snapshot.ProviderId)?.Experimental == true;
+			var hint = experimental ? " " + LocalizedTexts.Resolve(Strings.Issues.ExperimentalHint()) : string.Empty;
+			Uri? help = experimental ? new Uri(CommunityLinks.ExperimentalIssueUrl) : null;
 			if (snapshot.Status == ConnectionStatus.Error)
 			{
 				issues.Add(new IntegrationIssue
 				{
 					Id = IssuePrefix + snapshot.ConnectionId.ToString("N"),
 					Title = Strings.Issues.Connection.Title(),
-					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot)),
+					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot) + hint),
 					Severity = IntegrationIssueSeverity.Error,
-					ActionLabel = Strings.Issues.RetryNow()
+					ActionLabel = Strings.Issues.RetryNow(),
+					HelpUrl = help
 				});
 			}
 			else if (snapshot.Status == ConnectionStatus.Stale)
@@ -475,9 +484,10 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				{
 					Id = IssuePrefix + snapshot.ConnectionId.ToString("N"),
 					Title = Strings.Issues.Stale.Title(),
-					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot)),
+					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot) + hint),
 					Severity = IntegrationIssueSeverity.Warning,
-					ActionLabel = Strings.Issues.RetryNow()
+					ActionLabel = Strings.Issues.RetryNow(),
+					HelpUrl = help
 				});
 			}
 		}

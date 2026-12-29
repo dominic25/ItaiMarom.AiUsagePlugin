@@ -486,10 +486,24 @@ internal sealed class UsageService : IAsyncDisposable
 				Inventory = result.Inventory
 			};
 
+			int recoveredFrom;
 			lock (_gate)
 			{
+				recoveredFrom = state.ConsecutiveFailures;
 				state.ConsecutiveFailures = 0;
+				state.LastLoggedFailure = FailureCategory.None;
 				state.NextDueAt = now + WithJitter(IntervalOfLocked(state), 0.05);
+			}
+
+			if (recoveredFrom > 0)
+			{
+				_logger.Information(
+					"Usage fetch recovered for connection {ConnectionId} ({Connection}) provider {ProviderId} (experimental={Experimental}) after {Failures} failure(s).",
+					connection.Id,
+					connection.Name,
+					connection.ProviderId,
+					state.Descriptor.Experimental,
+					recoveredFrom);
 			}
 
 			_logger.Debug(
@@ -501,11 +515,31 @@ internal sealed class UsageService : IAsyncDisposable
 		{
 			var previous = _snapshots.Get(connection.Id);
 			int failures;
+			var logFailure = false;
 			lock (_gate)
 			{
 				state.ConsecutiveFailures++;
 				failures = state.ConsecutiveFailures;
+				if (failures == 1 || state.LastLoggedFailure != result.Failure)
+				{
+					state.LastLoggedFailure = result.Failure;
+					logFailure = true;
+				}
+
 				state.NextDueAt = now + Backoff(IntervalOfLocked(state), failures, now, result.RetryAfter);
+			}
+
+			if (logFailure)
+			{
+				_logger.Warning(
+					"Usage fetch failed for connection {ConnectionId} ({Connection}) provider {ProviderId} (experimental={Experimental}): {Category} ({Detail}), consecutive failures {Failures}.",
+					connection.Id,
+					connection.Name,
+					connection.ProviderId,
+					state.Descriptor.Experimental,
+					result.Failure,
+					result.FailureDetail ?? "no detail",
+					failures);
 			}
 
 			if (result.Failure.IsTransient() &&
@@ -695,6 +729,8 @@ internal sealed class UsageService : IAsyncDisposable
 		public DateTimeOffset? LastAttemptAt { get; set; }
 
 		public int ConsecutiveFailures { get; set; }
+
+		public FailureCategory LastLoggedFailure { get; set; } = FailureCategory.None;
 	}
 }
 

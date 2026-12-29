@@ -7,6 +7,7 @@ using ItaiMarom.AiUsagePlugin.Providers;
 using ItaiMarom.AiUsagePlugin.Services;
 using ItaiMarom.AiUsagePlugin.Variables;
 using ItaiMarom.AiUsagePlugin.Widgets;
+using MacroDeck.Localization;
 using MacroDeck.Plugin.Testing;
 using MacroDeck.Sdk;
 using MacroDeck.Sdk.Actions;
@@ -212,6 +213,7 @@ public sealed class IntegrationHarnessTests
 		Assert.That(issue.Id, Is.EqualTo("connection-" + entryId.ToString("N")));
 		Assert.That(issue.Severity, Is.EqualTo(IntegrationIssueSeverity.Error));
 		Assert.That(issue.ActionLabel.IsEmpty, Is.False);
+		Assert.That(issue.HelpUrl, Is.Null, "a tested provider does not point at the experimental issue form");
 		Assert.That((string?)(await integration.ReadAsync($"{entryId:N}/rolling")).Value, Is.Null, "a failed connection yields no variable value");
 		Assert.That((string?)(await integration.ReadAsync($"{entryId:N}/status")).Value, Does.Contain("Invalid API key"));
 
@@ -222,6 +224,33 @@ public sealed class IntegrationHarnessTests
 		Assert.That((await integration.GetIssuesAsync()), Is.Empty);
 		Assert.That(harness.Services.GetRequiredService<SnapshotStore>().Get(entryId)!.Status, Is.EqualTo(ConnectionStatus.Ok));
 		Assert.That((await integration.ResolveIssueAsync("not-ours")).Success, Is.False);
+	}
+
+	[Test]
+	public async Task An_experimental_failure_links_the_issue_to_the_experimental_report_form()
+	{
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
+		var harness = CreateHarness(handler);
+		var entry = harness.Context.Config.AddEntry("Mistral");
+		harness.Context.Config.SeedString(entry, ConnectionKeys.Provider, MistralProvider.ProviderId);
+		harness.Context.Config.SeedString(entry, ConnectionKeys.RefreshSeconds, "3600");
+		harness.Context.Config.SeedSecret(entry, ConnectionKeys.ApiKey, "mistral-test-key");
+		await harness.InitializeIntegrationsAsync();
+		await using var _harness = harness;
+		var integration = harness.Services.GetServices<IPluginIntegration>().OfType<PluginIntegration>().Single();
+
+		await harness.Services.GetRequiredService<UsageService>().RefreshAsync(entry, force: true, CancellationToken.None);
+		await WaitForSnapshotAsync(harness, entry, item => item.Status == ConnectionStatus.Error);
+
+		var issue = (await integration.GetIssuesAsync()).Single();
+		var description = LocalizedTexts.Resolve(issue.Description);
+		Assert.Multiple(() =>
+		{
+			Assert.That(issue.HelpUrl?.ToString(), Is.EqualTo(CommunityLinks.ExperimentalIssueUrl));
+			Assert.That(description, Does.Contain("experimental"));
+			Assert.That(description, Does.Contain("GitHub issue"));
+			Assert.That(description, Does.Not.Contain("mistral-test-key"));
+		});
 	}
 
 	[Test]

@@ -979,6 +979,9 @@
   <data name="Issues.Resolved" xml:space="preserve">
     <value>Refreshed successfully.</value>
   </data>
+  <data name="Issues.ExperimentalHint" xml:space="preserve">
+    <value>This provider is experimental: if it keeps failing, open a GitHub issue and attach the latest Macro Deck log file from the Macro Deck logs folder.</value>
+  </data>
   <data name="Issues.Unknown" xml:space="preserve">
     <value>This issue is not one this plugin reports.</value>
   </data>
@@ -1194,6 +1197,15 @@
   </data>
   <data name="Setup.ApiKey.Experimental" xml:space="preserve">
     <value>Experimental: this provider has not been live-verified by the publisher yet.</value>
+  </data>
+  <data name="Setup.Experimental.DiscordLink" xml:space="preserve">
+    <value>Tell us it works on Discord</value>
+  </data>
+  <data name="Setup.Experimental.Feedback" xml:space="preserve">
+    <value>Experimental provider: if it works on your account, please tell us on Discord so we can record it. If it does not work, open a GitHub issue and attach your latest Macro Deck log file (host-YYYYMMDD.log in the Macro Deck logs folder). Fetch failures and diagnostics are logged there without credentials.</value>
+  </data>
+  <data name="Setup.Experimental.IssueLink" xml:space="preserve">
+    <value>Open a GitHub issue with logs</value>
   </data>
   <data name="Setup.ApiKey.Label" xml:space="preserve">
     <value>API key</value>
@@ -1754,7 +1766,10 @@
     <value>Layout</value>
   </data>
   <data name="Widgets.Overview.Config.LayoutDescription" xml:space="preserve">
-    <value>Rows lists metrics with slim bars; Rings shows up to eight compact ring gauges in one tile.</value>
+    <value>Rows lists metrics with slim bars; Rings shows up to eight compact ring gauges; Graph plots recorded history and a projected period end.</value>
+  </data>
+  <data name="Widgets.Overview.Config.LayoutGraph" xml:space="preserve">
+    <value>Graph</value>
   </data>
   <data name="Widgets.Overview.Config.LayoutRings" xml:space="preserve">
     <value>Rings</value>
@@ -1763,7 +1778,19 @@
     <value>Rows</value>
   </data>
   <data name="Widgets.Overview.Description" xml:space="preserve">
-    <value>AI Usage Hub: up to eight metrics across connections, either as compact rows with slim bars, reset countdowns and an optional computed total, or as compact ring gauges. A bar or ring is drawn only when the provider supplies a percentage or a used value with a limit.</value>
+    <value>AI Usage Hub: up to eight metrics across connections, as compact rows with slim bars and an optional computed total, as compact ring gauges, or as usage graphs with recorded history and a projected period end. A bar, ring or graph is drawn only when the provider supplies a percentage or a used value with a limit.</value>
+  </data>
+  <data name="Widgets.Graph.Collecting" xml:space="preserve">
+    <value>Collecting history…</value>
+  </data>
+  <data name="Widgets.Graph.Empty" xml:space="preserve">
+    <value>No metrics yet. Add items in the widget settings.</value>
+  </data>
+  <data name="Widgets.Graph.NoPercent" xml:space="preserve">
+    <value>No percentage to chart</value>
+  </data>
+  <data name="Widgets.Graph.Projected" xml:space="preserve">
+    <value>Projected {percent}% at reset</value>
   </data>
   <data name="Widgets.Overview.Name" xml:space="preserve">
     <value>AI Usage Hub · Overview</value>

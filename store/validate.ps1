@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
 $store = $PSScriptRoot
@@ -6,7 +6,8 @@ $expected = @(
     "01-hero.png",
     "02-widgets.png",
     "03-board-gauges.png",
-    "04-names.png"
+    "04-graph.png",
+    "05-names.png"
 )
 
 $failed = $false

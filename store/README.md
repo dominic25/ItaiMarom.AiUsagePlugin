@@ -14,28 +14,34 @@ powershell -ExecutionPolicy Bypass -File store/validate.ps1
 | `01-hero.png` | The 5 x 4 demo deck at a glance: Metric Bar, Metric Ring, Overview Rows and Overview Rings on the publisher's real OpenCode Go connection. |
 | `02-widgets.png` | The Metric widget in Ring and Bar styles, with the ring-or-bar-only-when-a-percentage rule. |
 | `03-board-gauges.png` | The Overview widget in Rows and Rings layouts, with the guarded total and state colours. |
-| `04-names.png` | The AI Usage Hub integration page listing both widgets with their descriptions and sample previews. |
+| `04-graph.png` | The Overview Graph layout: recorded 5-hour, weekly and monthly history with labelled projections to reset. |
+| `05-names.png` | The AI Usage Hub integration page listing both widgets with their descriptions and sample previews. |
 
 ## Captures in `src/img/`
 
-All six images are real captures from Macro Deck 3.1.2 on Windows with AI Usage Hub **1.9.3**
-installed, the **AI Usage Hub Demo** profile open on its default **AI Usage** folder (5 x 4 cells) and
-the publisher's live OpenCode Go connection (3% rolling, 11% weekly, 46% monthly at capture time).
-`deck.png` is the full folder grid; `meter.png` (Metric, Bar style), `tile.png` (Metric, Ring style),
-`board.png` (Overview, Rows layout) and `gauges.png` (Overview, Rings layout) are the four widget
-tiles cut from the same capture. `plugin-widgets.png` is the Widgets tab of the plugin's integration
-page in the same session, showing the two widget cards.
+All images are real captures from Macro Deck 3.1.2 on Windows with AI Usage Hub **1.10.0** installed,
+the **AI Usage Hub Demo** profile open on its **AI Usage** folder (5 x 4 cells) and its **Usage Graph**
+folder, reading the publisher's live OpenCode Go connection (4% rolling, 12% weekly, 47% monthly at
+capture time). `deck.png` is the full AI Usage folder grid; `meter.png` (Metric, Bar style), `tile.png`
+(Metric, Ring style), `board.png` (Overview, Rows layout) and `gauges.png` (Overview, Rings layout) are
+the four widget tiles cut from the same capture. `graph.png` is the 5 x 4 Overview Graph widget from
+the Usage Graph folder, showing recorded history and projections of 4.6%, 50.3% and 161.6% at reset.
+`plugin-widgets.png` is the Widgets tab of the plugin's integration page in the same session, showing
+the two widget cards.
 
 The page background, headline, pills and panel frames are presentation, not plugin UI. The only
 generated asset is the icon, which is hand-drawn and lives in `src/ItaiMarom.AiUsagePlugin/Assets/icon.svg`.
 
 Recapture the deck after a visible widget change or when the live values in the slides go stale:
 
-1. Open the **AI Usage Hub Demo** profile in Macro Deck on this machine.
+1. Open the **AI Usage Hub Demo** profile in Macro Deck on this machine and select the **AI Usage**
+   folder.
 2. Move the pointer off the tiles so no hover overlay or Edit label shows, then capture the window.
-3. On the 3840 x 2160 content capture used for 1.9.3 the tiles occupy `x 778..3076`, `y 237..2067`;
-   crop with a 14 px app-background margin (`x 764..3091`, `y 223..2082`). The four tiles are
-   `meter` `x 764..2154, y 223..1145`, `tile` `x 2169..3091, y 223..1145`, `board`
-   `x 764..2154, y 1160..2082` and `gauges` `x 2169..3091, y 1160..2082`.
-4. For `plugin-widgets.png`, open Integrations -> AI Usage Hub -> Widgets and crop the two cards.
-5. Replace the images in `src/img/` and run `store/build.ps1` and `store/validate.ps1`.
+3. On the 3840 x 2160 content capture used for 1.10.0 the tiles occupy `x 782..3069`, `y 246..2068`;
+   crop with a 14 px app-background margin (`x 768..3084`, `y 232..2083`). The four tiles are
+   `meter` `x 768..2153, y 232..1150`, `tile` `x 2166..3084, y 232..1150`, `board`
+   `x 768..2153, y 1165..2083` and `gauges` `x 2166..3084, y 1165..2083`.
+4. Select the **Usage Graph** folder and crop the same grid rectangle into `graph.png`.
+5. For `plugin-widgets.png`, open Integrations -> AI Usage Hub -> Widgets and crop the two cards
+   (on the 3840 x 2160 content capture: `x 1550..2250`, `y 190..760`).
+6. Replace the images in `src/img/` and run `store/build.ps1` and `store/validate.ps1`.

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="slides.css">
+</head>
+<body>
+<div class="bg"></div>
+<div class="grid"></div>
+<div class="glow" style="width:900px;height:900px;left:1020px;top:-260px"></div>
+<div class="glow" style="width:740px;height:740px;left:380px;top:560px"></div>
+
+<div style="position:absolute;left:104px;top:88px;width:560px">
+  <div class="kicker"><img src="../../src/ItaiMarom.AiUsagePlugin/Assets/icon.svg" alt="">Usage graph</div>
+  <h1 class="small" style="font-size:70px">See where the<br><span class="accent">limit is heading.</span></h1>
+  <p class="sub" style="font-size:22px">The Graph layout plots recorded history for up to eight metrics across providers, with a labelled projection to period end.</p>
+  <ul class="bullets" style="width:560px">
+    <li><b>Any mix of windows</b> &mdash; 5-hour, daily, weekly and monthly limits share one tile, each with its current value and reset countdown.</li>
+    <li><b>Recorded history</b> &mdash; charts draw the plugin's own recorded samples; gaps mean no fetch or no supplied value.</li>
+    <li><b>Clear projection</b> &mdash; for used-direction metrics with a documented window, a linear pace estimate adds &ldquo;Projected X% at reset&rdquo;. It is an estimate, never provider data.</li>
+    <li>Remaining metrics chart their supplied remaining percentage with no usage projection; stale or failed connections never show an old projection.</li>
+  </ul>
+  <p class="note">A projection needs a future reset time and a supplied percentage. Without them the chart stays history only.</p>
+</div>
+
+<div class="shot" style="left:700px;top:96px;width:1150px;height:919px">
+  <img src="img/graph.png" alt="The AI Usage Hub Overview Graph layout showing recorded history and projections for Rolling, Weekly and Monthly OpenCode Go limits">
+</div>
+</body>
+</html>

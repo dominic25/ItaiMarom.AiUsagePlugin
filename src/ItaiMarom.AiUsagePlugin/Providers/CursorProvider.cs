@@ -154,6 +154,7 @@ internal sealed class CursorProvider : IUsageProvider
 			PercentIsSupplied = true,
 			Direction = MetricDirection.Used,
 			WindowLabel = window,
+			Period = MetricPeriod.Monthly,
 			ResetsAt = resetsAt,
 			Scope = scope,
 			LimitReached = percent >= 100m

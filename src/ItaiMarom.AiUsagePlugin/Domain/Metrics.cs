@@ -7,6 +7,18 @@ internal enum MetricDirection
 	Remaining
 }
 
+/// <summary>The documented reset window of a metric, used only for the labelled end-of-period projection.</summary>
+internal enum MetricPeriod
+{
+	/// <summary>The adapter does not document a reset window; no projection is shown.</summary>
+	None,
+	Hourly,
+	RollingFiveHours,
+	Daily,
+	Weekly,
+	Monthly
+}
+
 /// <summary>
 /// One value exactly as a provider supplied it. Nothing here is estimated: a field is null when the
 /// provider did not supply it, and a metric that is missing from a response is absent from the snapshot
@@ -50,6 +62,9 @@ internal sealed record MetricSnapshot
 
 	/// <summary>When the provider says the window resets.</summary>
 	public DateTimeOffset? ResetsAt { get; init; }
+
+	/// <summary>Documented window length for this metric; <see cref="MetricPeriod.None" /> when unknown.</summary>
+	public MetricPeriod Period { get; init; } = MetricPeriod.None;
 
 	/// <summary>When the provider says a credit, key or grant expires.</summary>
 	public DateTimeOffset? ExpiresAt { get; init; }
