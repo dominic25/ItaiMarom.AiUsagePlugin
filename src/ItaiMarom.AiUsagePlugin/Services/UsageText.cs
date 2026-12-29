@@ -93,6 +93,51 @@ internal static class UsageText
 			: string.Empty;
 	}
 
+	/// <summary>
+	/// Countdown to a provider-supplied reset time, for example "Resets in 2h 15m". The target is always the
+	/// supplier's timestamp; only the clock difference is formatted here.
+	/// </summary>
+	public static string ResetsInLine(MetricSnapshot metric, DateTimeOffset now)
+	{
+		if (metric.ResetsAt is not { } resetsAt)
+		{
+			return string.Empty;
+		}
+
+		return resetsAt <= now
+			? Resolve(Strings.Widgets.Usage.ResetsNow())
+			: Resolve(Strings.Widgets.Usage.ResetsIn(Literal(Countdown(resetsAt, now))));
+	}
+
+	/// <summary>Compact countdown text such as "3d 4h", "2h 15m", "45m" or "&lt;1m" for a supplied reset time.</summary>
+	public static string Countdown(DateTimeOffset resetsAt, DateTimeOffset now)
+	{
+		var remaining = resetsAt - now;
+		if (remaining <= TimeSpan.Zero)
+		{
+			return Resolve(Strings.Widgets.Usage.ResetsNow());
+		}
+
+		if (remaining.TotalDays >= 1)
+		{
+			return Resolve(Strings.Widgets.Usage.CountdownDays(
+				Literal(((int)remaining.TotalDays).ToString(CultureInfo.InvariantCulture)),
+				Literal(remaining.Hours.ToString(CultureInfo.InvariantCulture))));
+		}
+
+		if (remaining.TotalHours >= 1)
+		{
+			return Resolve(Strings.Widgets.Usage.CountdownHours(
+				Literal(((int)remaining.TotalHours).ToString(CultureInfo.InvariantCulture)),
+				Literal(remaining.Minutes.ToString(CultureInfo.InvariantCulture))));
+		}
+
+		var minutes = (int)remaining.TotalMinutes;
+		return minutes >= 1
+			? Resolve(Strings.Widgets.Usage.CountdownMinutes(Literal(minutes.ToString(CultureInfo.InvariantCulture))))
+			: Resolve(Strings.Widgets.Usage.CountdownUnderMinute());
+	}
+
 	public static string ExpiresLine(MetricSnapshot metric)
 	{
 		return metric.ExpiresAt is { } expiresAt

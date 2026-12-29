@@ -117,6 +117,37 @@ public sealed class HistoryStoreTests
 	}
 
 	[Test]
+	public async Task Stored_history_with_null_metrics_or_samples_is_loaded_partially_without_throwing()
+	{
+		var storage = new FakeIntegrationStorage();
+		storage.Set(HistoryStore.KeyOf(_connectionId), """
+			{
+			  "version": 1,
+			  "metrics": {
+			    "nullMetric": null,
+			    "nullSamples": { "label": "Null samples", "unit": "%", "samples": null },
+			    "nullSample": {
+			      "label": "Null sample",
+			      "unit": "%",
+			      "samples": [ null, { "fetchedAt": "2026-12-28T00:00:00Z", "percentUsed": 10 } ]
+			    }
+			  }
+			}
+			""");
+		using var store = Create(storage);
+
+		await store.ConfigureAsync([_connectionId], CancellationToken.None);
+
+		var metrics = store.Get(_connectionId)!.Metrics;
+		Assert.Multiple(() =>
+		{
+			Assert.That(metrics, Has.Count.EqualTo(1));
+			Assert.That(metrics[0].Id, Is.EqualTo("nullSample"));
+			Assert.That(metrics[0].Samples, Has.Count.EqualTo(1));
+		});
+	}
+
+	[Test]
 	public async Task Removing_a_connection_deletes_its_stored_history()
 	{
 		var storage = new FakeIntegrationStorage();
@@ -331,5 +362,34 @@ public sealed class StatuspageStatusFeedTests
 		Assert.That(ProviderStatusService.PageUrlOf(feed), Is.EqualTo("https://status.example.com/"));
 		Assert.That(ProviderStatusService.FeedUriOf(connection with { Settings = new Dictionary<string, string> { [GenericKeys.StatusFeedUrl] = "http://status.example.com/api/v2/status.json" } }), Is.Null);
 		Assert.That(ProviderStatusService.FeedUriOf(connection with { Settings = new Dictionary<string, string> { [GenericKeys.StatusFeedUrl] = "http://127.0.0.1:9000/api/v2/status.json" } }), Is.Not.Null);
+	}
+
+	[Test]
+	public void Built_in_providers_resolve_their_status_feed()
+	{
+		var registry = ProviderRegistry.CreateDefault(
+			new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))),
+			new ManualTimeProvider(_now));
+		var openAi = Fixtures.Keyed(OpenAiProvider.ProviderId);
+		var anthropic = Fixtures.Keyed(AnthropicProvider.ProviderId);
+		var groq = Fixtures.Keyed(GroqProvider.ProviderId);
+		var openRouter = Fixtures.Keyed(OpenRouterProvider.ProviderId);
+
+		Assert.Multiple(() =>
+		{
+			var feed = ProviderStatusService.FeedUriOf(openAi, registry)!;
+			Assert.That(feed.ToString(), Is.EqualTo("https://status.openai.com/api/v2/status.json"));
+			Assert.That(ProviderStatusService.PageUrlOf(feed), Is.EqualTo("https://status.openai.com/"));
+			Assert.That(ProviderStatusService.FeedUriOf(anthropic, registry)!.ToString(), Is.EqualTo("https://status.anthropic.com/api/v2/status.json"));
+			Assert.That(ProviderStatusService.FeedUriOf(groq, registry)!.ToString(), Is.EqualTo("https://groqstatus.com/api/v2/status.json"));
+			Assert.That(ProviderStatusService.FeedUriOf(openRouter, registry), Is.Null, "a provider without a verified Statuspage JSON feed stays unconfigured");
+		});
+
+		var explicitFeed = Fixtures.Generic(
+			Guid.NewGuid(),
+			"https://api.example.com/usage",
+			Fixtures.Mapping("""[ { "id": "a", "path": "$.a" } ]"""),
+			extraSettings: new Dictionary<string, string> { [GenericKeys.StatusFeedUrl] = "https://status.example.com/api/v2/status.json" });
+		Assert.That(ProviderStatusService.FeedUriOf(explicitFeed, registry)!.ToString(), Is.EqualTo("https://status.example.com/api/v2/status.json"));
 	}
 }

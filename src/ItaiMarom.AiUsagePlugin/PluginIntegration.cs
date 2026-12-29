@@ -17,6 +17,7 @@ using MacroDeck.Sdk.Issues;
 using MacroDeck.Sdk.Ui;
 using MacroDeck.Sdk.Variables;
 using MacroDeck.Sdk.Widgets;
+using MacroDeck.Ui.Dsl;
 using MacroDeck.Ui.Model.Surfaces;
 using MacroDeck.Ui.Runtime;
 using MacroDeck.Ui.Widgets;
@@ -26,7 +27,7 @@ namespace ItaiMarom.AiUsagePlugin;
 
 /// <summary>
 /// The plugin's integration: owns the central usage service and exposes it as configuration flows,
-/// two widget types, variables, events, actions, issues and the hub page. Every surface reads the same
+/// four widget types, variables, events, actions, issues and the hub page. Every surface reads the same
 /// snapshot store, so widgets, variables, alerts and the page always agree.
 /// </summary>
 internal sealed class PluginIntegration : IPluginIntegration,
@@ -42,7 +43,11 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	private const string IssuePrefix = "connection-";
 	private const string HubPageId = "hub";
 
-	private static readonly string[] _widgetTypeIds = [UsageTileWidget.TypeId, UsageBoardWidget.TypeId];
+	private static readonly string[] _widgetTypeIds =
+	[
+		UsageTileWidget.TypeId,
+		UsageBoardWidget.TypeId
+	];
 
 	private readonly ProviderRegistry _providers;
 	private readonly SnapshotStore _snapshots;
@@ -59,6 +64,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	private readonly Dictionary<string, string> _registeredWidgetTypes = new(StringComparer.Ordinal);
 	private IReadOnlyList<WidgetTypeDescriptor> _widgetTypes = [];
+	private IVariableApi? _hostVariables;
 	private CancellationTokenSource? _eventLoopCancellation;
 	private Task? _eventLoop;
 	private int _eventLoopRunning;
@@ -98,7 +104,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			new OpenHubAction()
 		];
 
-		_snapshots.Changed += OnStoreChanged;
+		_snapshots.Changed += OnSnapshotChanged;
 		_statuses.Changed += OnStoreChanged;
 		_models.Changed += OnStoreChanged;
 	}
@@ -141,6 +147,11 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		await _history.ConfigureAsync([.. connections.Select(connection => connection.Id)], CancellationToken.None).ConfigureAwait(false);
 		_usage.Configure(connections);
 		_statusService.Configure(connections);
+		_hostVariables = context.Variables;
+
+		// The host registers eager variables from the declarations it last read; tell it to read them
+		// again now that the saved connections are loaded so per-connection variables appear.
+		await NotifyVariableDeclarationsChangedAsync().ConfigureAwait(false);
 
 		StartEventLoop();
 		_eventEvaluator.Trigger();
@@ -151,6 +162,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	public async Task ShutdownAsync()
 	{
 		_eventEvaluator.Attach(null, null);
+		_hostVariables = null;
 		await StopEventLoopAsync().ConfigureAwait(false);
 		await _statusService.StopAsync().ConfigureAwait(false);
 	}
@@ -184,7 +196,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			var pageId = Attribute(surface, UiPageSurfaceAttributes.PageId);
 			if (IsMine(pageId, HubPageId))
 			{
-				return Task.FromResult<IUiSession?>(CreateHubSession());
+				return Task.FromResult<IUiSession?>(CreateHubSession(surface, modal: false));
 			}
 
 			return Task.FromResult<IUiSession?>(null);
@@ -195,19 +207,19 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			var viewId = Attribute(surface, UiDialogSurfaceAttributes.ViewId);
 			if (IsMine(viewId, ModalViewIds.Hub))
 			{
-				return Task.FromResult<IUiSession?>(CreateHubSession());
+				return Task.FromResult<IUiSession?>(CreateHubSession(surface, modal: true));
 			}
 
 			if (IsMine(viewId, ModalViewIds.QuickLinks))
 			{
 				var (root, links) = QuickLinksView.Build(surface, _usage, _providers);
-				var view = new UiView(surface, root);
+				var view = new UiView(surface, ModalChrome.Wrap(root));
 				return Task.FromResult<IUiSession?>(new LinkSession(view, links));
 			}
 
 			if (IsMine(viewId, ModalViewIds.Export))
 			{
-				var view = new UiView(surface, ExportViews.Build(surface));
+				var view = new UiView(surface, ModalChrome.Wrap(ExportViews.Build(surface)));
 				return Task.FromResult<IUiSession?>(new UsageWidgetSession(view));
 			}
 
@@ -247,11 +259,30 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		return Task.FromResult<IUiSession?>(null);
 	}
 
-	private LinkSession CreateHubSession()
+	private LinkSession CreateHubSession(UiSurface surface, bool modal)
 	{
 		var services = new HubServices(_usage, _snapshots, _models, _statuses, _providers, _history, _time);
+		if (modal)
+		{
+			var dialog = new HubDialogController(services);
+			var dialogView = new UiView(surface, dialog.Root);
+			Action<Guid> onDialogSnapshots = _ => dialog.Update();
+			Action<Guid> onDialogModels = _ => dialog.Update();
+			Action<Guid> onDialogStatuses = _ => dialog.Update();
+			_snapshots.Changed += onDialogSnapshots;
+			_models.Changed += onDialogModels;
+			_statuses.Changed += onDialogStatuses;
+			var dialogUnsubscribe = new List<Action>
+			{
+				() => _snapshots.Changed -= onDialogSnapshots,
+				() => _models.Changed -= onDialogModels,
+				() => _statuses.Changed -= onDialogStatuses
+			};
+			return new LinkSession(dialogView, dialog.Links, dialog.Actions, dialogUnsubscribe, dialog.Update);
+		}
+
 		var controller = new HubController(services);
-		var view = new UiView(HubSurface(), controller.Root);
+		var view = new UiView(surface, controller.Root);
 		Action<Guid> onSnapshots = _ => controller.Update();
 		Action<Guid> onModels = _ => controller.Update();
 		Action<Guid> onStatuses = _ => controller.Update();
@@ -270,33 +301,22 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	private UsageWidgetSession CreateWidgetSession(UiSurface surface, string widgetTypeId)
 	{
-		if (widgetTypeId == UsageTileWidget.TypeId)
-		{
-			var controller = UsageTileWidget.BuildView(surface, _snapshots.Get);
-			var view = new UiView(surface, controller.Root);
-			Action<Guid> onSnapshots = _ => controller.Update();
-			_snapshots.Changed += onSnapshots;
-			return new UsageWidgetSession(view, [() => _snapshots.Changed -= onSnapshots], controller.Update, TimeSpan.FromSeconds(30));
-		}
-
-		var board = UsageBoardWidget.BuildView(surface, _snapshots.Get);
-		var boardView = new UiView(surface, board.Root);
-		Action<Guid> onBoardSnapshots = _ => board.Update();
-		_snapshots.Changed += onBoardSnapshots;
-		return new UsageWidgetSession(boardView, [() => _snapshots.Changed -= onBoardSnapshots], board.Update, TimeSpan.FromSeconds(30));
-	}
-
-	private static UiSurface HubSurface()
-	{
-		return new UiSurface
-		{
-			Kind = UiSurfaceKinds.Page,
-			SessionMode = UiSessionModes.Exclusive,
-			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-			{
-				[UiPageSurfaceAttributes.PageId] = JsonSerializer.SerializeToElement(HubPageId)
-			}
-		};
+		var controller = widgetTypeId == UsageTileWidget.TypeId
+			? UsageTileWidget.BuildView(surface, _snapshots.Get, _time)
+			: UsageBoardWidget.BuildView(surface, _snapshots.Get, _history.Get, _time);
+		var view = new UiView(surface, controller.Root);
+		Action<Guid> onSnapshots = _ => controller.Update();
+		Action<Guid> onHistory = _ => controller.Update();
+		_snapshots.Changed += onSnapshots;
+		_history.Changed += onHistory;
+		return new UsageWidgetSession(
+			view,
+			[
+				() => _snapshots.Changed -= onSnapshots,
+				() => _history.Changed -= onHistory
+			],
+			controller.Update,
+			TimeSpan.FromSeconds(30));
 	}
 
 	private string? ResolveWidgetType(UiSurface surface)
@@ -332,7 +352,9 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	// ----- Variables -----
 
-	public IReadOnlyList<VariableDefinition> Variables => UsageVariableProvider.DeclaredVariables;
+	public IReadOnlyList<VariableDefinition> Variables => _variables.Variables;
+
+	public IReadOnlyList<VariableDefinition> DeclaredVariables => UsageVariableProvider.DeclaredVariables;
 
 	public bool VariablesDependOnConfiguration => UsageVariableProvider.VariablesDependOnConfiguration;
 
@@ -437,15 +459,19 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		var issues = new List<IntegrationIssue>();
 		foreach (var snapshot in _snapshots.GetAll())
 		{
+			var experimental = _providers.FindDescriptor(snapshot.ProviderId)?.Experimental == true;
+			var hint = experimental ? " " + LocalizedTexts.Resolve(Strings.Issues.ExperimentalHint()) : string.Empty;
+			Uri? help = experimental ? new Uri(CommunityLinks.ExperimentalIssueUrl) : null;
 			if (snapshot.Status == ConnectionStatus.Error)
 			{
 				issues.Add(new IntegrationIssue
 				{
 					Id = IssuePrefix + snapshot.ConnectionId.ToString("N"),
 					Title = Strings.Issues.Connection.Title(),
-					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot)),
+					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot) + hint),
 					Severity = IntegrationIssueSeverity.Error,
-					ActionLabel = Strings.Issues.RetryNow()
+					ActionLabel = Strings.Issues.RetryNow(),
+					HelpUrl = help
 				});
 			}
 			else if (snapshot.Status == ConnectionStatus.Stale)
@@ -454,9 +480,10 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				{
 					Id = IssuePrefix + snapshot.ConnectionId.ToString("N"),
 					Title = Strings.Issues.Stale.Title(),
-					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot)),
+					Description = LocalizedText.FromLiteral(DescribeIssue(snapshot) + hint),
 					Severity = IntegrationIssueSeverity.Warning,
-					ActionLabel = Strings.Issues.RetryNow()
+					ActionLabel = Strings.Issues.RetryNow(),
+					HelpUrl = help
 				});
 			}
 		}
@@ -535,10 +562,54 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	// ----- Event loop and store notifications -----
 
+	private void OnSnapshotChanged(Guid connectionId)
+	{
+		_ = connectionId;
+		_eventEvaluator.Trigger();
+
+		// Eager variables are polled by the host; ask for a read on the next poll so they follow a
+		// fresh snapshot instead of waiting for their own refresh interval.
+		_ = RequestVariableRefreshAsync();
+	}
+
 	private void OnStoreChanged(Guid connectionId)
 	{
 		_ = connectionId;
 		_eventEvaluator.Trigger();
+	}
+
+	private async Task NotifyVariableDeclarationsChangedAsync()
+	{
+		if (_hostVariables is not { } variables)
+		{
+			return;
+		}
+
+		try
+		{
+			await variables.NotifyDeclarationsChangedAsync().ConfigureAwait(false);
+		}
+		catch (Exception exception)
+		{
+			_logger.Debug("Variable declaration notice failed: {Reason}.", exception.Message);
+		}
+	}
+
+	private async Task RequestVariableRefreshAsync()
+	{
+		if (_hostVariables is not { } variables)
+		{
+			return;
+		}
+
+		try
+		{
+			await variables.RequestRefreshAsync().ConfigureAwait(false);
+		}
+		catch (Exception exception)
+		{
+			_logger.Debug("Variable refresh request failed: {Reason}.", exception.Message);
+		}
 	}
 
 	private void StartEventLoop()
@@ -568,7 +639,11 @@ internal sealed class PluginIntegration : IPluginIntegration,
 
 	public async ValueTask DisposeAsync()
 	{
+		_snapshots.Changed -= OnSnapshotChanged;
+		_statuses.Changed -= OnStoreChanged;
+		_models.Changed -= OnStoreChanged;
 		_eventEvaluator.Attach(null, null);
+		_hostVariables = null;
 		await StopEventLoopAsync().ConfigureAwait(false);
 	}
 

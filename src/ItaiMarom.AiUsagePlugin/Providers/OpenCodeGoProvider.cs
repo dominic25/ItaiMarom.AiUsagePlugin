@@ -101,6 +101,13 @@ internal sealed class OpenCodeGoProvider : IUsageProvider, IModelsProvider
 				: null;
 
 			var (label, window) = LabelsFor(meter.Name);
+			var period = meter.Name switch
+			{
+				"rolling" => MetricPeriod.RollingFiveHours,
+				"weekly" => MetricPeriod.Weekly,
+				"monthly" => MetricPeriod.Monthly,
+				_ => MetricPeriod.None
+			};
 
 			metrics.Add(new MetricSnapshot
 			{
@@ -111,6 +118,7 @@ internal sealed class OpenCodeGoProvider : IUsageProvider, IModelsProvider
 				PercentIsSupplied = true,
 				Direction = MetricDirection.Used,
 				WindowLabel = window,
+				Period = period,
 				ResetsAt = resetsAt,
 				ProviderStatus = status,
 				LimitReached = string.Equals(status, "rate-limited", StringComparison.OrdinalIgnoreCase) || percent >= 100m

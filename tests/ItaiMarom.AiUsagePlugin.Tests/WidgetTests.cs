@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
+using ItaiMarom.AiUsagePlugin.Services;
 using ItaiMarom.AiUsagePlugin.Widgets;
 using MacroDeck.Ui.Model.Nodes;
 using MacroDeck.Ui.Model.Surfaces;
@@ -75,6 +76,7 @@ public sealed class UsageTileWidgetTests
 		using var view = new UiView(surface, controller.Root);
 
 		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("Waiting for the first update…"));
+		Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge"), Is.Null);
 		Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Null);
 	}
 
@@ -94,8 +96,9 @@ public sealed class UsageTileWidgetTests
 			Assert.That(texts, Has.Some.EqualTo("30%"));
 			Assert.That(texts, Has.Some.EqualTo("used"));
 			Assert.That(texts, Has.Some.Contains("Resets"));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Not.Null);
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge"), Is.Not.Null);
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "status"), Is.Null, "no status pill for healthy data");
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "layout")?.Type, Is.EqualTo("ui.responsive"));
 		});
 	}
 
@@ -113,7 +116,7 @@ public sealed class UsageTileWidgetTests
 			Assert.That(texts, Has.Some.EqualTo("spend"));
 			Assert.That(texts, Has.Some.EqualTo("25 USD"));
 			Assert.That(texts, Has.Some.EqualTo("used of 100 USD"));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Not.Null);
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge"), Is.Not.Null);
 		});
 	}
 
@@ -126,7 +129,8 @@ public sealed class UsageTileWidgetTests
 		using var view = new UiView(surface, controller.Root);
 
 		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("remaining"));
-		Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Null, "no percentage was supplied or derivable");
+		Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge"), Is.Null, "no percentage was supplied or derivable");
+		Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Null, "no range bar fallback is built without a percentage");
 	}
 
 	[Test]
@@ -138,6 +142,7 @@ public sealed class UsageTileWidgetTests
 		using var view = new UiView(surface, controller.Root);
 
 		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("Not supplied"));
+		Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge"), Is.Null);
 		Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Null);
 	}
 
@@ -198,6 +203,7 @@ public sealed class UsageTileWidgetTests
 			Assert.That(texts, Has.Some.EqualTo("Sign-in failed"));
 			Assert.That(texts, Has.Some.EqualTo("HTTP 401"));
 			Assert.That(texts, Has.None.EqualTo("30%"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge"), Is.Null);
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "bar"), Is.Null);
 		});
 	}
@@ -216,6 +222,122 @@ public sealed class UsageTileWidgetTests
 
 		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("61%"));
 		Assert.That(view.DrainPatches(), Is.Not.Empty);
+	}
+
+	[Test]
+	public void The_tile_uses_safe_area_padding_theme_roles_and_no_literal_background_by_default()
+	{
+		var surface = WidgetSurface(Data());
+		var controller = UsageTileWidget.BuildView(surface, _ => Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 30)));
+		using var view = new UiView(surface, controller.Root);
+
+		var root = UiNodeFind.ById(view.Tree.Root, "root")!;
+		var value = UiNodeFind.ById(view.Tree.Root, "value")!;
+		var gauge = UiNodeFind.ById(view.Tree.Root, "gauge")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(root.Properties.ContainsKey("padding"), Is.True);
+			Assert.That(root.Properties.ContainsKey("background"), Is.False, "the reader's surface shows when no background was chosen");
+			Assert.That(value.Properties["role"].GetString(), Is.EqualTo("primary"));
+			Assert.That(value.Properties.ContainsKey("color"), Is.False, "normal values follow the theme text role");
+			Assert.That(gauge.Properties.ContainsKey("levelColor"), Is.False, "no explicit colour lets the reader's accent paint the gauge");
+			Assert.That(gauge.Properties["level"].GetDouble(), Is.EqualTo(0.3));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "wide"), Is.Not.Null, "a wide layout variant is available");
+		});
+	}
+
+	[Test]
+	public void An_explicit_accent_and_background_are_used_for_normal_data()
+	{
+		var surface = WidgetSurface(new { connection = _connectionId.ToString("D"), metric = "rolling", accentColor = "#112233", backgroundColor = "#445566" });
+		var controller = UsageTileWidget.BuildView(surface, _ => Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 30)));
+		using var view = new UiView(surface, controller.Root);
+
+		var root = UiNodeFind.ById(view.Tree.Root, "root")!;
+		var gauge = UiNodeFind.ById(view.Tree.Root, "gauge")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(root.Properties["background"].GetString(), Is.EqualTo("#445566"));
+			Assert.That(gauge.Properties["levelColor"].GetString(), Is.EqualTo("#112233"));
+		});
+	}
+
+	[Test]
+	public void Stale_and_limit_states_use_data_colours_instead_of_the_accent()
+	{
+		var surface = WidgetSurface(new { connection = _connectionId.ToString("D"), metric = "rolling", accentColor = "#112233" });
+		var stale = Fixtures.Snapshot(_connectionId, ConnectionStatus.Stale, Fixtures.PercentMetric(percent: 30)) with
+		{
+			Failure = FailureCategory.Network,
+			FetchedAt = DateTimeOffset.UtcNow.AddMinutes(-5)
+		};
+		ConnectionSnapshot current = stale;
+		var controller = UsageTileWidget.BuildView(surface, _ => current);
+		using var view = new UiView(surface, controller.Root);
+
+		var gauge = UiNodeFind.ById(view.Tree.Root, "gauge")!;
+		var status = UiNodeFind.ById(view.Tree.Root, "status")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(gauge.Properties["levelColor"].GetString(), Is.EqualTo("#f59e0b"));
+			Assert.That(status.Properties["color"].GetString(), Is.EqualTo("#f59e0b"));
+		});
+
+		current = Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 100, reached: true, status: "rate-limited"));
+		controller.Update();
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge")!.Properties["levelColor"].GetString(), Is.EqualTo("#ef4444"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "status")!.Properties["color"].GetString(), Is.EqualTo("#ef4444"));
+			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("Limit reached"));
+		});
+	}
+
+	[Test]
+	public void The_tile_footer_counts_down_to_the_supplied_reset_time()
+	{
+		var resetsAt = DateTimeOffset.UtcNow.AddHours(2).AddMinutes(30).AddSeconds(30);
+		var surface = WidgetSurface(Data());
+		var controller = UsageTileWidget.BuildView(surface, _ => Fixtures.Snapshot(
+			_connectionId,
+			ConnectionStatus.Ok,
+			Fixtures.PercentMetric(percent: 30, resetsAt: resetsAt)));
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Resets in 2h"));
+	}
+
+	[Test]
+	public void Countdown_formatting_uses_the_supplied_reset_timestamp()
+	{
+		var now = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+		Assert.Multiple(() =>
+		{
+			Assert.That(UsageText.Countdown(now.AddDays(3).AddHours(4), now), Is.EqualTo("3d 4h"));
+			Assert.That(UsageText.Countdown(now.AddHours(2).AddMinutes(15), now), Is.EqualTo("2h 15m"));
+			Assert.That(UsageText.Countdown(now.AddMinutes(45), now), Is.EqualTo("45m"));
+			Assert.That(UsageText.Countdown(now.AddSeconds(30), now), Is.EqualTo("<1m"));
+			Assert.That(UsageText.Countdown(now.AddMinutes(-1), now), Is.EqualTo("Resets now"));
+		});
+	}
+
+	[Test]
+	public void A_high_supplied_percentage_turns_the_gauge_amber_and_full_turns_it_red()
+	{
+		var surface = WidgetSurface(Data());
+		ConnectionSnapshot current = Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 85));
+		var controller = UsageTileWidget.BuildView(surface, _ => current);
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge")!.Properties["levelColor"].GetString(), Is.EqualTo("#f59e0b"));
+
+		current = Fixtures.Snapshot(_connectionId, ConnectionStatus.Ok, Fixtures.PercentMetric(percent: 100));
+		controller.Update();
+		Assert.Multiple(() =>
+		{
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "gauge")!.Properties["levelColor"].GetString(), Is.EqualTo("#ef4444"));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "value")!.Properties["color"].GetString(), Is.EqualTo("#ef4444"));
+		});
 	}
 
 	[Test]
@@ -449,7 +571,7 @@ public sealed class UsageBoardWidgetTests
 		var controller = UsageBoardWidget.BuildView(surface, _ => null);
 		using var view = new UiView(surface, controller.Root);
 
-		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No rows yet. Add rows in the widget settings."));
+		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No metrics yet. Add items in the widget settings."));
 	}
 
 	[Test]
@@ -471,6 +593,65 @@ public sealed class UsageBoardWidgetTests
 
 		Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("Sample: rolling limit"));
 		Assert.That(UiText.All(view.Tree.Root), Has.None.EqualTo("Selected total (computed)"));
+	}
+
+	[Test]
+	public void Board_rows_draw_a_bar_only_when_a_percentage_exists_and_use_theme_roles()
+	{
+		var surface = WidgetSurface(new
+		{
+			row1Connection = _a.ToString("D"),
+			row1Metric = "percent",
+			row2Connection = _a.ToString("D"),
+			row2Metric = "amount"
+		});
+		var snapshots = new Dictionary<Guid, ConnectionSnapshot>
+		{
+			[_a] = Snapshot(_a, ConnectionStatus.Ok, Fixtures.PercentMetric("percent", "Quota", percent: 30), Fixtures.AmountMetric("amount", 10m))
+		};
+		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id));
+		using var view = new UiView(surface, controller.Root);
+
+		var root = UiNodeFind.ById(view.Tree.Root, "root")!;
+		var firstRow = UiNodeFind.ById(view.Tree.Root, "row-0")!;
+		var firstValue = UiNodeFind.ById(view.Tree.Root, "row-0-value")!;
+		var bar = UiNodeFind.ById(view.Tree.Root, "row-0-bar")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(root.Properties.ContainsKey("padding"), Is.True);
+			Assert.That(root.Properties.ContainsKey("background"), Is.False);
+			Assert.That(firstRow.Properties["fill"].GetBoolean(), Is.True, "rows share the board's height");
+			Assert.That(firstValue.Properties.ContainsKey("color"), Is.False, "normal values follow the theme text role");
+			Assert.That(bar.Properties["end"].GetDouble(), Is.EqualTo(0.3));
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-1-bar"), Is.Null, "no bar without a percentage");
+			Assert.That(UiNodeFind.ById(view.Tree.Root, "row-1-value"), Is.Not.Null);
+		});
+	}
+
+	[Test]
+	public void Board_rows_show_a_reset_countdown_and_warn_above_eighty_percent()
+	{
+		var surface = WidgetSurface(new
+		{
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var resetsAt = DateTimeOffset.UtcNow.AddHours(1).AddMinutes(30).AddSeconds(30);
+		var snapshots = new Dictionary<Guid, ConnectionSnapshot>
+		{
+			[_a] = Snapshot(_a, ConnectionStatus.Ok, Fixtures.PercentMetric("rolling", "Rolling limit", percent: 85, resetsAt: resetsAt))
+		};
+		var controller = UsageBoardWidget.BuildView(surface, id => snapshots.GetValueOrDefault(id));
+		using var view = new UiView(surface, controller.Root);
+
+		var texts = UiText.All(view.Tree.Root);
+		var bar = UiNodeFind.ById(view.Tree.Root, "row-0-bar")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(texts, Has.Some.Contains("Resets in 1h"));
+			Assert.That(bar.Properties["startColor"].GetString(), Is.EqualTo("#f59e0b"));
+			Assert.That(bar.Properties["endColor"].GetString(), Is.EqualTo("#f59e0b"));
+		});
 	}
 
 	[Test]

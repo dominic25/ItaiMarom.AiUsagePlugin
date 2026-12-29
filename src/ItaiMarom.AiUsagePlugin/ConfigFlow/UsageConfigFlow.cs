@@ -10,14 +10,18 @@ using Serilog;
 namespace ItaiMarom.AiUsagePlugin.ConfigFlow;
 
 /// <summary>
-/// Adds or edits one connection. The first step picks the provider; OpenCode Go and the other key-based
-/// providers take a name and an API key that is validated with a read-only usage call before saving;
-/// the generic connector walks through an optional cURL import, the request, the JSON mapping and a
-/// live preview before saving. Editing relies on the host prefilling fields by their stored key names.
+/// Adds or edits one connection. The first step picks the provider (brand/service); the next step picks
+/// how to sign in to it when the provider offers several methods (API key, subscription/CLI sign-in,
+/// browser session cookie), and single-method providers go straight to their form. The account step
+/// validates the credential or local sign-in with one read-only usage call before saving; the generic
+/// connector walks through an optional cURL import, the request, the JSON mapping and a live preview.
+/// Editing relies on the host prefilling fields by their stored key names, so the chosen provider group
+/// is stored as a plain setting too.
 /// </summary>
 internal sealed class UsageConfigFlow : IConfigFlow
 {
 	public const string ProviderStep = "provider";
+	public const string SignInStep = "sign-in";
 	public const string AccountStep = "connection";
 	public const string GenericImportStep = "generic-import";
 	public const string GenericConnectionStep = "generic-connection";
@@ -25,6 +29,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 	public const string GenericPreviewStep = "generic-preview";
 
 	private const string NameKey = "name";
+	private const string ProviderGroupField = ConnectionKeys.ProviderGroup;
 	private const string ProviderKey = ConnectionKeys.Provider;
 	private const string ApiKeyField = ConnectionKeys.ApiKey;
 	private const string RefreshKey = ConnectionKeys.RefreshSeconds;
@@ -78,7 +83,9 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		switch (stepId)
 		{
 			case ProviderStep:
-				return SubmitProvider(input);
+				return SubmitProviderGroup(input);
+			case SignInStep:
+				return SubmitSignIn(input);
 			case AccountStep:
 				return await SubmitAccountAsync(input, cancellationToken).ConfigureAwait(false);
 			case GenericImportStep:
@@ -94,16 +101,42 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		}
 	}
 
-	private ConfigFlowResult SubmitProvider(IReadOnlyDictionary<string, object?> input)
+	private ConfigFlowResult SubmitProviderGroup(IReadOnlyDictionary<string, object?> input)
 	{
-		var providerId = FlowInput.Text(input, ProviderKey)?.Trim();
-		var descriptor = _providers.FindDescriptor(providerId);
-		if (descriptor is null)
+		var groupId = FlowInput.Text(input, ProviderGroupField)?.Trim();
+		var group = _providers.FindGroup(groupId);
+		if (group is null)
 		{
-			return ConfigFlowResult.Error(
-				ProviderStepDefinition(),
-				Strings.Setup.Provider.Required(),
-				new Dictionary<string, LocalizedText> { [ProviderKey] = Strings.Setup.Provider.Required() });
+			return FieldError(ProviderStepDefinition(), ProviderGroupField, Strings.Setup.Provider.Required());
+		}
+
+		_state.ProviderGroupId = group.Id;
+		if (group.ProviderIds.Count == 1)
+		{
+			var descriptor = _providers.FindDescriptor(group.ProviderIds[0])!;
+			_state.ProviderId = descriptor.Id;
+			return ConfigFlowResult.Step(descriptor.Id == GenericJsonProvider.ProviderId ? GenericImportStepDefinition() : AccountStepDefinition(descriptor));
+		}
+
+		_state.ProviderId = null;
+		return ConfigFlowResult.Step(SignInStepDefinition(group));
+	}
+
+	private ConfigFlowResult SubmitSignIn(IReadOnlyDictionary<string, object?> input)
+	{
+		var group = _providers.FindGroup(_state.ProviderGroupId);
+		if (group is null)
+		{
+			return ConfigFlowResult.Error(ProviderStepDefinition(), Strings.Setup.Provider.Required());
+		}
+
+		var providerId = FlowInput.Text(input, ProviderKey)?.Trim();
+		if (providerId is null ||
+			!group.ProviderIds.Contains(providerId, StringComparer.Ordinal) ||
+			_providers.FindProvider(providerId) is null ||
+			_providers.FindDescriptor(providerId) is not { } descriptor)
+		{
+			return FieldError(SignInStepDefinition(group), ProviderKey, Strings.Setup.SignIn.Required());
 		}
 
 		_state.ProviderId = descriptor.Id;
@@ -121,7 +154,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		}
 
 		var name = FlowInput.Text(input, NameKey)?.Trim() ?? string.Empty;
-		var rawKey = FlowInput.Text(input, ApiKeyField);
+		var rawSecret = descriptor.Credential == ProviderCredentialKind.LocalSignIn ? null : FlowInput.Text(input, ApiKeyField);
 		var refresh = ReadRefresh(input, descriptor, out var refreshError);
 		_state.Name = name;
 		_state.RefreshSeconds = refresh;
@@ -136,44 +169,110 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			return FieldError(AccountStepDefinition(descriptor), RefreshKey, Strings.Setup.Refresh.Range(Literal(FlowInput.Invariant(descriptor.MinimumRefreshSeconds)), Literal("86400")));
 		}
 
-		var masked = rawKey == Masked;
-		var key = masked ? null : rawKey?.Trim();
-		if (!masked && string.IsNullOrEmpty(key))
+		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
 		{
-			return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Required());
+			[ProviderGroupField] = ConfigFlowValue.Plain(_state.ProviderGroupId ?? _providers.GroupOf(descriptor.Id)?.Id ?? descriptor.Id),
+			[ProviderKey] = ConfigFlowValue.Plain(descriptor.Id),
+			[NameKey] = ConfigFlowValue.Plain(name),
+			[RefreshKey] = ConfigFlowValue.Plain(FlowInput.Invariant(refresh))
+		};
+
+		if (descriptor.Credential == ProviderCredentialKind.LocalSignIn)
+		{
+			var candidate = new ProviderConnection
+			{
+				Id = Guid.NewGuid(),
+				Name = name,
+				ProviderId = descriptor.Id
+			};
+
+			var result = await FetchForValidationAsync(provider, descriptor, candidate, cancellationToken).ConfigureAwait(false);
+			if (!result.Succeeded && !result.Failure.IsTransient())
+			{
+				var reason = DescribeFailure(result.Failure, result.FailureDetail);
+				return ConfigFlowResult.Error(AccountStepDefinition(descriptor), Strings.Setup.LocalSignIn.Failed(Literal(reason)));
+			}
+
+			return ConfigFlowResult.Complete(name, values);
 		}
 
-		if (key is not null)
+		var masked = rawSecret == Masked;
+		string? secret;
+		if (descriptor.Credential == ProviderCredentialKind.SessionCookie)
+		{
+			if (masked)
+			{
+				secret = null;
+			}
+			else if (string.IsNullOrWhiteSpace(rawSecret))
+			{
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.SessionCookie.Required());
+			}
+			else if (!SessionCookie.TryNormalize(rawSecret, out var normalized))
+			{
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.SessionCookie.Invalid());
+			}
+			else
+			{
+				secret = normalized;
+			}
+		}
+		else
+		{
+			secret = masked ? null : rawSecret?.Trim();
+			if (!masked && string.IsNullOrEmpty(secret))
+			{
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Required());
+			}
+		}
+
+		if (secret is not null)
 		{
 			var candidate = new ProviderConnection
 			{
 				Id = Guid.NewGuid(),
 				Name = name,
 				ProviderId = descriptor.Id,
-				Secrets = new Dictionary<string, string>(StringComparer.Ordinal) { [ConnectionKeys.ApiKey] = key }
+				Secrets = new Dictionary<string, string>(StringComparer.Ordinal) { [ConnectionKeys.ApiKey] = secret }
 			};
 
-			var result = await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+			var result = await FetchForValidationAsync(provider, descriptor, candidate, cancellationToken).ConfigureAwait(false);
 			if (!result.Succeeded && !result.Failure.IsTransient())
 			{
 				var reason = DescribeFailure(result.Failure, result.FailureDetail);
-				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Rejected(Literal(reason)));
+				var message = descriptor.Credential == ProviderCredentialKind.SessionCookie
+					? Strings.Setup.SessionCookie.Rejected(Literal(reason))
+					: Strings.Setup.ApiKey.Rejected(Literal(reason));
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, message);
 			}
-		}
 
-		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
-		{
-			[ProviderKey] = ConfigFlowValue.Plain(descriptor.Id),
-			[NameKey] = ConfigFlowValue.Plain(name),
-			[RefreshKey] = ConfigFlowValue.Plain(FlowInput.Invariant(refresh))
-		};
-
-		if (key is not null)
-		{
-			values[ApiKeyField] = ConfigFlowValue.Secret(key);
+			values[ApiKeyField] = ConfigFlowValue.Secret(secret);
 		}
 
 		return ConfigFlowResult.Complete(name, values);
+	}
+
+	private async Task<ProviderUsageResult> FetchForValidationAsync(
+		IUsageProvider provider,
+		ProviderDescriptor descriptor,
+		ProviderConnection candidate,
+		CancellationToken cancellationToken)
+	{
+		try
+		{
+			return await provider.FetchUsageAsync(candidate, cancellationToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception exception)
+		{
+			// A malformed secret (for example an API key the HTTP header writer rejects) must become a
+			// field error in the flow, never an unhandled exception in the host.
+			_logger.Debug("Validation call for {Provider} threw {ExceptionType}.", descriptor.Id, exception.GetType().Name);
+			return ProviderUsageResult.Failed(FailureCategory.Rejected, "invalid-credential");
+		}
 	}
 
 	private ConfigFlowResult SubmitGenericImport(IReadOnlyDictionary<string, object?> input)
@@ -435,9 +534,12 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 	private ConfigFlowResult CompleteGeneric()
 	{
-		var name = string.IsNullOrWhiteSpace(_state.Name) ? _state.Draft.GetValueOrDefault(NameKey) ?? "Connection" : _state.Name;
+		var name = string.IsNullOrWhiteSpace(_state.Name)
+			? _state.Draft.GetValueOrDefault(NameKey) ?? LocalizedTexts.Resolve(Strings.Setup.Generic.DefaultName())
+			: _state.Name;
 		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
 		{
+			[ProviderGroupField] = ConfigFlowValue.Plain(GenericJsonProvider.ProviderId),
 			[ProviderKey] = ConfigFlowValue.Plain(GenericJsonProvider.ProviderId),
 			[NameKey] = ConfigFlowValue.Plain(name),
 			[RefreshKey] = ConfigFlowValue.Plain(_state.Draft.GetValueOrDefault(RefreshKey) is { Length: > 0 } refresh ? refresh : FlowInput.Invariant(_providers.FindDescriptor(GenericJsonProvider.ProviderId)!.DefaultRefreshSeconds))
@@ -480,7 +582,11 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			values[GenericKeys.ExtraQueryParams] = ConfigFlowValue.Secret(extraQuery);
 		}
 
-		return ConfigFlowResult.Complete(name, values);
+		var completed = ConfigFlowResult.Complete(name, values);
+		_state.PendingImport = null;
+		_state.DraftSecret = null;
+		_state.DraftSecretMasked = false;
+		return completed;
 	}
 
 	private ProviderConnection BuildDraftConnection(string? mappingJson)
@@ -576,10 +682,8 @@ internal sealed class UsageConfigFlow : IConfigFlow
 
 	private ConfigFlowStep ProviderStepDefinition()
 	{
-		var options = _providers.Descriptors
-			.Where(descriptor => !descriptor.Experimental)
-			.Concat(_providers.Descriptors.Where(descriptor => descriptor.Experimental))
-			.Select(descriptor => new ActionParameterOption { Value = descriptor.Id, Label = descriptor.DisplayName })
+		var options = _providers.Groups
+			.Select(group => new ActionParameterOption { Value = group.Id, Label = group.Name })
 			.ToList();
 
 		return new ConfigFlowStep
@@ -589,9 +693,78 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Description = Strings.Setup.Provider.Description(),
 			Fields =
 			[
-				ActionParameter.Choice(ProviderKey, options, label: Strings.Setup.Provider.Label(), required: true)
+				ActionParameter.Choice(ProviderGroupField, options, label: Strings.Setup.Provider.Label(), required: true)
 			]
 		};
+	}
+
+	private ConfigFlowStep SignInStepDefinition(ProviderGroup group)
+	{
+		var options = group.ProviderIds
+			.Select(providerId => _providers.FindDescriptor(providerId)!)
+			.Select(descriptor =>
+			{
+				// Choice option labels are plain localized text in the host UI: compose the resolved
+				// string as a literal so the suffix never reaches the picker as an unresolved template.
+				var label = LocalizedTexts.Resolve(descriptor.SignInLabel ?? descriptor.DisplayName);
+				if (descriptor.Experimental)
+				{
+					label = label + " " + LocalizedTexts.Resolve(Strings.Setup.SignIn.ExperimentalSuffix());
+				}
+
+				return new ActionParameterOption
+				{
+					Value = descriptor.Id,
+					Label = LocalizedText.FromLiteral(label)
+				};
+			})
+			.ToList();
+
+		var experimental = group.ProviderIds.Any(providerId => _providers.FindDescriptor(providerId) is { Experimental: true });
+		return new ConfigFlowStep
+		{
+			StepId = SignInStep,
+			Title = Strings.Setup.SignIn.Title(),
+			Description = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SignIn.Description(group.Name))),
+			Instructions = experimental ? ExperimentalInstructions() : [],
+			Links = experimental ? ExperimentalLinks() : [],
+			Fields =
+			[
+				ActionParameter.Choice(ProviderKey, options, label: Strings.Setup.SignIn.Label(), required: true)
+			]
+		};
+	}
+
+	private static ConfigFlowInstruction[] ExperimentalInstructions()
+	{
+		return
+		[
+			new ConfigFlowInstruction
+			{
+				Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.Feedback()))
+			},
+			new ConfigFlowInstruction
+			{
+				Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.LogsGuide()))
+			}
+		];
+	}
+
+	private static ConfigFlowLink[] ExperimentalLinks()
+	{
+		return
+		[
+			new ConfigFlowLink
+			{
+				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.DiscordLink())),
+				Url = CommunityLinks.DiscordUrl
+			},
+			new ConfigFlowLink
+			{
+				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.Experimental.IssueLink())),
+				Url = CommunityLinks.ExperimentalIssueUrl
+			}
+		];
 	}
 
 	private ConfigFlowStep AccountStepDefinition(ProviderDescriptor descriptor)
@@ -600,15 +773,58 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			? LocalizedText.FromLiteral(LocalizedTexts.Resolve(descriptor.Description) + " " + LocalizedTexts.Resolve(Strings.Setup.ApiKey.Experimental()))
 			: descriptor.Description;
 
+		ActionParameter[] credentialFields = descriptor.Credential switch
+		{
+			ProviderCredentialKind.LocalSignIn => [],
+			ProviderCredentialKind.SessionCookie =>
+			[
+				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.SessionCookie.Label(), description: Strings.Setup.SessionCookie.Description())
+			],
+			_ =>
+			[
+				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.ApiKey.Label(), description: Strings.Setup.ApiKey.Description())
+			]
+		};
+
+		var instructions = new List<ConfigFlowInstruction>();
+		switch (descriptor.Credential)
+		{
+			case ProviderCredentialKind.LocalSignIn:
+				instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.LocalSignIn.Instructions())) });
+				break;
+			case ProviderCredentialKind.SessionCookie:
+				instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Instructions())) });
+				break;
+		}
+
+		var links = new List<ConfigFlowLink>();
+		if (descriptor.Credential == ProviderCredentialKind.SessionCookie &&
+			(descriptor.UsageDashboardUrl ?? descriptor.ConsoleUrl) is { Length: > 0 } dashboardUrl)
+		{
+			links.Add(new ConfigFlowLink
+			{
+				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())),
+				Url = dashboardUrl
+			});
+		}
+
+		if (descriptor.Experimental)
+		{
+			instructions.AddRange(ExperimentalInstructions());
+			links.AddRange(ExperimentalLinks());
+		}
+
 		return new ConfigFlowStep
 		{
 			StepId = AccountStep,
 			Title = Strings.Setup.Account.Title(),
 			Description = description,
+			Instructions = instructions,
+			Links = links,
 			Fields =
 			[
 				ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name),
-				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.ApiKey.Label(), description: Strings.Setup.ApiKey.Description())
+				.. credentialFields
 			],
 			AdvancedFields =
 			[
@@ -663,7 +879,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Fields =
 			[
 				ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name ?? string.Empty),
-				ActionParameter.Text(GenericKeys.Url, label: Strings.Setup.Generic.Url.Label(), description: Strings.Setup.Generic.Url.Description(), placeholder: LocalizedText.FromLiteral("https://api.example.com/usage"), defaultValue: Value(GenericKeys.Url, item => item.Url, string.Empty), required: true),
+				ActionParameter.Text(GenericKeys.Url, label: Strings.Setup.Generic.Url.Label(), description: Strings.Setup.Generic.Url.Description(), placeholder: Strings.Setup.Generic.UrlPlaceholder(), defaultValue: Value(GenericKeys.Url, item => item.Url, string.Empty), required: true),
 				ActionParameter.Choice(
 					GenericKeys.Method,
 					[
@@ -730,9 +946,9 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Description = Strings.Setup.Generic.MetricsDescription(),
 			Fields =
 			[
-				ActionParameter.Text(GenericKeys.MetricId, label: Strings.Setup.Generic.MetricId.Label(), description: Strings.Setup.Generic.MetricId.Description(), placeholder: LocalizedText.FromLiteral("monthly_cost"), defaultValue: Metric(GenericKeys.MetricId), required: true, maxLength: 48),
-				ActionParameter.Text(GenericKeys.MetricPath, label: Strings.Setup.Generic.MetricPath.Label(), description: Strings.Setup.Generic.MetricPath.Description(), placeholder: LocalizedText.FromLiteral("$.data.usage_monthly"), defaultValue: Metric(GenericKeys.MetricPath), required: true),
-				ActionParameter.Text(GenericKeys.MetricLabel, label: Strings.Setup.Generic.MetricLabel.Label(), description: Strings.Setup.Generic.MetricLabel.Description(), placeholder: LocalizedText.FromLiteral("Monthly cost"), defaultValue: Metric(GenericKeys.MetricLabel), maxLength: 80),
+				ActionParameter.Text(GenericKeys.MetricId, label: Strings.Setup.Generic.MetricId.Label(), description: Strings.Setup.Generic.MetricId.Description(), placeholder: Strings.Setup.Generic.MetricIdPlaceholder(), defaultValue: Metric(GenericKeys.MetricId), required: true, maxLength: 48),
+				ActionParameter.Text(GenericKeys.MetricPath, label: Strings.Setup.Generic.MetricPath.Label(), description: Strings.Setup.Generic.MetricPath.Description(), placeholder: Strings.Setup.Generic.MetricPathPlaceholder(), defaultValue: Metric(GenericKeys.MetricPath), required: true),
+				ActionParameter.Text(GenericKeys.MetricLabel, label: Strings.Setup.Generic.MetricLabel.Label(), description: Strings.Setup.Generic.MetricLabel.Description(), placeholder: Strings.Setup.Generic.MetricLabelPlaceholder(), defaultValue: Metric(GenericKeys.MetricLabel), maxLength: 80),
 				ActionParameter.Choice(
 					GenericKeys.MetricAggregate,
 					[
@@ -744,7 +960,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 					],
 					label: Strings.Setup.Generic.MetricAggregate.Label(),
 					defaultValue: aggregate),
-				ActionParameter.Text(GenericKeys.MetricUnit, label: Strings.Setup.Generic.MetricUnit.Label(), description: Strings.Setup.Generic.MetricUnit.Description(), placeholder: LocalizedText.FromLiteral("USD"), defaultValue: Metric(GenericKeys.MetricUnit), maxLength: 16),
+				ActionParameter.Text(GenericKeys.MetricUnit, label: Strings.Setup.Generic.MetricUnit.Label(), description: Strings.Setup.Generic.MetricUnit.Description(), placeholder: Strings.Setup.Generic.MetricUnitPlaceholder(), defaultValue: Metric(GenericKeys.MetricUnit), maxLength: 16),
 				ActionParameter.Choice(
 					GenericKeys.MetricDirection,
 					[
@@ -822,13 +1038,17 @@ internal sealed class UsageConfigFlow : IConfigFlow
 	private static string DescribeFailure(FailureCategory failure, string? detail)
 	{
 		var title = UsageText.FailureTitle(failure);
-		return string.IsNullOrWhiteSpace(detail) ? title : $"{title} ({detail})";
+		return string.IsNullOrWhiteSpace(detail)
+			? title
+			: LocalizedTexts.Resolve(Strings.Errors.WithDetail(Literal(title), Literal(detail)));
 	}
 
 	private static LocalizedText Literal(string text) => LocalizedText.FromLiteral(text);
 
 	private sealed class State
 	{
+		public string? ProviderGroupId { get; set; }
+
 		public string? ProviderId { get; set; }
 
 		public string? Name { get; set; }

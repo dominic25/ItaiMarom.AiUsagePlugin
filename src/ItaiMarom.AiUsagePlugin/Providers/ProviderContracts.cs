@@ -75,6 +75,19 @@ internal interface IModelsProvider
 	Task<ProviderModelsResult> FetchModelsAsync(ProviderConnection connection, CancellationToken cancellationToken);
 }
 
+/// <summary>How the setup flow collects (or reuses) the credential for a provider.</summary>
+internal enum ProviderCredentialKind
+{
+	/// <summary>An API key saved in the encrypted <c>apiKey</c> field.</summary>
+	ApiKey,
+
+	/// <summary>A browser session cookie saved in the encrypted <c>apiKey</c> field.</summary>
+	SessionCookie,
+
+	/// <summary>No secret in the plugin: the provider CLI already signed in on this computer.</summary>
+	LocalSignIn
+}
+
 /// <summary>Static description of a provider: identity, picker copy, refresh bounds and quick links.</summary>
 internal sealed record ProviderDescriptor
 {
@@ -83,6 +96,9 @@ internal sealed record ProviderDescriptor
 	public required LocalizedText DisplayName { get; init; }
 
 	public required LocalizedText Description { get; init; }
+
+	/// <summary>Short sign-in method label shown on the second setup step when the provider has several methods.</summary>
+	public LocalizedText? SignInLabel { get; init; }
 
 	/// <summary>
 	/// Experimental providers are built from published documentation but have not been live-verified by
@@ -102,12 +118,18 @@ internal sealed record ProviderDescriptor
 
 	public string? StatusPageUrl { get; init; }
 
+	/// <summary>Optional Statuspage-compatible JSON feed for a built-in provider's status.</summary>
+	public string? StatusFeedUrl { get; init; }
+
 	public bool SupportsModels { get; init; }
 
 	public bool SupportsStatus { get; init; }
 
 	/// <summary>True when the connection's own settings hold the endpoint and mapping (the generic connector).</summary>
 	public bool IsUserConfiguredEndpoint { get; init; }
+
+	/// <summary>What the setup flow asks for: an API key, a browser session cookie or nothing (local sign-in).</summary>
+	public ProviderCredentialKind Credential { get; init; } = ProviderCredentialKind.ApiKey;
 }
 
 /// <summary>A provider's status feed and its current reading, when the provider publishes one.</summary>

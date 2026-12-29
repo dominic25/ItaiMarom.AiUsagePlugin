@@ -45,11 +45,16 @@ internal sealed class HistoryStore : IDisposable
 	private readonly Dictionary<Guid, ConnectionRecord> _records = [];
 	private readonly object _viewGate = new();
 	private readonly Dictionary<Guid, ConnectionHistory> _view = [];
+	private readonly object _forgetGate = new();
+	private Task _pendingForget = Task.CompletedTask;
 
 	public HistoryStore(ILogger logger)
 	{
 		_logger = logger.ForContext<HistoryStore>();
 	}
+
+	/// <summary>Raised after a fetch appended history samples, with the connection id; never inside the lock.</summary>
+	public event Action<Guid>? Changed;
 
 	/// <summary>Binds the integration's storage. Called from InitializeAsync; safe to call again on reconnect.</summary>
 	public void Attach(IIntegrationStorage storage)
@@ -62,6 +67,7 @@ internal sealed class HistoryStore : IDisposable
 	/// <summary>Loads any stored history for the given connections and drops records for removed ones.</summary>
 	public async Task ConfigureAsync(IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
 	{
+		await WaitForPendingForgetAsync().ConfigureAwait(false);
 		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 		try
 		{
@@ -91,7 +97,9 @@ internal sealed class HistoryStore : IDisposable
 	/// <summary>Appends one sample per metric present in a successful snapshot and persists the record.</summary>
 	public async Task RecordAsync(ConnectionSnapshot snapshot, CancellationToken cancellationToken)
 	{
+		await WaitForPendingForgetAsync().ConfigureAwait(false);
 		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+		var changed = false;
 		try
 		{
 			if (!_records.TryGetValue(snapshot.ConnectionId, out var record))
@@ -118,30 +126,96 @@ internal sealed class HistoryStore : IDisposable
 			record.Trim();
 			await PersistAsync(snapshot.ConnectionId, record, cancellationToken).ConfigureAwait(false);
 			PublishView();
+			changed = true;
 		}
 		finally
 		{
 			_gate.Release();
 		}
+
+		if (changed)
+		{
+			RaiseChanged(snapshot.ConnectionId);
+		}
 	}
 
-	/// <summary>Forgets a removed connection and deletes its stored history.</summary>
-	public void Forget(Guid connectionId)
+	private void RaiseChanged(Guid connectionId)
 	{
-		_ = Task.Run(async () =>
+		if (Changed is not { } handlers)
 		{
-			await _gate.WaitAsync().ConfigureAwait(false);
+			return;
+		}
+
+		foreach (var handler in handlers.GetInvocationList())
+		{
 			try
 			{
-				_records.Remove(connectionId);
-				await SafeDeleteAsync(connectionId, CancellationToken.None).ConfigureAwait(false);
-				PublishView();
+				((Action<Guid>)handler)(connectionId);
 			}
-			finally
+			catch (Exception)
 			{
-				_gate.Release();
+				// A failing widget subscriber must never stop history recording or another subscriber.
 			}
-		});
+		}
+	}
+
+	/// <summary>
+	/// Forgets a removed connection and deletes its stored history. The deletion is serialized behind
+	/// earlier forgets and observed by later reads/writes, so a re-added connection cannot be deleted
+	/// after it was loaded again; exceptions are caught inside the task.
+	/// </summary>
+	public void Forget(Guid connectionId)
+	{
+		lock (_forgetGate)
+		{
+			var previous = _pendingForget;
+			_pendingForget = Task.Run(async () =>
+			{
+				try
+				{
+					await previous.ConfigureAwait(false);
+				}
+				catch (Exception)
+				{
+				}
+
+				try
+				{
+					await _gate.WaitAsync().ConfigureAwait(false);
+					try
+					{
+						_records.Remove(connectionId);
+						await SafeDeleteAsync(connectionId, CancellationToken.None).ConfigureAwait(false);
+						PublishView();
+					}
+					finally
+					{
+						_gate.Release();
+					}
+				}
+				catch (Exception exception)
+				{
+					_logger.Debug("Stored history for {ConnectionId} was not forgotten: {Reason}.", connectionId, exception.Message);
+				}
+			});
+		}
+	}
+
+	private async Task WaitForPendingForgetAsync()
+	{
+		Task pending;
+		lock (_forgetGate)
+		{
+			pending = _pendingForget;
+		}
+
+		try
+		{
+			await pending.ConfigureAwait(false);
+		}
+		catch (Exception)
+		{
+		}
 	}
 
 	/// <summary>In-memory history for one connection, oldest sample first per metric.</summary>
@@ -251,11 +325,18 @@ internal sealed class HistoryStore : IDisposable
 			var record = new ConnectionRecord();
 			foreach (var pair in dto.Metrics.Take(MaxMetricsPerConnection))
 			{
-				foreach (var sample in pair.Value.Samples.TakeLast(MaxSamplesPerMetric))
+				if (pair.Value is null)
 				{
-					if (sample.FetchedAt is { } at)
+					continue;
+				}
+
+				var label = pair.Value.Label ?? pair.Key;
+				var unit = pair.Value.Unit ?? string.Empty;
+				foreach (var sample in (pair.Value.Samples ?? []).TakeLast(MaxSamplesPerMetric))
+				{
+					if (sample?.FetchedAt is { } at)
 					{
-						record.Add(pair.Key, pair.Value.Label ?? pair.Key, pair.Value.Unit ?? string.Empty, new HistorySample(at, sample.Value, sample.Limit, sample.PercentUsed, sample.LimitReached ?? false));
+						record.Add(pair.Key, label, unit, new HistorySample(at, sample.Value, sample.Limit, sample.PercentUsed, sample.LimitReached ?? false));
 					}
 				}
 			}
@@ -282,13 +363,13 @@ internal sealed class HistoryStore : IDisposable
 			ConnectionId = connectionId.ToString("D"),
 			Metrics = record.Snapshot().ToDictionary(
 				metric => metric.Id,
-				metric => new StoredMetric
+				metric => (StoredMetric?)new StoredMetric
 				{
 					Label = metric.Label,
 					Unit = metric.Unit,
 					Samples =
 					[
-						.. metric.Samples.Select(sample => new StoredSample
+						.. metric.Samples.Select(sample => (StoredSample?)new StoredSample
 						{
 							FetchedAt = sample.FetchedAt,
 							Value = sample.Value,
@@ -396,7 +477,7 @@ internal sealed class HistoryStore : IDisposable
 
 		public string? ConnectionId { get; set; }
 
-		public Dictionary<string, StoredMetric>? Metrics { get; set; }
+		public Dictionary<string, StoredMetric?>? Metrics { get; set; }
 	}
 
 	private sealed class StoredMetric
@@ -405,7 +486,7 @@ internal sealed class HistoryStore : IDisposable
 
 		public string? Unit { get; set; }
 
-		public List<StoredSample> Samples { get; set; } = [];
+		public List<StoredSample?>? Samples { get; set; }
 	}
 
 	private sealed class StoredSample

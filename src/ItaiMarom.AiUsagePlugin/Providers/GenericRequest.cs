@@ -117,6 +117,11 @@ internal static class GenericRequest
 
 		var auth = (connection.Setting(GenericKeys.Auth) ?? "none").ToLowerInvariant();
 		var secret = connection.Secret(GenericKeys.Secret);
+		if (secret is not null && HasControlCharacters(secret))
+		{
+			error = "auth-invalid";
+			return false;
+		}
 		var headerName = connection.Setting(GenericKeys.HeaderName);
 		var queryParam = connection.Setting(GenericKeys.QueryParam);
 		var username = connection.Setting(GenericKeys.Username);
@@ -216,10 +221,18 @@ internal static class GenericRequest
 
 		foreach (var pair in extraQuery)
 		{
-			if (IsQueryName(pair.Key))
+			if (!IsQueryName(pair.Key))
 			{
-				endpoint = WithQueryParameter(endpoint, pair.Key, pair.Value, replace: true);
+				continue;
 			}
+
+			if (HasControlCharacters(pair.Value))
+			{
+				error = "query-invalid";
+				return false;
+			}
+
+			endpoint = WithQueryParameter(endpoint, pair.Key, pair.Value, replace: true);
 		}
 
 		var body = connection.Setting(GenericKeys.Body);
@@ -267,12 +280,28 @@ internal static class GenericRequest
 				continue;
 			}
 
+			if (HasControlCharacters(pair.Value))
+			{
+				request.Dispose();
+				request = null;
+				error = "headers-invalid";
+				return false;
+			}
+
 			request.Headers.Remove(pair.Key);
 			request.Headers.TryAddWithoutValidation(pair.Key, pair.Value);
 		}
 
 		foreach (var pair in credentialHeaders)
 		{
+			if (HasControlCharacters(pair.Value))
+			{
+				request.Dispose();
+				request = null;
+				error = "auth-invalid";
+				return false;
+			}
+
 			request.Headers.Remove(pair.Key);
 			request.Headers.TryAddWithoutValidation(pair.Key, pair.Value);
 		}
@@ -318,13 +347,14 @@ internal static class GenericRequest
 					continue;
 				}
 
-				if (property.Value.GetString() is { } value && value.Length > 4096)
+				var value = property.Value.GetString() ?? string.Empty;
+				if (value.Length > 4096 || HasControlCharacters(value))
 				{
 					error = "headers-invalid";
 					return false;
 				}
 
-				headers[name] = property.Value.GetString() ?? string.Empty;
+				headers[name] = value;
 			}
 
 			return true;
@@ -417,6 +447,24 @@ internal static class GenericRequest
 		}
 
 		return new Uri(builder.ToString());
+	}
+
+	internal static bool HasControlCharacters(string? value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return false;
+		}
+
+		foreach (var c in value)
+		{
+			if (c < 0x20 || c == 0x7f)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private static bool IsHeaderName(string name)

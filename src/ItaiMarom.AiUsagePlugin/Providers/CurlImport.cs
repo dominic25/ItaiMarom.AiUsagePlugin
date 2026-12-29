@@ -420,6 +420,56 @@ internal static class CurlImportParser
 		return true;
 	}
 
+	/// <summary>
+	/// Extracts only the Cookie header value from a pasted cURL command for the browser-session providers.
+	/// Everything else in the paste (URL, bearer tokens, other headers) is discarded.
+	/// </summary>
+	public static bool TryExtractCookie(string? paste, out string cookie)
+	{
+		cookie = string.Empty;
+		if (!TryParse(paste, out var import, out _) || import is null)
+		{
+			return false;
+		}
+
+		string? candidate = null;
+		if (import.Auth == "cookie" && !string.IsNullOrWhiteSpace(import.Secret))
+		{
+			candidate = import.Secret;
+		}
+		else if (!string.IsNullOrWhiteSpace(import.ExtraSecretHeadersJson))
+		{
+			try
+			{
+				using var headers = JsonDocument.Parse(import.ExtraSecretHeadersJson);
+				if (headers.RootElement.ValueKind == JsonValueKind.Object)
+				{
+					foreach (var property in headers.RootElement.EnumerateObject())
+					{
+						if (property.Name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) &&
+							property.Value.ValueKind == JsonValueKind.String)
+						{
+							candidate = property.Value.GetString();
+							break;
+						}
+					}
+				}
+			}
+			catch (JsonException)
+			{
+				return false;
+			}
+		}
+
+		if (string.IsNullOrWhiteSpace(candidate))
+		{
+			return false;
+		}
+
+		cookie = candidate.Trim();
+		return true;
+	}
+
 	private static bool IsCredentialQueryName(string name)
 	{
 		return _credentialQueryNames.Contains(name, StringComparer.OrdinalIgnoreCase);

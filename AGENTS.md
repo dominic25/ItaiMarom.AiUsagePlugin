@@ -4,9 +4,9 @@ This file must be kept up to date. When a rule here stops matching reality, or a
 work in this repository, update this file as part of that change rather than leaving it to drift.
 
 This repository is a **Macro Deck 3 out-of-process plugin** that tracks AI service usage across
-providers: two widget types, a hub page, config flows, variables, events, issues, actions and recorded
-history. The user-facing guide is [README.md](README.md); this file is the rule set for changing the
-code.
+providers: two widget types with five layouts, a hub page, config flows, variables, events, issues, actions and recorded
+history. The user-facing guide is [README.md](README.md), the provider verification matrix is
+[VERIFICATION.md](VERIFICATION.md), and this file is the rule set for changing the code.
 
 ## Orientation
 
@@ -19,16 +19,24 @@ src/ItaiMarom.AiUsagePlugin/
   PluginIntegration.cs       lifecycle and every capability opt-in
   Domain/                    MetricSnapshot, ConnectionSnapshot, models, status, inventory
   Providers/                 adapter contracts, HTTP, OpenCode Go, generic JSON connector, cURL parser,
-                             experimental OpenRouter and DeepSeek, Statuspage status feed
+                             experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
+                             MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
+                             Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Claude Code,
+                             Codex, Gemini CLI, Antigravity CLI, GitHub Copilot), browser-session
+                             adapters (Claude web, ChatGPT web, Cursor), SessionCookie/LocalSignIn
+                             helpers, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
-  ConfigFlow/                provider picker, key-based account flow, generic import/preview flow
-  Widgets/                   Usage Tile and Usage Board views, configuration and session adapter
-  Variables/                 variable catalog provider
+  ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
+                             session cookie / local sign-in), generic import/preview flow
+  Widgets/                   AI Usage Hub Metric (ring/bar) and Overview (rows/rings) views, configuration and session adapter
+  Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
   Actions/                   refresh, export history, quick links, show hub
   Pages/                     hub page, quick-links modal, export modal, link-aware session
   Localization/Strings.resx  every user-facing string
   Assets/icon.svg            hand-drawn icon the manifest declares
+store/                       Store screenshots, listing copy and their build scripts
+  src/img/                   real Macro Deck captures used by the HTML slides
 tests/ItaiMarom.AiUsagePlugin.Tests/  unit tests, provider fixtures and the harness integration tests
 ```
 
@@ -76,16 +84,30 @@ whether each point holds.
   `generatedAssets: false`: the plugin runs no inference, generates no content and its icon is
   hand-drawn. Do not generate icon or Store assets with AI.
 - Ids written in source are stored in user data. **Never rename them:**
-  - Widget type ids: `usage-tile`, `usage-board`.
-  - Widget data keys: `connection`, `metric`, `row1Connection`..`row8Connection`,
-    `row1Metric`..`row8Metric`, `showTotal`, `flows` and the standard appearance keys.
+  - Widget type ids: `usage-tile` (**AI Usage Hub · Metric**) and `usage-board` (**AI Usage Hub ·
+    Overview**). Every widget display name starts with `AI Usage Hub · ` so it is identifiable in the
+    picker; rename display names only, never these ids. The short-lived local ids `usage-meter` and
+    `usage-gauges` were merged into the `style` and `layout` keys below before the first release and
+    must not return as widget types.
+  - Widget data keys: `connection`, `metric`, `style` (`ring` default, `bar`), `row1Connection`..
+    `row8Connection`, `row1Metric`..`row8Metric`, `layout` (`rows` default, `rings` or `graph`; both
+    use the same eight row keys), `showTotal`, `flows` and the standard appearance keys. Missing or
+    unknown `style` / `layout` values fall back to `ring` / `rows` so existing stored widgets keep
+    working.
   - Action ids: `refresh-usage`, `export-history`, `open-quick-link`, `show-hub`.
   - Event ids: `usage-threshold`, `quota-reached`, `limit-reset`, `credit-expiry`, `auth-failure`,
     `stale-data`, `provider-status`.
-  - Variable resource ids: `<connectionGuid:N>`, `<connectionGuid:N>/<metricId>`,
-    `<connectionGuid:N>/<metricId>/text`, `<connectionGuid:N>/status`.
+  - Variable resource ids (catalog): `<connectionGuid:N>`, `<connectionGuid:N>/<metricId>`,
+    `<connectionGuid:N>/<metricId>/text`, `<connectionGuid:N>/<metricId>/reset`,
+    `<connectionGuid:N>/status`.
+  - Eager variable definition ids: `ai-usage-<connectionGuid:N>-<metricSlug>` with `-text` and
+    `-reset` suffixes (metric slug truncated to fit the 64-character declared id bound) and
+    `ai-usage-<connectionGuid:N>-status`; names are `ai_usage_<connectionSlug>_<metricSlug>`,
+    `..._text`, `..._reset`, `..._status` with `_2`, `_3` suffixes for collisions. Both the definition
+    ids and the names can be stored in user profiles and templates.
   - Modal/dialog view ids: `hub`, `quick-links`, `history-export`; page id `hub`.
-  - Config entry keys: `provider`, `refreshSeconds`, `apiKey`; generic keys in `GenericKeys`
+  - Config entry keys: `providerGroup`, `provider`, `refreshSeconds`, `apiKey` (an API key, or for the
+    browser-session providers the pasted session cookie); generic keys in `GenericKeys`
     (`url`, `method`, `auth`, `headerName`, `queryParam`, `username`, `allowInsecureHttp`,
     `headersJson`, `body`, `mappingJson`, `metricId`.., `moreMetricsJson`, `modelsJson`, `linksJson`,
     `statusFeedUrl`; secrets `secret`, `extraSecretHeaders`, `extraQueryParams`).
@@ -95,11 +117,24 @@ whether each point holds.
 
 ## Truthfulness rules (non-negotiable)
 
-- Show only provider-supplied values. The only allowed arithmetic is a percentage from a supplied used
+- Show only provider-supplied values. The allowed arithmetic is: a percentage from a supplied used
   value and supplied limit (`MetricSnapshot.PercentFrom` / `WithDerivedPercent`), preferring a
-  provider-supplied percentage. Never derive a percentage for a `remaining` metric.
-- Never infer plan allowances from tier names or pricing, never estimate, never read local logs, never
-  count tokens, never convert currency, never make inference requests.
+  provider-supplied percentage; the clearly labelled computed total of selected board rows; and exact
+  unit normalization where the provider documents the representation (Anthropic cost cents → currency
+  units by dividing by 100; xAI's inverted prepaid USD-cents ledger by negating and dividing by 100;
+  Gemini CLI / Antigravity `remainingFraction`/`remaining_fraction` 0..1 → remaining percent by
+  multiplying by 100). Never derive a percentage for a `remaining` metric, never invert a remaining
+  fraction into a used percentage, and never sum provider buckets.
+- The one estimate allowed is the Graph layout's clearly labelled end-of-period projection
+  (`UsageForecast.Project`): `percentUsed * totalWindow / elapsedWindow` from a supplied or derived
+  used percentage, a future `ResetsAt` and a documented `MetricPeriod` (hourly, rolling 5 hours,
+  daily, weekly or monthly). It is shown only as "Projected X% at reset", never stored in snapshots,
+  variables, history or events, never shown for remaining-direction metrics, and hidden when the
+  snapshot is stale or failed. No other burn rate, pace or runway is estimated.
+- Never infer plan allowances from tier names or pricing, never read conversation logs or browser
+  cookie databases, never count tokens, never convert currency, never make inference requests. Local
+  CLI credential/state files may be read only for a local sign-in connection and only read-only; a
+  pasted browser session cookie is a credential the user chose to provide.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
 - A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
   successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
@@ -112,9 +147,96 @@ whether each point holds.
 
 ## Provider rules
 
-- Only **OpenCode Go** and the **Generic HTTP/JSON** connector are presented as tested. OpenRouter and
-  DeepSeek are **experimental**: labelled in descriptor names, descriptions and README, built from
-  published API docs, and must not be advertised as live-verified until someone records a live test.
+- Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
+  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code and Codex 5-hour/weekly, Copilot/Cursor/
+  Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
+  Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
+  graph then shows no line for that metric and reports "No reset window to graph".
+- Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
+  `Strings.Setup.Experimental.*` instructions covering what to include in a GitHub issue and the log
+  file locations per OS, plus Discord/GitHub links whenever the chosen provider or method is
+  experimental), on integration issues (`HelpUrl = CommunityLinks.ExperimentalIssueUrl` and the
+  experimental hint), and in README. The Discord link is the official Macro Deck invite
+  (`CommunityLinks.DiscordUrl` = `https://discord.gg/FNndKDN8py`), never the old misspelt host.
+  Failed fetches are logged at Warning once per failure episode and on category change, recoveries
+  at Information, with connection id/name, provider id, experimental flag, failure category, safe
+  failure detail and failure count; never log credentials, headers,
+  response bodies or file contents. The issue template lives at
+  `.github/ISSUE_TEMPLATE/experimental-provider.yml`.
+- Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
+  against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
+  DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
+  Groq, Z.AI, Z.AI BigModel China, Claude Code sign-in, Codex sign-in, Gemini CLI sign-in, Antigravity
+  CLI, Claude web session, ChatGPT web session, GitHub Copilot and Cursor are **experimental**: labelled
+  in descriptor names, descriptions and README, built from published API docs, provider CLI tooling or
+  observed requests (and, for Z.AI / the local adapters, the usage endpoints those tools call), and must
+  not be advertised as live-verified until someone records a live test. Two adapters have a publisher
+  live check with the publisher's real local setup on 2026-12-28, recorded in VERIFICATION.md: Antigravity CLI
+  (`agy`, Gemini weekly remaining bucket) and GitHub Copilot (`gh` CLI token, plan `individual`, chat
+  and completions remaining quotas). Both stay labelled experimental until verified across plans.
+- Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) are
+  `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
+  flow validates by running one read-only fetch. They read only provider-owned credential/state files
+  (`~/.claude/.credentials.json` or the read-only macOS Keychain item, `~/.codex/auth.json`,
+  `~/.gemini/oauth_creds.json`) or run the provider's read-only command (`agy --print /usage
+  --print-timeout 20s --output-format json`, alternate `agy usage --json`, with
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`; `gh auth token --hostname github.com`) with a bounded timeout, no
+  shell, and a fixed argument list. They never write, rotate or refresh credential files on disk
+  (Claude Code and Gemini CLI access-token refreshes use the provider's public OAuth client and stay in
+  memory only), never copy CLI tokens into plugin configuration, never log file contents or process
+  output (including `gh auth token` stdout), and never read conversation logs/history. Environment
+  overrides `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CONFIG_DIR`, `AGY_BIN`, `GH_BIN`,
+  `GH_TOKEN`/`GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_PROJECT_ID` are honoured. When
+  `CLAUDE_CONFIG_DIR` is set, Claude Code reads only that credential folder; the macOS Keychain
+  fallback applies only when it is unset. When the Claude Code refresh token is rejected/expired, or
+  no token exists, it reports sign-in required.
+- Browser-session providers (Claude web, ChatGPT web, Cursor) are
+  `ProviderCredentialKind.SessionCookie`: the normalized Cookie header value is stored only in the
+  encrypted `apiKey` secret field (no new config key), a pasted cURL is parsed in memory by
+  `CurlImportParser.TryExtractCookie` and only the cookie is kept, and `SessionCookie.TryNormalize`
+  rejects control characters and oversized values. They send the cookie only to the provider's fixed
+  host (claude.ai / chatgpt.com / cursor.com), never write rotated cookies back, and keep ChatGPT web
+  session tokens in memory only. Claude web picks one organization from `/api/organizations`
+  (preferring a paid-plan capability, never summing organizations); ChatGPT web derives the account id
+  from the session token JWT claims or the accounts/check endpoint; Cursor prefixes a bare
+  `WorkosCursorSessionToken` value with the cookie name and reads `/api/usage-summary` supplied
+  percentages only.
+- Every built-in descriptor must have a fixture scenario in
+  `ProviderContractHarnessTests.cs` (runs config entry → `UsageService` → registry → snapshot with no
+  network/account) and a row in [VERIFICATION.md](VERIFICATION.md). Adding or changing a provider means
+  updating its fixture, contract tests, matrix row and source note in the same change. Contract fixtures
+  come from official docs, provider CLI source or recorded responses without secrets; fixtures alone
+  never justify removing the experimental label — only a recorded live result does.
+- Provider adapters never sum buckets, invent totals or convert currency. Gemini CLI and Antigravity
+  report quota buckets as supplied `remaining` percentages (fraction × 100) and never invert them into
+  used percentages; Claude Code / Claude web report the supplied usage percentages for the 5-hour,
+  weekly and scoped weekly windows; Codex / ChatGPT web report the supplied 5-hour, weekly and extra
+  rate-limit windows; GitHub Copilot shows the supplied remaining counts (or `percent_remaining` when
+  no counts exist) for pools with `has_quota` not false and skips unlimited pools, never converting
+  `percent_remaining` into a used percentage; Cursor shows only the supplied `totalPercentUsed`,
+  `autoPercentUsed` and `apiPercentUsed` values. OpenAI reads single supplied
+  daily cost buckets (today and yesterday) and today's completions usage bucket, and omits a bucket
+  with more than one result instead of adding results; it shows no monthly total. Anthropic uses the
+  Analytics API without `group_by`/`time_bucket_width` so the provider returns one aggregate
+  month-to-date row (cents are normalized exactly to the supplied currency unit); multiple rows are
+  refused. Mistral reads `/v1/billing/budget` percentages and sends the key in `x-api-key` (and
+  bearer). xAI uses a team-scoped Management API key: validation resolves the team id, an
+  organization-scoped key without a legacy team id is refused, and the inverted prepaid USD-cents
+  ledger total is negated and divided by 100. Providers whose usage/cost data needs OAuth outside a CLI
+  sign-in (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line
+  items (Together, Fireworks) have no API-key adapter; Gemini is covered by the Gemini CLI sign-in and
+  Antigravity CLI adapters, and the generic connector covers any single endpoint field.
+- Groq reads only documented rate-limit response headers from `GET /openai/v1/models` (requests/day,
+  tokens/minute) and never shows spend. Z.AI/BigModel send the raw API key in `Authorization` (no
+  `Bearer` prefix, as that endpoint requires). MiniMax pay-as-you-go and OpenAI use the encrypted
+  `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
+  Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
+- Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
+  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). The local and
+  session adapters of a vendor inherit that vendor's verified feed (Claude Code / Claude web use the
+  Anthropic feed; Codex / ChatGPT web use the OpenAI feed; GitHub Copilot uses the GitHub feed). Other
+  providers stay Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe
+  unverified status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
   controls are offered while no verified management API exists.
@@ -125,6 +247,14 @@ whether each point holds.
   `ProviderHttp` applies a 15 s per-request timeout, a 1 MiB response cap and maps status codes
   (401 Authentication, 403 Entitlement, 404/410 EndpointChanged, 3xx EndpointChanged, 429 RateLimited
   with `Retry-After`, 408/5xx ProviderError transient, other 4xx Rejected).
+- Setup flow provider selection is two levels: the first step (`provider`, field `providerGroup`)
+  lists provider groups from `ProviderGroups.Build` (Claude, OpenAI / ChatGPT, Google Gemini, MiniMax,
+  Z.AI / BigModel and single-method groups), and the `sign-in` step (field `provider`) lists the
+  sign-in methods of the chosen group. Single-method groups skip the `sign-in` step. The stored
+  `provider` value stays the adapter id so widgets, variables, history and existing connections keep
+  working; `providerGroup` is stored as a plain setting only so the host can prefill the first step
+  when editing. Every descriptor must belong to exactly one group; multi-method groups give every
+  method a `SignInLabel`; experimental method labels get the localized "(experimental)" suffix.
 - Generic connector: HTTPS only, except HTTP for loopback or with explicit `allowInsecureHttp`; URLs
   with user info are rejected; plain `headersJson` must not contain credential header names; secrets
   live only in secret fields (`secret`, `extraSecretHeaders`, `extraQueryParams`); POST bodies are
@@ -164,11 +294,59 @@ whether each point holds.
   repeat within one template; a key path segment must not equal the method name below it
   (for example avoid `X.Y.Y`). Log and exception messages stay English literals.
 - The manifest `languages` array is generated by `build`/`pack`; never hand-edit it.
-- Views use the Macro Deck UI DSL (`UiStack`, `UiRangeBar`, `UiWhen`, `UiState`, `UiConfigButton`, ...).
-  A usage bar is drawn only with a `UiRangeBar` whose `End` is the 0..1 percentage fraction and is
-  wrapped in `UiWhen` so it is absent when no percentage exists.
+- Views use the Macro Deck UI DSL (`UiStack`, `UiGauge`, `UiRangeBar`, `UiWhen`, `UiResponsive`,
+  `UiState`, `UiConfigButton`, ...). Widget roots use `UiWidgetSafeArea.For(surface)` padding and paint
+  a background only when the appearance sets one. Text uses theme roles (`UiComponentTextRoles`);
+  literal `#rrggbb` colours are only for data states (amber stale, red limit reached/failure), an
+  explicit user accent/fallback range-bar colour, the Graph's categorical series palette
+  (`UsageGraphWidget.Palette`) and its neutral chart scaffolding (`UsageGraphWidget.GridColor` and
+  `UsageGraphWidget.AxisColor` for gridlines and the baseline only) - the accent override is the only
+  colour painted on a healthy gauge when set, otherwise `UiGauge.LevelColor` stays unset so the
+  reader's accent shows.
+- A usage visualization is drawn only with a `UiGauge` whose `Level` is the 0..1 percentage fraction
+  (falling back to a `UiRangeBar` with the same 0..1 `End`) or a `UiRangeBar` whose `End` is that
+  fraction, and is wrapped in `UiWhen` so it is absent when no percentage exists. The Graph layout uses
+  `UiShape` path leaves in one combined chart instead of `UiChart`: each series is plotted at its true
+  window-progress x (`(time - start) / (reset - start)`, clamped 0..1) and percent y from recorded
+  `HistoryStore` samples (0..1) on a fixed 0–100% y scale with labels at 100/75/50/25/0% and
+  horizontal gridlines at those steps, plus Start/25%/50%/75%/Reset x-axis labels. The axes, grid and
+  plot are hidden while a placeholder message is shown. Series use a distinct
+  `UsageGraphWidget.Palette` colour (never the reserved amber/red state colours). History is a solid
+  `M/L` path; the single `UsageForecast` projection (used metrics only, fresh data only) is a separate
+  **dashed** `M/L` path from the live point to (1, projected/100), ending exactly at reset. No
+  smoothing, resampling, interpolation or invented points. Only used-direction metrics are charted
+  (supplied used percentage, or derived from supplied used value + limit); remaining-direction metrics
+  are never turned into a percentage and appear only in the legend. A stale snapshot's last point sits
+  at its `FetchedAt`, never at now. A series path is omitted when no usage percentage exists, the
+  window is undocumented, or fewer than two points are available; the legend row carries current
+  value, reset/context and projection text.
+- Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
+  `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
+  paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`
+  (`UsageText.ResetsInLine`/`Countdown`). The only pace-derived value is the labelled Graph projection
+  above; never add other burn-rate, pace or runway estimates.
+- Dialog (modal) surfaces render only the generic `ui.*` components (`UiStack`, `UiTextRun`, `UiButton`,
+  `UiList`, `UiIcon`, `UiWhen`, `UiGauge`, ...). Config-only components (`UiSplit`, `UiConfigStack`,
+  `UiHeading`, `UiConfigButton`, `UiCodeInput`, `UiCopyValue`, `UiEmptyState`) render on config and page
+  surfaces and show nothing inside a modal, leaving the dialog blank. Keep a dialog root a non-filling
+  stack (`ModalChrome.Wrap`) so a tall view keeps its height and the modal scrolls instead of squeezing
+  children to zero. Use generic components for `HubDialogController`, `QuickLinksView` and
+  `ExportViews`.
+- Variables: `IVariableProvider.Variables` returns the eager declarations built from configured
+  connections and `MetricCatalogue.Static` (status plus numeric, text and reset variables per metric,
+  capped at `VariableLimits.MaxEagerVariablesPerProvider`); `DeclaredVariables` returns name templates
+  for an unconfigured integration; the catalog keeps its resource ids for live-only metrics.
+  `PluginIntegration.InitializeAsync` calls `context.Variables.NotifyDeclarationsChangedAsync()` after
+  loading connections and snapshot changes request a best-effort `RequestRefreshAsync()`. Eager
+  variable ids must be valid declared local ids (lowercase kebab case, at most 64 characters); names
+  must be canonical `^[a-z][a-z0-9_]*$` and unique. Reset variables use a 60-second refresh interval so
+  the countdown stays useful; metric/status variables use the connection interval.
 - In tests, static localized text appears as `{"$localized": ...}`; dynamic text states are plain
   strings resolved through `LocalizedTexts`.
+- Store slides live in `store/` (HTML/CSS in `store/src`, built with `store/build.ps1` and checked with
+  `store/validate.ps1`: 1920x1080, 16:9, at most 1 MB). Every UI panel must be a real capture from
+  Macro Deck with the plugin installed, and slide claims must stay within [README.md](README.md).
+  Recapture the deck after a visible widget change; never draw fake plugin UI into a slide.
 
 ## Verifying a change
 
@@ -184,13 +362,15 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.0.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider
-fixtures are recorded response shapes. Do not claim a live provider check was done unless it was done
-with a real key entered by the publisher in the encrypted field.
+fixtures are recorded response shapes. `ProviderContractHarnessTests` must keep passing for every
+descriptor. Do not claim a live provider check was done unless it was done with a real key, CLI sign-in
+or session cookie entered/held by the publisher, and record it in [VERIFICATION.md](VERIFICATION.md)
+with the date and the observed result.
 
 ## Workflow
 

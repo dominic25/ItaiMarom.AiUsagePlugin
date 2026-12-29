@@ -39,13 +39,22 @@ public sealed class PluginIntegrationTests
 	}
 
 	[Test]
-	public async Task Both_widget_types_are_registered()
+	public async Task Both_widget_types_are_registered_with_clear_ai_usage_hub_names()
 	{
 		var (harness, _) = await CreateInitializedAsync();
 		await using var _harness = harness;
 
-		Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Does.Contain(UsageTileWidget.TypeId));
-		Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Does.Contain(UsageBoardWidget.TypeId));
+		var expected = new Dictionary<string, string>(StringComparer.Ordinal)
+		{
+			[UsageTileWidget.TypeId] = "AI Usage Hub · Metric",
+			[UsageBoardWidget.TypeId] = "AI Usage Hub · Overview"
+		};
+		Assert.That(harness.Context.WidgetTypes.WidgetTypes.Keys, Is.EquivalentTo(expected.Keys));
+		foreach (var (id, name) in expected)
+		{
+			var descriptor = harness.Context.WidgetTypes.WidgetTypes[id];
+			Assert.That(LocalizedTexts.Resolve(descriptor.Name), Is.EqualTo(name), id);
+		}
 	}
 
 	[Test]

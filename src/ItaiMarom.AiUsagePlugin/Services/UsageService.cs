@@ -31,6 +31,7 @@ internal sealed class UsageService : IAsyncDisposable
 	private readonly SemaphoreSlim _concurrency = new(GlobalConcurrency, GlobalConcurrency);
 	private readonly object _gate = new();
 	private readonly Dictionary<Guid, ConnectionState> _states = [];
+	private readonly List<Task> _retired = [];
 
 	public UsageService(
 		ProviderRegistry providers,
@@ -123,6 +124,10 @@ internal sealed class UsageService : IAsyncDisposable
 		{
 			state.Cancellation.Cancel();
 			state.Wake.TryRelease();
+			lock (_gate)
+			{
+				_retired.Add(CleanupStateAsync(state));
+			}
 		}
 
 		foreach (var id in removed)
@@ -241,10 +246,13 @@ internal sealed class UsageService : IAsyncDisposable
 	public async Task StopAsync()
 	{
 		List<ConnectionState> states;
+		List<Task> retired;
 		lock (_gate)
 		{
 			states = [.. _states.Values];
+			retired = [.. _retired];
 			_states.Clear();
+			_retired.Clear();
 		}
 
 		foreach (var state in states)
@@ -255,20 +263,53 @@ internal sealed class UsageService : IAsyncDisposable
 
 		foreach (var state in states)
 		{
-			if (state.Loop is { } loop)
-			{
-				try
-				{
-					await loop.ConfigureAwait(false);
-				}
-				catch (OperationCanceledException)
-				{
-				}
-			}
-
+			await WaitForStateAsync(state).ConfigureAwait(false);
 			state.Cancellation.Dispose();
 			state.Wake.Dispose();
 		}
+
+		foreach (var cleanup in retired)
+		{
+			try
+			{
+				await cleanup.ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	private static async Task WaitForStateAsync(ConnectionState state)
+	{
+		if (state.Loop is { } loop)
+		{
+			try
+			{
+				await loop.ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+			}
+		}
+
+		if (state.InFlight is { } inFlight)
+		{
+			try
+			{
+				await inFlight.ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	private static async Task CleanupStateAsync(ConnectionState state)
+	{
+		await WaitForStateAsync(state).ConfigureAwait(false);
+		state.Cancellation.Dispose();
+		state.Wake.Dispose();
 	}
 
 	public async ValueTask DisposeAsync()
@@ -330,9 +371,14 @@ internal sealed class UsageService : IAsyncDisposable
 				cancellationToken.ThrowIfCancellationRequested();
 
 				Task<bool>? fetch = null;
+				Task<bool>? existing = null;
 				lock (_gate)
 				{
-					if (state.InFlight is null)
+					if (state.InFlight is { } running)
+					{
+						existing = running;
+					}
+					else
 					{
 						var now = _time.GetUtcNow();
 						state.LastAttemptAt = now;
@@ -341,11 +387,12 @@ internal sealed class UsageService : IAsyncDisposable
 					}
 				}
 
-				if (fetch is not null)
+				var awaited = fetch ?? existing;
+				if (awaited is not null)
 				{
 					try
 					{
-						await fetch.ConfigureAwait(false);
+						await awaited.ConfigureAwait(false);
 					}
 					catch (OperationCanceledException)
 					{
@@ -353,6 +400,10 @@ internal sealed class UsageService : IAsyncDisposable
 						{
 							break;
 						}
+					}
+					catch (Exception)
+					{
+						// A failed fetch is recorded by FetchAndApplyAsync; keep the loop alive.
 					}
 				}
 			}
@@ -414,6 +465,11 @@ internal sealed class UsageService : IAsyncDisposable
 			_concurrency.Release();
 		}
 
+		if (cancellationToken.IsCancellationRequested)
+		{
+			return false;
+		}
+
 		var now = _time.GetUtcNow();
 		ConnectionSnapshot snapshot;
 		if (result.Succeeded)
@@ -430,10 +486,24 @@ internal sealed class UsageService : IAsyncDisposable
 				Inventory = result.Inventory
 			};
 
+			int recoveredFrom;
 			lock (_gate)
 			{
+				recoveredFrom = state.ConsecutiveFailures;
 				state.ConsecutiveFailures = 0;
+				state.LastLoggedFailure = FailureCategory.None;
 				state.NextDueAt = now + WithJitter(IntervalOfLocked(state), 0.05);
+			}
+
+			if (recoveredFrom > 0)
+			{
+				_logger.Information(
+					"Usage fetch recovered for connection {ConnectionId} ({Connection}) provider {ProviderId} (experimental={Experimental}) after {Failures} failure(s).",
+					connection.Id,
+					connection.Name,
+					connection.ProviderId,
+					state.Descriptor.Experimental,
+					recoveredFrom);
 			}
 
 			_logger.Debug(
@@ -445,11 +515,31 @@ internal sealed class UsageService : IAsyncDisposable
 		{
 			var previous = _snapshots.Get(connection.Id);
 			int failures;
+			var logFailure = false;
 			lock (_gate)
 			{
 				state.ConsecutiveFailures++;
 				failures = state.ConsecutiveFailures;
+				if (failures == 1 || state.LastLoggedFailure != result.Failure)
+				{
+					state.LastLoggedFailure = result.Failure;
+					logFailure = true;
+				}
+
 				state.NextDueAt = now + Backoff(IntervalOfLocked(state), failures, now, result.RetryAfter);
+			}
+
+			if (logFailure)
+			{
+				_logger.Warning(
+					"Usage fetch failed for connection {ConnectionId} ({Connection}) provider {ProviderId} (experimental={Experimental}): {Category} ({Detail}), consecutive failures {Failures}.",
+					connection.Id,
+					connection.Name,
+					connection.ProviderId,
+					state.Descriptor.Experimental,
+					result.Failure,
+					result.FailureDetail ?? "no detail",
+					failures);
 			}
 
 			if (result.Failure.IsTransient() &&
@@ -543,6 +633,11 @@ internal sealed class UsageService : IAsyncDisposable
 			_concurrency.Release();
 		}
 
+		if (cancellationToken.IsCancellationRequested)
+		{
+			return;
+		}
+
 		if (result.Succeeded)
 		{
 			_models.Set(new ModelCatalogue
@@ -634,6 +729,8 @@ internal sealed class UsageService : IAsyncDisposable
 		public DateTimeOffset? LastAttemptAt { get; set; }
 
 		public int ConsecutiveFailures { get; set; }
+
+		public FailureCategory LastLoggedFailure { get; set; } = FailureCategory.None;
 	}
 }
 

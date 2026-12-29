@@ -351,6 +351,47 @@ public sealed class UsageServiceTests
 		Assert.That(provider.Calls, Is.EqualTo(2));
 	}
 
+	[Test]
+	public async Task A_throwing_snapshot_subscriber_does_not_break_polling()
+	{
+		var (service, time, snapshots, _, provider, _) = Create();
+		await using var _service = service;
+		var seen = 0;
+		snapshots.Changed += _ => throw new InvalidOperationException("ui");
+		snapshots.Changed += _ => seen++;
+		var connection = Connection(Guid.NewGuid(), refreshSeconds: 60);
+		provider.Results.Enqueue(Ok(Fixtures.PercentMetric(percent: 11)));
+		provider.Results.Enqueue(Ok(Fixtures.PercentMetric(percent: 22)));
+		service.Configure([connection]);
+
+		var first = await service.RefreshAsync(connection.Id, force: true, CancellationToken.None);
+		Assert.That(first.Refreshed, Is.EqualTo(1));
+		Assert.That(snapshots.Get(connection.Id)!.Metrics.Single().PercentUsed, Is.EqualTo(11m));
+
+		time.Advance(TimeSpan.FromMinutes(2));
+		var deadline = DateTime.UtcNow.AddSeconds(5);
+		while (provider.Calls < 2 && DateTime.UtcNow < deadline)
+		{
+			await Task.Delay(25);
+		}
+
+		Assert.That(provider.Calls, Is.EqualTo(2), "the poll loop survived the throwing subscriber");
+		Assert.That(snapshots.Get(connection.Id)!.Metrics.Single().PercentUsed, Is.EqualTo(22m));
+		Assert.That(seen, Is.GreaterThanOrEqualTo(3), "the healthy subscriber still received every change");
+	}
+
+	[Test]
+	public void Store_events_isolate_failing_subscribers()
+	{
+		var snapshots = new SnapshotStore();
+		snapshots.Changed += _ => throw new InvalidOperationException("ui");
+		var seen = 0;
+		snapshots.Changed += _ => seen++;
+		var id = Guid.NewGuid();
+		Assert.DoesNotThrow(() => snapshots.Set(Fixtures.Snapshot(id, ConnectionStatus.Ok)));
+		Assert.That(seen, Is.EqualTo(1));
+	}
+
 	private sealed class ScriptedProvider : IUsageProvider, IModelsProvider
 	{
 		public string Id => "fake";
