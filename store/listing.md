@@ -30,9 +30,9 @@ on the integration page:
   optional computed total), **Rings** (one to eight compact ring gauges with values, qualifiers,
   labels and countdowns) or **Graph** (one combined chart of recorded usage over time for any mix of
   5-hour, daily, weekly and monthly limits across providers, with a 0-100% usage scale, a real
-  date/time axis from the earliest recorded sample to the latest reset, gridlines, each series in its
-  own colour and a dashed linear projection from now to that metric's reset). Choose Rows, Rings or
-  Graph in the widget settings.
+  date/time axis spanning the current window from start to reset, gridlines, each series in its own
+  colour and a dashed linear projection from now to that metric's reset). Choose Rows, Rings or Graph
+  in the widget settings.
 
 Rings and bars are drawn only when the provider supplies a percentage or a used value with a limit.
 Numbers that are not supplied show "Not supplied" instead of zero.
@@ -40,10 +40,11 @@ Numbers that are not supplied show "Not supplied" instead of zero.
 **A graph that tells you what is an estimate**
 
 The Graph layout combines up to eight metrics in one shared chart with a 0-100% usage scale,
-horizontal gridlines at 25% steps and a real date/time axis running from the earliest recorded sample
-to the latest reset (local clock times for spans under a day, dates for longer spans). Each series
-has its own colour on the line, legend dot and legend row, so 5-hour, daily, weekly and monthly limits
-compare directly. For used-direction metrics with a supplied percentage, a future reset time and a
+horizontal gridlines at 25% steps and a real date/time axis spanning each metric's current reset
+window from start to reset (local clock times for spans under a day, dates for longer spans; a single
+rolling limit shows its 5-hour window, a weekly limit its current week and a monthly limit its current
+month). Only history inside the current window is plotted. Each series has its own colour on the line,
+legend dot and legend row. For used-direction metrics with a supplied percentage, a future reset time and a
 documented window, a **dashed** segment runs from now to that metric's reset and the legend labels it
 "Projected X% at reset" (amber from 80%, red at 100% or above). It is an estimate computed locally
 from the supplied percentage and window length, never provider data, never stored, hidden on stale

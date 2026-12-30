@@ -323,23 +323,27 @@ the current guidelines again.
   and keep a saved metric visible as "not currently supplied" when its provider stops returning it.
   Waiting/error/not-supplied rows, rings and graph legends keep the metric label and show the
   connection/error in their sub-line instead of replacing the label. The Graph layout uses
-  `UiShape` path leaves in one combined chart instead of `UiChart`: each series is plotted at its
-  actual recorded timestamps (normalized across the shared real date/time x-axis from the earliest
-  recorded sample to the latest reset, clamped 0..1) and percent y from recorded `HistoryStore`
-  samples (0..1) on a fixed 0–100% y scale with labels at 100/75/50/25/0% and horizontal gridlines at
-  those steps. The five x-axis tick labels are dynamic real timestamps formatted by
-  `UsageText.FormatGraphAxis` (local clock time for spans under a day, month/day for multi-day spans,
-  short date for a year or more). The axes, grid and plot are hidden while a placeholder message is
-  shown. Series use a distinct `UsageGraphWidget.Palette` colour (never the reserved amber/red state
-  colours). All recorded used-percentage samples are plotted at their fetch timestamps, not clipped to
-  the current window. History is a solid `M/L` path; the single `UsageForecast` projection (used
-  metrics only, fresh data only) is a separate **dashed** `M/L` path from now to that metric's own
-  reset time (projected/100), ending exactly at its reset. No smoothing, resampling, interpolation or
-  invented points. Only used-direction metrics are charted (supplied used percentage, or derived from
-  supplied used value + limit); remaining-direction metrics are never turned into a percentage and
-  appear only in the legend. A stale snapshot's last point sits at its `FetchedAt`, never at now. A
-  series path is omitted when no usage percentage exists, the window is undocumented, or fewer than
-  two points are available; the legend row carries current value, reset/context and projection text.
+  `UiShape` path leaves in one combined chart instead of `UiChart`: each series is filtered to its
+  current documented reset window (`PeriodStart(ResetsAt, Period)` to `ResetsAt`) and plotted at its
+  actual recorded timestamps (normalized over the shared real date/time x-axis from the earliest
+  current window start to the latest current reset, clamped 0..1) with percent y from recorded
+  `HistoryStore` samples (0..1) on a fixed 0–100% y scale with labels at 100/75/50/25/0% and
+  horizontal gridlines at those steps. For one metric the domain is exactly its current window (for
+  example 5 hours for OpenCode Go rolling, the current week or month). Five dynamic tick labels come
+  from `UsageText.FormatGraphAxis` (local clock time for spans under a day, month/day for multi-day
+  spans, short date for a year or more) with the caption "Local time (window start to reset)". The
+  axes, grid and plot are hidden while a placeholder message is shown. Series use a distinct
+  `UsageGraphWidget.Palette` colour (never the reserved amber/red state colours). History/live
+  samples outside the current window are not plotted; history is a solid `M/L` path. The single
+  `UsageForecast` projection (used metrics only, fresh data only) is a separate **dashed** `M/L` path
+  from now to that metric's own reset time (projected/100), ending exactly at its reset. No
+  smoothing, resampling, interpolation or invented points. Only used-direction metrics are charted
+  (supplied used percentage, or derived from supplied used value + limit); remaining-direction
+  metrics are never turned into a percentage and appear only in the legend. A stale snapshot's last
+  point sits at its `FetchedAt`, never at now. A series path is omitted when no usage percentage
+  exists, the window is undocumented, or fewer than two points are available; the legend row carries
+  current value, reset/context and projection text with a readable minimum legend font size
+  (17 CSS px cap for a single series).
 - Data-state colour thresholds (`WidgetChrome.StateColor`) use only supplied values: amber/stale or at
   `WarningPercent` (80%), red at 100% or when the provider reports the limit reached; a user accent
   paints healthy readings. Reset text is a clock difference to the provider-supplied `ResetsAt`

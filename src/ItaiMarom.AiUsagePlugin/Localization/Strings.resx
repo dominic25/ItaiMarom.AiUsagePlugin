@@ -1765,6 +1765,9 @@
   <data name="Widgets.Overview.Description" xml:space="preserve">
     <value>AI Usage Hub: up to eight metrics across connections, as compact rows with slim bars and an optional computed total, as compact ring gauges, or as usage graphs with recorded history and a projected period end. A bar, ring or graph is drawn only when the provider supplies a percentage or a used value with a limit.</value>
   </data>
+  <data name="Widgets.Graph.AxisTimelineCaption" xml:space="preserve">
+    <value>Local time (window start to reset)</value>
+  </data>
   <data name="Widgets.Graph.Collecting" xml:space="preserve">
     <value>Collecting history…</value>
   </data>

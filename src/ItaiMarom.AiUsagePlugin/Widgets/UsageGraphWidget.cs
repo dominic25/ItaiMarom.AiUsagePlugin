@@ -15,10 +15,11 @@ namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
 /// Graph layout of the AI Usage Hub Overview widget: one combined chart plotting up to eight metrics
-/// across connections on a shared real date/time axis from the earliest recorded sample to the latest
-/// reset, each series in its own colour from plugin-recorded percentage history. For Used-direction
-/// metrics with a documented window and a future reset, a dashed segment marks the labelled linear
-/// end-of-period projection from now to that metric's reset.
+/// across connections on a shared real date/time axis spanning the selected metrics' current reset
+/// windows (window start to reset), each series in its own colour from plugin-recorded percentage
+/// history inside that window. For Used-direction metrics with a documented window and a future
+/// reset, a dashed segment marks the labelled linear end-of-period projection from now to that
+/// metric's reset.
 /// </summary>
 internal static class UsageGraphWidget
 {
@@ -89,6 +90,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 	private readonly TimeProvider _time;
 	private readonly List<GraphSeries> _series = [];
 	private readonly UiState<string> _placeholder = new(string.Empty);
+	private readonly UiState<string> _axisCaption = new(string.Empty);
 	private readonly UiState<string>[] _axisLabels =
 	[
 		new(string.Empty),
@@ -158,28 +160,29 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		};
 		var values = new[] { "42%", "18%", "12.5 of 100 USD", "65%" };
 		var qualifier = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier());
-		var samples = new (double[] Percent, double[] Days, double ResetDays, double Projected)[]
+		var samples = new (double[] Percent, double[] Hours, double ResetHours, double WindowHours, double Projected)[]
 		{
-			([18, 25, 34, 42], [-1.6, -1.1, -0.5], 1, 60),
-			([6, 10, 14, 18], [-1.4, -0.9, -0.4], 3, 24),
-			([3, 5, 8, 12.5], [-1.9, -1.3, -0.6], 8, 20),
-			([40, 50, 65, 65], [-1.5, -1.0, -0.4], 5, 72)
+			([18, 25, 34, 42], [-1.6, -1.1, -0.5], 3, 5, 60),
+			([6, 10, 14, 18], [-60, -36, -12], 96, 168, 24),
+			([3, 5, 8, 12.5], [-192, -96, -24], 480, 720, 20),
+			([40, 50, 65, 65], [-12, -8, -4], 10, 24, 72)
 		};
 		var series = new List<GraphSeries>();
 		var prepared = new List<PreparedSeries>();
 		for (var index = 0; index < samples.Length; index++)
 		{
 			var sample = samples[index];
-			var resetAt = now.AddDays(sample.ResetDays);
+			var resetAt = now.AddHours(sample.ResetHours);
 			var item = new PreparedSeries
 			{
 				HasPercent = true,
 				HasWindow = true,
-				ResetAt = resetAt
+				ResetAt = resetAt,
+				WindowStart = now.AddHours(sample.ResetHours - sample.WindowHours)
 			};
-			for (var point = 0; point < sample.Days.Length; point++)
+			for (var point = 0; point < sample.Hours.Length; point++)
 			{
-				item.History.Add(new GraphPoint(now.AddDays(sample.Days[point]), ToY(sample.Percent[point])));
+				item.History.Add(new GraphPoint(now.AddHours(sample.Hours[point]), ToY(sample.Percent[point])));
 			}
 
 			var currentY = ToY(sample.Percent[^1]);
@@ -303,6 +306,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		if (prepared.HasPercent)
 		{
 			prepared.ResetAt = end;
+			prepared.WindowStart = start;
 			foreach (var sample in historyPercentages)
 			{
 				prepared.History.Add(new GraphPoint(sample.At, ToY((double)sample.Percent)));
@@ -373,6 +377,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			{
 				label.Set(string.Empty);
 			}
+
+			_axisCaption.Set(string.Empty);
 		}
 
 		var anyPath = false;
@@ -381,9 +387,19 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			var item = prepared[index];
 			var historyPath = string.Empty;
 			var projectionPath = string.Empty;
-			if (domain is { } plotBounds && item.HasPercent && item.HasWindow)
+			if (domain is { } plotBounds &&
+				item.HasPercent &&
+				item.HasWindow &&
+				item.WindowStart is { } windowStart &&
+				item.ResetAt is { } windowEnd &&
+				windowEnd > windowStart)
 			{
-				historyPath = BuildPath(BuildSolidPoints(item, plotBounds.Start, plotBounds.End));
+				historyPath = BuildPath(BuildSolidPoints(
+					item,
+					windowStart,
+					windowEnd,
+					plotBounds.Start,
+					plotBounds.End));
 				if (item.Projection is { } projection)
 				{
 					var startPoint = (
@@ -434,20 +450,9 @@ internal sealed class UsageGraphController : IUsageWidgetController
 				continue;
 			}
 
-			foreach (var point in item.History)
+			if (item.WindowStart is { } start)
 			{
-				Include(point.At);
-			}
-
-			if (item.Live is { } live)
-			{
-				Include(live.At);
-			}
-
-			if (item.Projection is { } projection)
-			{
-				Include(projection.Start.At);
-				Include(projection.End.At);
+				Include(start);
 			}
 
 			if (item.ResetAt is { } reset)
@@ -456,10 +461,17 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			}
 		}
 
-		return earliest is { } start && latest is { } end && end > start ? (start, end) : null;
+		return earliest is { } earliestTime && latest is { } latestTime && latestTime > earliestTime
+			? (earliestTime, latestTime)
+			: null;
 	}
 
-	private static List<(double X, double Y)> BuildSolidPoints(PreparedSeries item, DateTimeOffset start, DateTimeOffset end)
+	private static List<(double X, double Y)> BuildSolidPoints(
+		PreparedSeries item,
+		DateTimeOffset windowStart,
+		DateTimeOffset windowEnd,
+		DateTimeOffset domainStart,
+		DateTimeOffset domainEnd)
 	{
 		var timed = new List<GraphPoint>(item.History);
 		if (item.Live is { } live)
@@ -471,7 +483,12 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		DateTimeOffset? last = null;
 		foreach (var point in timed.OrderBy(point => point.At))
 		{
-			var normalized = (Normalize(point.At, start, end), point.Y);
+			if (point.At < windowStart || point.At > windowEnd)
+			{
+				continue;
+			}
+
+			var normalized = (Normalize(point.At, domainStart, domainEnd), point.Y);
 			if (last is { } previous && previous == point.At)
 			{
 				points[^1] = normalized;
@@ -494,6 +511,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			var at = start + TimeSpan.FromTicks((long)Math.Round(span.Ticks * fraction));
 			_axisLabels[index].Set(UsageText.FormatGraphAxis(at, span));
 		}
+
+		_axisCaption.Set(LocalizedTexts.Resolve(Strings.Widgets.Graph.AxisTimelineCaption()));
 	}
 
 	private static double Normalize(DateTimeOffset at, DateTimeOffset start, DateTimeOffset end)
@@ -681,7 +700,18 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			Children =
 			[
 				BuildAxisRow(axisSize),
-				BuildXAxis(axisSize)
+				BuildXAxis(axisSize),
+				new UiTextRun
+				{
+					Key = "x-axis-caption",
+					Text = UiText.From(() => _axisCaption.Value),
+					Size = WidgetChrome.TextSize(0.018 * _fontScale, 0.32, 10 * _fontScale),
+					Role = UiValue.Of(UiComponentTextRoles.Muted),
+					Align = UiValue.Of(UiComponentAlignments.Center),
+					Wrap = UiValue.Of(true),
+					MaxLines = UiValue.Of(1),
+					FontFace = _fontFace
+				}
 			]
 		};
 
@@ -717,14 +747,14 @@ internal sealed class UsageGraphController : IUsageWidgetController
 				Direction = UiValue.Of(UiComponentDirections.Horizontal),
 				Align = UiValue.Of(UiComponentAlignments.Center),
 				Justify = UiValue.Of(UiComponentJustify.Start),
-				Gap = UiSize.FromBasis(0.012 * legendScale),
+				Gap = UiSize.FromBasis(0.018 * legendScale),
 				Children =
 				[
 					new UiTextRun
 					{
 						Key = $"legend-dot-{series.Index}",
 						Text = UiText.Of("●"),
-						Size = WidgetChrome.TextSize(0.062 * legendScale, 0.5, 11 * legendScale),
+						Size = WidgetChrome.TextSize(0.085 * legendScale, 0.65, 16 * legendScale),
 						Role = UiValue.Of(UiComponentTextRoles.Primary),
 						Color = UiValue.Of(series.Color),
 						FontFace = _fontFace
@@ -733,7 +763,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 					{
 						Key = $"legend-text-{series.Index}",
 						Text = UiText.From(() => series.Legend.Value),
-						Size = WidgetChrome.TextSize(0.064 * legendScale, 0.45, 11 * legendScale),
+						Size = WidgetChrome.TextSize(0.09 * legendScale, 0.62, 17 * legendScale),
 						Role = UiValue.Of(UiComponentTextRoles.Primary),
 						Color = UiValue.Optional(() => series.LegendColor.Value is { Length: > 0 } color ? UiValue.Of(color) : UiValue.None<string>()),
 						Fill = UiValue.Of(true),
@@ -965,6 +995,8 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		public (GraphPoint Start, GraphPoint End)? Projection { get; set; }
 
 		public DateTimeOffset? ResetAt { get; set; }
+
+		public DateTimeOffset? WindowStart { get; set; }
 
 		public string Legend { get; set; } = string.Empty;
 
