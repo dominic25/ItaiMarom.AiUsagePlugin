@@ -75,6 +75,8 @@ and get no usage line or projection.
   Copilot, Claude web, ChatGPT web and Cursor.
 - Setup picks the provider first, then the sign-in method: API key, a local CLI sign-in already on
   your computer, or a pasted browser session cookie. Single-method providers skip the second step.
+  Local CLI and browser-session sign-ins are opt-in and require confirming a consent checkbox that
+  states what is read and why; nothing is read before you confirm.
 - Experimental providers and methods ask you to report results: tell us on the Macro Deck Discord if
   it works, or open a GitHub issue if it does not. Setup explains what to include in the issue and
   where the newest Macro Deck log file lives on Windows, macOS and Linux so you can attach it. Failed
@@ -103,9 +105,13 @@ and get no usage line or projection.
 
 The plugin connects only to the provider hosts you configure and, for local sign-in adapters, runs
 the provider's own read-only CLI command or reads its local credential file without modifying it.
-API keys and pasted session cookies are stored in Macro Deck's secret store. The plugin never makes
-inference requests, never reads conversation logs or browser cookie databases, and sends no
-telemetry.
+API keys and pasted session cookies are stored in Macro Deck's secret store. Local CLI and
+browser-session sign-ins exist because those providers expose plan usage only through the sign-in
+their own CLI or signed-in dashboard already holds; you opt in per connection, confirm the consent
+step, and the plugin uses that sign-in only for read-only requests to the provider's own endpoint.
+It never writes credential files, never logs credentials or response bodies, sends nothing to the
+publisher or any other party, never makes inference requests, never reads conversation logs or
+browser cookie databases, and sends no telemetry.
 
 ## Screenshots
 

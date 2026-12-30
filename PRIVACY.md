@@ -72,7 +72,7 @@ connection you added:
   (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
-Requests carry a `User-Agent: AI-Usage-Hub/1.11` header. The plugin never makes inference requests and
+Requests carry a `User-Agent: AI-Usage-Hub/1.12` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
@@ -81,6 +81,36 @@ same encrypted `apiKey` field holds the cookie you pasted; for the local CLI sig
 Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) it is unused. The local CLI sign-in providers read
 only the CLI-owned credential/state files named above (or run the CLI's read-only usage/token command)
 and never read conversation logs, prompts, history files or browser cookie databases.
+
+## Why existing sign-ins are used (legitimate purpose)
+
+Macro Deck's Creator Guidelines (§8) allow credentials, tokens or other sensitive information to be
+collected only for a **legitimate and clearly communicated purpose**, and ask plugins to request only the
+access they actually need. This plugin's stated purpose is to show your own AI usage and quota on your
+Macro Deck. For several consumer subscription plans there is no official public usage API, and the plan
+quota is only visible through the sign-in that the provider's own app already holds:
+
+- **Local CLI sign-ins** (Claude Code, Codex, Gemini CLI, GitHub CLI for Copilot): the provider's own CLI
+  is signed in on your computer. The plugin reads only the minimum fields needed to call the provider's
+  own read-only usage endpoint (and, where that flow requires it, refreshes an expired access token in
+  memory directly with the provider). It never writes, modifies, rotates or deletes credential files,
+  never copies tokens into its own configuration, never reads conversation logs, prompts or history
+  files, and never logs credential contents or process output.
+- **Browser session sign-ins** (Claude web, ChatGPT web, Cursor): the provider has no API key for plan
+  usage, so the plugin calls the same read-only usage endpoint your signed-in dashboard calls, using a
+  session cookie you choose to paste. The cookie is kept only in Macro Deck's encrypted secret field,
+  sent only to that provider's fixed host, never logged, never written back to your browser, and a raw
+  cURL paste is parsed in memory and discarded.
+
+**Opt-in and user control:** no credential or cookie is read until you add a specific connection for
+that provider and confirm the explicit consent checkbox on its setup step, which states what will be
+read and why. Removing the connection stops all use immediately; signing out of the CLI or letting the
+browser session expire revokes the provider-side access as usual.
+
+**Data minimisation and no onward sharing:** the plugin has no backend, no telemetry and no analytics.
+Credential material is held in memory only for the duration of a read-only request to the provider it
+belongs to; it is never sent to the plugin author or any other party. Setup instructions and provider
+descriptions name the exact source and endpoint, and the plugin's source code is public.
 
 ## Logs
 

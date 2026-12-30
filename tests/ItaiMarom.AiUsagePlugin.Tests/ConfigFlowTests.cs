@@ -120,7 +120,7 @@ public sealed class ConfigFlowTests
 
 		var webSession = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, ClaudeWebProvider.ProviderId));
 		Assert.That(webSession.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
-		Assert.That(webSession.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey }));
+		Assert.That(webSession.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey, "consent" }));
 		Assert.That(LocalizedTexts.Resolve(webSession.NextStep.Fields.Single(field => field.Name == ConnectionKeys.ApiKey).Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Label())));
 		var webInstructions = webSession.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)).ToList();
 		Assert.That(webInstructions, Has.Some.Contains("Cookie"));

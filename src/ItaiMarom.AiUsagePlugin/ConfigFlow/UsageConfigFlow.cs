@@ -35,6 +35,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 	private const string RefreshKey = ConnectionKeys.RefreshSeconds;
 	private const string CurlPasteKey = "curlPaste";
 	private const string ConfirmKey = "confirmSave";
+	private const string ConsentField = "consent";
 	private const string Masked = "$masked";
 
 	private static readonly string[] _metricFieldKeys =
@@ -167,6 +168,15 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		if (refreshError is not null)
 		{
 			return FieldError(AccountStepDefinition(descriptor), RefreshKey, Strings.Setup.Refresh.Range(Literal(FlowInput.Invariant(descriptor.MinimumRefreshSeconds)), Literal("86400")));
+		}
+
+		// Local CLI sign-ins and pasted session cookies reuse a sign-in the user already has with the
+		// provider. Creator Guidelines §8 requires a legitimate, clearly communicated purpose, so the
+		// user has to explicitly confirm it before the plugin reads anything.
+		if (descriptor.Credential is ProviderCredentialKind.LocalSignIn or ProviderCredentialKind.SessionCookie &&
+			!FlowInput.Bool(input, ConsentField, fallback: false))
+		{
+			return FieldError(AccountStepDefinition(descriptor), ConsentField, Strings.Setup.Consent.Required());
 		}
 
 		var values = new Dictionary<string, ConfigFlowValue>(StringComparer.Ordinal)
@@ -814,6 +824,20 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			links.AddRange(ExperimentalLinks());
 		}
 
+		var fields = new List<ActionParameter>
+		{
+			ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name)
+		};
+		fields.AddRange(credentialFields);
+		if (descriptor.Credential is ProviderCredentialKind.LocalSignIn or ProviderCredentialKind.SessionCookie)
+		{
+			fields.Add(ActionParameter.Toggle(
+				ConsentField,
+				label: Strings.Setup.Consent.Label(),
+				description: Strings.Setup.Consent.Description(),
+				defaultValue: false));
+		}
+
 		return new ConfigFlowStep
 		{
 			StepId = AccountStep,
@@ -821,11 +845,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			Description = description,
 			Instructions = instructions,
 			Links = links,
-			Fields =
-			[
-				ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name),
-				.. credentialFields
-			],
+			Fields = fields,
 			AdvancedFields =
 			[
 				ActionParameter.Number(

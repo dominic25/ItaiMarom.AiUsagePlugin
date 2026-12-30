@@ -68,6 +68,15 @@ A change is not done until all six hold:
 Report which version of the guidelines was checked (the `X-Creator-Guidelines-Version` header) and
 whether each point holds.
 
+Creator Guidelines §8 allows credentials to be collected only with a legitimate and clearly
+communicated purpose and only the access actually needed. The plugin's local CLI sign-ins and pasted
+browser session cookies rest on that basis: they are opt-in per connection, gated by the `consent`
+checkbox on the setup step before any credential is read, limited to read-only calls to the provider's
+own usage endpoint, and explained in `PRIVACY.md` ("Why existing sign-ins are used (legitimate
+purpose)") plus the `Why:` instructions in setup. Any change touching those flows must keep the
+consent gate, the purpose text and the privacy section in sync; do not weaken them without checking
+the current guidelines again.
+
 ## Versions and dependencies
 
 - Macro Deck packages are pinned to one version in `Directory.Packages.props` (`MacroDeckSdkVersion`,
@@ -134,7 +143,11 @@ whether each point holds.
 - Never infer plan allowances from tier names or pricing, never read conversation logs or browser
   cookie databases, never count tokens, never convert currency, never make inference requests. Local
   CLI credential/state files may be read only for a local sign-in connection and only read-only; a
-  pasted browser session cookie is a credential the user chose to provide.
+  pasted browser session cookie is a credential the user chose to provide. This reuse is allowed only
+  under Creator Guidelines §8's legitimate-and-clearly-communicated-purpose standard: opt-in per
+  connection, an explicit `consent` checkbox on the setup step before anything is read, and purpose,
+  scope and safeguards documented in `PRIVACY.md` ("Why existing sign-ins are used") and the setup
+  instructions.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
 - A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
   successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
@@ -176,7 +189,9 @@ whether each point holds.
   and completions remaining quotas). Both stay labelled experimental until verified across plans.
 - Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) are
   `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
-  flow validates by running one read-only fetch. They read only provider-owned credential/state files
+  flow validates by running one read-only fetch. The account step requires the `consent` checkbox
+  (`Setup.Consent.*`) before validating or reading anything, and the setup instructions start with a
+  `Why:` explanation of the legitimate purpose. They read only provider-owned credential/state files
   (`~/.claude/.credentials.json` or the read-only macOS Keychain item, `~/.codex/auth.json`,
   `~/.gemini/oauth_creds.json`) or run the provider's read-only command (`agy --print /usage
   --print-timeout 20s --output-format json`, alternate `agy usage --json`, with
@@ -194,7 +209,9 @@ whether each point holds.
   `ProviderCredentialKind.SessionCookie`: the normalized Cookie header value is stored only in the
   encrypted `apiKey` secret field (no new config key), a pasted cURL is parsed in memory by
   `CurlImportParser.TryExtractCookie` and only the cookie is kept, and `SessionCookie.TryNormalize`
-  rejects control characters and oversized values. They send the cookie only to the provider's fixed
+  rejects control characters and oversized values. The account step requires the `consent` checkbox
+  (`Setup.Consent.*`) before the cookie is used for validation, and the instructions start with a
+  `Why:` explanation. They send the cookie only to the provider's fixed
   host (claude.ai / chatgpt.com / cursor.com), never write rotated cookies back, and keep ChatGPT web
   session tokens in memory only. Claude web picks one organization from `/api/organizations`
   (preferring a paid-plan capability, never summing organizations); ChatGPT web derives the account id
@@ -370,8 +387,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.12.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.12.0.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

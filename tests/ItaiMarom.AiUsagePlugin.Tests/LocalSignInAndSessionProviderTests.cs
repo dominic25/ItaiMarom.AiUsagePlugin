@@ -904,12 +904,12 @@ public sealed class LocalSignInAndSessionProviderTests
 
 		var picker = await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
 		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
-		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name" }), "a local sign-in provider asks for no secret");
+		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name", "consent" }), "a local sign-in provider asks for no secret, only explicit consent");
 		Assert.That(picker.NextStep.Instructions, Is.Not.Null.And.Not.Empty);
 
 		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
 		{
-			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"));
+			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"), ("consent", true));
 			Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
 			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(ClaudeCodeProvider.ProviderId));
 			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.ClaudeId));
@@ -927,7 +927,7 @@ public sealed class LocalSignInAndSessionProviderTests
 
 		await WithEnvAsync("CLAUDE_CONFIG_DIR", TempDir(), async () =>
 		{
-			var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"));
+			var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"), ("consent", true));
 			Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
 			Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Could not read usage with the local sign-in"));
 			Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Sign-in failed"));
@@ -952,7 +952,8 @@ public sealed class LocalSignInAndSessionProviderTests
 			flow,
 			UsageConfigFlow.AccountStep,
 			("name", "Claude web"),
-			(ConnectionKeys.ApiKey, "curl 'https://claude.ai/api/organizations' -H 'cookie: sessionKey=abc; cf=1' -H 'accept: application/json'"));
+			(ConnectionKeys.ApiKey, "curl 'https://claude.ai/api/organizations' -H 'cookie: sessionKey=abc; cf=1' -H 'accept: application/json'"),
+			("consent", true));
 
 		Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
 		Assert.That(complete.Values![ConnectionKeys.ApiKey].IsSecret, Is.True);
@@ -968,14 +969,14 @@ public sealed class LocalSignInAndSessionProviderTests
 		var flow = CreateFlow(handler);
 		await ChooseProviderAsync(flow, ClaudeWebProvider.ProviderId);
 
-		var missing = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "   "));
+		var missing = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "   "), ("consent", true));
 		Assert.That(missing.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
 
-		var invalid = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "a=1\r\nX-Evil: 1"));
+		var invalid = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "a=1\r\nX-Evil: 1"), ("consent", true));
 		Assert.That(invalid.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
 		Assert.That(handler.CallCount, Is.EqualTo(0));
 
-		var rejected = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "sessionKey=expired"));
+		var rejected = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "sessionKey=expired"), ("consent", true));
 		Assert.That(rejected.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
 		Assert.That(LocalizedTexts.Resolve(rejected.FieldErrors![ConnectionKeys.ApiKey]), Does.Contain("rejected this session"));
 		Assert.That(handler.CallCount, Is.EqualTo(1));
@@ -985,10 +986,38 @@ public sealed class LocalSignInAndSessionProviderTests
 			UsageConfigFlow.AccountStep,
 			("name", "Renamed"),
 			(ConnectionKeys.ApiKey, "$masked"),
+			("consent", true),
 			(ConnectionKeys.RefreshSeconds, 120d));
 		Assert.That(masked.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
 		Assert.That(masked.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
 		Assert.That(handler.CallCount, Is.EqualTo(1), "an untouched masked cookie is not re-validated");
+	}
+
+	[Test]
+	public async Task Reusing_a_local_or_session_sign_in_requires_explicit_consent_before_reading_anything()
+	{
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
+		var flow = CreateFlow(handler);
+		var picker = await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
+		var consent = picker.NextStep!.Fields.Single(field => field.Name == "consent");
+		Assert.That(LocalizedTexts.Resolve(consent.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.Consent.Label())));
+		Assert.That(LocalizedTexts.Resolve(picker.NextStep.Instructions!.First(instruction => LocalizedTexts.Resolve(instruction.Text).Contains("Why:", StringComparison.Ordinal)).Text), Does.Contain("own endpoint"));
+
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", TempDir(), async () =>
+		{
+			var withoutConsent = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"));
+			Assert.That(withoutConsent.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+			Assert.That(withoutConsent.FieldErrors, Does.ContainKey("consent"));
+			Assert.That(handler.CallCount, Is.EqualTo(0), "nothing is read before the user confirms");
+		});
+
+		var webFlow = CreateFlow(handler);
+		var webPicker = await ChooseProviderAsync(webFlow, ClaudeWebProvider.ProviderId);
+		Assert.That(webPicker.NextStep!.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey, "consent" }));
+		var webWithoutConsent = await SubmitAsync(webFlow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "sessionKey=abc"));
+		Assert.That(webWithoutConsent.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(webWithoutConsent.FieldErrors, Does.ContainKey("consent"));
+		Assert.That(handler.CallCount, Is.EqualTo(0), "the cookie is not used before the user confirms");
 	}
 
 	private sealed class StubContext : IConfigFlowContext

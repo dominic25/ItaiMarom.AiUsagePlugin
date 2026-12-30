@@ -1238,7 +1238,16 @@
     <value>Could not read usage with the local sign-in: {reason}</value>
   </data>
   <data name="Setup.LocalSignIn.Instructions" xml:space="preserve">
-    <value>No API key is stored. Sign in with the provider's CLI on this computer first. The plugin reads that existing sign-in read only; it never writes credentials or reads conversation logs.</value>
+    <value>Why: this provider shows plan usage only through the sign-in its own CLI already stores on this computer. No API key is stored. Sign in with the provider's CLI first. The plugin reads that existing sign-in read only to fetch your own usage from the provider's own endpoint; it keeps it in memory only, never writes or refreshes credential files on disk, never logs it and never reads conversation logs.</value>
+  </data>
+  <data name="Setup.Consent.Label" xml:space="preserve">
+    <value>I agree to use my existing sign-in for read-only usage</value>
+  </data>
+  <data name="Setup.Consent.Description" xml:space="preserve">
+    <value>Required. The plugin uses the sign-in this provider already has on this computer (or the session cookie you paste) only to read your own usage from the provider's own endpoint. It never sends it anywhere else, never writes or logs it and never changes your provider account.</value>
+  </data>
+  <data name="Setup.Consent.Required" xml:space="preserve">
+    <value>Confirm that the plugin may use your existing sign-in to read your usage.</value>
   </data>
   <data name="ProviderGroups.Claude.Name" xml:space="preserve">
     <value>Claude (Anthropic)</value>
@@ -1310,7 +1319,7 @@
     <value>Paste the Cookie header value from your signed-in browser session, or a Copy as cURL request from the provider's own dashboard. Stored encrypted by Macro Deck and only sent to the provider when usage is read; the raw cURL paste is never stored or logged.</value>
   </data>
   <data name="Setup.SessionCookie.Instructions" xml:space="preserve">
-    <value>Open the provider dashboard with the link below and sign in. In your browser's developer tools open Network, reload the page and pick the request that loads usage; copy its Cookie request header, or right-click the request and choose Copy as cURL, then paste it here. The plugin tests the session with one read-only request before saving; the raw cURL paste is never stored.</value>
+    <value>Why: this provider has no API key or public usage API for plan usage, so the plugin calls the same read-only usage endpoint your signed-in dashboard uses. Open the provider dashboard with the link below and sign in. In your browser's developer tools open Network, reload the page and pick the request that loads usage; copy its Cookie request header, or right-click the request and choose Copy as cURL, then paste it here. The cookie is kept only in Macro Deck's encrypted secret field, sent only to this provider and never logged; the raw cURL paste is never stored. The plugin tests the session with one read-only request before saving.</value>
   </data>
   <data name="Setup.SessionCookie.Invalid" xml:space="preserve">
     <value>That is not a usable session cookie. Paste the Cookie header value or a cURL command copied from the provider's dashboard.</value>

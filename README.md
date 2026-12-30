@@ -65,8 +65,12 @@ the picker:
   summed into a total that the provider did not return.
 - Plan allowances are never inferred from tier names or prices, tokens are never counted locally,
   conversation logs are never read and browser cookie databases are never accessed. Local CLI
-  credentials are read only when you add a local sign-in connection and only for that fetch. No billable
-  inference request is ever made to obtain rate-limit data.
+  credentials and pasted session cookies are read only when you add such a connection and confirm the
+  consent checkbox, only for that fetch, and only to call the provider's own read-only usage endpoint;
+  they are never written, logged, refreshed to disk or sent anywhere else. See
+  [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose) for the legitimate purpose
+  under Macro Deck Creator Guidelines §8. No billable inference request is ever made to obtain
+  rate-limit data.
 - Provider units, currency, window, scope and direction (`used` vs `remaining`) are preserved as
   supplied. Currency is never converted.
 - Countdowns ("Resets in 2h 15m") are clock differences to a provider-supplied reset time. Warning
@@ -286,7 +290,9 @@ dashboard requests that use a session cookie or bearer token instead of an API k
 ### No-API-key providers: local CLI sign-in and browser sessions
 
 These providers avoid API keys entirely. All eight are **experimental** and labelled so in the picker and
-descriptions. You opt in by adding a connection for one of them; nothing is read until you do.
+descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox on
+its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
+explained in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
 
 **Local CLI sign-in** (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot):
 
@@ -294,7 +300,8 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
    CLI, the Antigravity CLI `agy`, or GitHub CLI `gh auth login` for Copilot). Sign in with your normal
    plan; API-key logins carry no plan limits.
 2. In the AI Usage Hub integration setup choose the matching sign-in provider and a connection name.
-   No secret field is shown; the setup flow validates by reading usage once.
+   No secret field is shown; tick the consent checkbox and the setup flow validates by reading usage
+   once.
 3. Each poll reads only what is needed from the CLI's own state, read only:
    - **Claude Code:** `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`), with a
      read-only macOS Keychain fallback (`Claude Code-credentials`) when `CLAUDE_CONFIG_DIR` is not set,
@@ -324,7 +331,7 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
      stored by the plugin, never logged and never copied into configuration.
 4. The plugin never writes credential files, never copies CLI tokens into its own configuration, never
    logs them and never reads conversation logs or other CLI history files. Remote endpoints are only
-   read when a local sign-in connection exists.
+   read when a local sign-in connection exists and the user confirmed the consent checkbox.
 
 **Browser session cookie** (Claude web, ChatGPT web, Cursor, plus the generic connector):
 
@@ -333,10 +340,10 @@ descriptions. You opt in by adding a connection for one of them; nothing is read
    **Copy as cURL** on that request.
 3. In setup choose **Claude web session**, **ChatGPT web session** or **Cursor**. The account step has
    an **Open the provider dashboard in your browser** link and step-by-step instructions, then paste
-   the Cookie header (or cURL) into the **Session cookie** field. A cURL paste is parsed in memory; only
-   the Cookie header value is kept, in Macro Deck's encrypted `apiKey` secret field. The raw cURL paste
-   is never stored or logged. For Cursor, a bare `WorkosCursorSessionToken` value is also accepted and
-   sent as that cookie.
+   the Cookie header (or cURL) into the **Session cookie** field and tick the consent checkbox. A cURL
+   paste is parsed in memory; only the Cookie header value is kept, in Macro Deck's encrypted `apiKey`
+   secret field. The raw cURL paste is never stored or logged. For Cursor, a bare
+   `WorkosCursorSessionToken` value is also accepted and sent as that cookie.
 4. The session cookie is sent only to that provider's host. The plugin never rotates or writes cookies
    back to your browser, and expired sessions report **Sign-in failed** until you paste a fresh cookie.
    - **Claude web session:** discovers one organization from `GET https://claude.ai/api/organizations`
@@ -569,7 +576,10 @@ See [PRIVACY.md](PRIVACY.md). In short: the plugin talks only to the provider en
 has no backend and no telemetry, keeps API keys and pasted session cookies only in Macro Deck's
 encrypted config secret fields, reads local CLI sign-in files read-only without copying or rewriting
 them, never logs secrets or response bodies, never follows redirects, caps response size and time, and
-persists only extracted values and bounded history through Macro Deck's integration storage.
+persists only extracted values and bounded history through Macro Deck's integration storage. Local CLI
+sign-ins and browser session cookies are opt-in, confirmed on the setup step, used only for the
+provider's own read-only usage endpoint, and explained with their legitimate purpose under Creator
+Guidelines §8 in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
 
 ## Requirements
 
@@ -602,8 +612,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.11.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.12.0.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.12.0.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.
