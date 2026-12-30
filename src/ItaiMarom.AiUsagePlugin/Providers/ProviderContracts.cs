@@ -81,9 +81,6 @@ internal enum ProviderCredentialKind
 	/// <summary>An API key saved in the encrypted <c>apiKey</c> field.</summary>
 	ApiKey,
 
-	/// <summary>A browser session cookie saved in the encrypted <c>apiKey</c> field.</summary>
-	SessionCookie,
-
 	/// <summary>No secret in the plugin: the provider CLI already signed in on this computer.</summary>
 	LocalSignIn
 }
@@ -128,7 +125,7 @@ internal sealed record ProviderDescriptor
 	/// <summary>True when the connection's own settings hold the endpoint and mapping (the generic connector).</summary>
 	public bool IsUserConfiguredEndpoint { get; init; }
 
-	/// <summary>What the setup flow asks for: an API key, a browser session cookie or nothing (local sign-in).</summary>
+	/// <summary>What the setup flow asks for: an API key or nothing (local CLI sign-in).</summary>
 	public ProviderCredentialKind Credential { get; init; } = ProviderCredentialKind.ApiKey;
 }
 

@@ -37,17 +37,15 @@ live-verified without a real result.
 | Provider (adapter id) | Sign-in method | Endpoint / command | Source of contract | Automated tests | Live status |
 | --- | --- | --- | --- | --- | --- |
 | OpenCode Go (`opencode-go`) | API key | `GET https://opencode.ai/inference/go/v1/usage`, `/models` | Provider docs / live account | `OpenCodeGoProviderTests`, harness, conformance | **Live-tested** |
-| Generic HTTP/JSON (`generic`) | User-configured (none/bearer/header/query/basic/cookie/custom) | User URL | User request + mapping | `GenericConnectorTests`, `ConfigFlowTests`, harness | **Tested against stub server** |
+| Generic HTTP/JSON (`generic`) | User-configured (none/bearer/header/query/basic/custom; no cookies) | User URL | User request + mapping | `GenericConnectorTests`, `ConfigFlowTests`, harness | **Tested against stub server** |
 | OpenAI (`openai`) | Organization Admin API key | `GET /v1/organization/costs`, `/v1/organization/usage/completions` | OpenAI API docs | `AdditionalProviderTests`, harness | Not live-verified |
 | Anthropic (`anthropic`) | Admin or `read:analytics` key | `GET /v1/organizations/analytics/cost`, `/analytics/usage` | Anthropic API docs (beta) | `AdditionalProviderTests`, harness | Not live-verified |
-| Claude Code sign-in (`claude-code`) | Local Claude Code OAuth credential (file or macOS Keychain); in-memory refresh | `GET https://api.anthropic.com/api/oauth/usage`; refresh `POST https://platform.claude.com/v1/oauth/token` | Claude Code OAuth tooling / observed usage endpoint | `LocalSignInAndSessionProviderTests`, harness | Not live-verified (no active token) |
-| Claude web session (`claude-web`) | Pasted `sessionKey` cookie / cURL | `GET https://claude.ai/api/organizations`, `/api/organizations/{id}/usage` | Observed claude.ai dashboard requests (open-source trackers) | `LocalSignInAndSessionProviderTests`, harness | Not live-verified |
-| Codex sign-in (`codex`) | Local `~/.codex/auth.json` token | `GET https://chatgpt.com/backend-api/wham/usage` | Codex CLI usage endpoint | `LocalSignInAndSessionProviderTests`, harness | Not live-verified (no auth file) |
-| ChatGPT web session (`chatgpt-web`) | Pasted chatgpt.com cookie / cURL | `GET /api/auth/session`, `/backend-api/wham/usage`, `/backend-api/accounts/check/v4-2023-04-27` (fallback) | Observed chatgpt.com/Codex tooling | `LocalSignInAndSessionProviderTests`, harness | Not live-verified |
-| Gemini CLI sign-in (`gemini-cli`) | Local `~/.gemini/oauth_creds.json`; in-memory token refresh | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `:retrieveUserQuota` | Gemini CLI source (`code_assist`) | `LocalSignInAndSessionProviderTests`, harness | Partial (refresh/project OK; account returned 403 not entitled) |
-| Antigravity CLI (`antigravity`) | Local `agy` CLI sign-in | `agy --print /usage --print-timeout 20s --output-format json` (fallback `agy usage --json`) | Provider CLI output (observed) | `LocalSignInAndSessionProviderTests`, harness | **Live-checked** (one bucket, free/individual plan) |
+| Claude Code sign-in (`claude-code`) | Local Claude Code OAuth credential (file or macOS Keychain); in-memory refresh | `GET https://api.anthropic.com/api/oauth/usage`; refresh `POST https://platform.claude.com/v1/oauth/token` | Claude Code OAuth tooling / observed usage endpoint | `LocalSignInProviderTests`, harness | Not live-verified (no active token) |
+| Codex sign-in (`codex`) | Local `~/.codex/auth.json` token | `GET https://chatgpt.com/backend-api/wham/usage` | Codex CLI usage endpoint | `LocalSignInProviderTests`, harness | Not live-verified (no auth file) |
+| Gemini CLI sign-in (`gemini-cli`) | Local `~/.gemini/oauth_creds.json`; in-memory token refresh | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `:retrieveUserQuota` | Gemini CLI source (`code_assist`) | `LocalSignInProviderTests`, harness | Partial (refresh/project OK; account returned 403 not entitled) |
+| Antigravity CLI (`antigravity`) | Local `agy` CLI sign-in | `agy --print /usage --print-timeout 20s --output-format json` (fallback `agy usage --json`) | Provider CLI output (observed) | `LocalSignInProviderTests`, harness | **Live-checked** (one bucket, free/individual plan) |
 | GitHub Copilot (`github-copilot`) | Local `gh auth token` or `GH_TOKEN`/`GITHUB_TOKEN` | `GET https://api.github.com/copilot_internal/user` | Copilot client endpoint (observed) | `SubscriptionProviderTests`, harness | **Live-checked** (`individual` plan, token-based billing) |
-| Cursor (`cursor`) | Pasted `WorkosCursorSessionToken` cookie / cURL | `GET https://cursor.com/api/usage-summary` | Reverse-engineered dashboard endpoint (community docs) | `SubscriptionProviderTests`, harness | Not live-verified (local token returned 401) |
+| Cursor (`cursor`) | Team API key (Basic auth) | `POST https://api.cursor.com/teams/spend` | Cursor Admin API docs | `CursorProviderTests`, harness | Not live-verified |
 | Mistral AI (`mistral`) | API key | `GET https://api.mistral.ai/v1/billing/budget` | Mistral billing docs | `AdditionalProviderTests`, harness | Not live-verified |
 | xAI (`xai`) | Team-scoped Management API key | `GET https://management-api.x.ai/auth/management-keys/validation`, `/v1/billing/teams/{team}/prepaid/balance` | xAI Management API docs | `AdditionalProviderTests`, harness | Not live-verified |
 | Moonshot Kimi (`kimi`) | API key | `GET https://api.moonshot.ai/v1/users/me/balance` | Moonshot API docs | `AdditionalProviderTests`, harness | Not live-verified |
@@ -80,10 +78,11 @@ live-verified without a real result.
 5. **Community testers:** when a user reports a working account, record the date, plan/region and the
    metric ids that returned (never tokens, cookies or account identifiers). Only then can an adapter be
    described as live-verified.
-6. **Local live probe:** the setup flow validates every connection with one read-only request before
+6. **Local live probe:** the setup flow validates every connection with one read-only call before
    saving. For local CLI methods, sign in with the provider CLI first (`claude`, `codex login`,
-   `gemini`, `agy login`, `gh auth login`) and add the connection; for cookie methods paste a fresh
-   cookie from the provider dashboard.
+   `gemini`, `agy login`, `gh auth login`), confirm the consent checkbox and add the connection;
+   API-key adapters are validated with one read-only request. No adapter asks for a browser session
+   cookie.
 
 ## Release checklist
 

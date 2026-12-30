@@ -71,12 +71,29 @@ public sealed class ProviderContractHarnessTests
 		}
 		""";
 
-	private const string CursorJson = """
+	private const string CursorSpendJson = """
 		{
-		  "billingCycleEnd": "2030-01-01T00:00:00.000Z",
-		  "membershipType": "pro",
-		  "isUnlimited": false,
-		  "individualUsage": { "plan": { "autoPercentUsed": 0, "apiPercentUsed": 46.444, "totalPercentUsed": 15.48 } }
+		  "teamMemberSpend": [
+		    {
+		      "userId": "user_alex",
+		      "name": "Alex",
+		      "email": "developer@company.com",
+		      "role": "member",
+		      "spendCents": 2450.125487,
+		      "includedSpendCents": 0,
+		      "overallSpendCents": 2450.125487,
+		      "fastPremiumRequests": 1250,
+		      "hardLimitOverrideDollars": 100,
+		      "monthlyLimitDollars": 200,
+		      "effectivePerUserLimitDollars": 100
+		    }
+		  ],
+		  "period": { "startDate": 1893456000000, "endDate": 1896134400000 },
+		  "subscriptionCycleStart": 1893456000000,
+		  "totalMembers": 1,
+		  "totalPages": 1,
+		  "limitedUsersCount": 0,
+		  "maxUserSpendCents": 2450.125487
 		}
 		""";
 
@@ -383,38 +400,6 @@ public sealed class ProviderContractHarnessTests
 					Assert.That(metrics["gemini-weekly"].PercentUsed, Is.Null);
 				}),
 			new Scenario(
-				ClaudeWebProvider.ProviderId,
-				request => request.RequestUri!.AbsolutePath switch
-				{
-					"/api/organizations" => Ok("""[ { "uuid": "org-harness", "capabilities": ["claude_pro"] } ]"""),
-					"/api/organizations/org-harness/usage" => Ok(ClaudeUsageJson),
-					_ => NotFound()
-				},
-				Secret: "sessionKey=harness",
-				ExpectedMetrics: ["five_hour", "weekly", "weekly.fable"],
-				Verify: metrics =>
-				{
-					CheckPercent(metrics, "five_hour", 66m);
-					CheckPercent(metrics, "weekly", 23m);
-					CheckPercent(metrics, "weekly.fable", 29m);
-				}),
-			new Scenario(
-				ChatGptWebProvider.ProviderId,
-				request => request.RequestUri!.AbsolutePath switch
-				{
-					"/api/auth/session" => Ok("""{ "accessToken": "opaque-web-token" }"""),
-					"/backend-api/accounts/check/v4-2023-04-27" => Ok("""{ "accounts": { "a": { "account": { "account_id": "acct-harness", "account_user_role": "account-owner" } } } }"""),
-					"/backend-api/wham/usage" => Ok(WhamUsageJson),
-					_ => NotFound()
-				},
-				Secret: "session=harness",
-				ExpectedMetrics: ["five_hour", "weekly"],
-				Verify: metrics =>
-				{
-					CheckPercent(metrics, "five_hour", 4m);
-					CheckPercent(metrics, "weekly", 12m);
-				}),
-			new Scenario(
 				GitHubCopilotProvider.ProviderId,
 				request => request.RequestUri!.AbsolutePath == "/copilot_internal/user" ? Ok(CopilotJson) : NotFound(),
 				Secret: null,
@@ -433,14 +418,14 @@ public sealed class ProviderContractHarnessTests
 				}),
 			new Scenario(
 				CursorProvider.ProviderId,
-				request => request.RequestUri!.AbsolutePath == "/api/usage-summary" ? Ok(CursorJson) : NotFound(),
-				Secret: "WorkosCursorSessionToken=harness",
-				ExpectedMetrics: ["total", "auto", "api"],
+				request => request.RequestUri!.AbsolutePath == "/teams/spend" ? Ok(CursorSpendJson) : NotFound(),
+				Secret: "crsr_harness",
+				ExpectedMetrics: ["member.user-alex.spend", "member.user-alex.premium"],
 				Verify: metrics =>
 				{
-					CheckPercent(metrics, "total", 15.48m);
-					CheckPercent(metrics, "auto", 0m);
-					CheckPercent(metrics, "api", 46.444m);
+					Check(metrics["member.user-alex.spend"], value: 24.50125487m, unit: "USD", direction: MetricDirection.Used);
+					Check(metrics["member.user-alex.premium"], value: 1250m, unit: "requests", direction: MetricDirection.Used);
+					Assert.That(metrics["member.user-alex.spend"].PercentUsed, Is.Null);
 				}),
 			new Scenario(
 				MistralProvider.ProviderId,

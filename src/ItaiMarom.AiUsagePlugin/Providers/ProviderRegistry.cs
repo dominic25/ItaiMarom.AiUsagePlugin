@@ -56,8 +56,6 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(Codex(), new CodexProvider(httpClientFactory, time)),
 			new ProviderEntry(GeminiCli(), new GeminiCliProvider(httpClientFactory, time)),
 			new ProviderEntry(Antigravity(), new AntigravityProvider()),
-			new ProviderEntry(ClaudeWeb(), new ClaudeWebProvider(httpClientFactory, time)),
-			new ProviderEntry(ChatGptWeb(), new ChatGptWebProvider(httpClientFactory, time)),
 			new ProviderEntry(GitHubCopilot(), new GitHubCopilotProvider(httpClientFactory, time)),
 			new ProviderEntry(Cursor(), new CursorProvider(httpClientFactory, time)),
 			new ProviderEntry(Mistral(), new MistralProvider(httpClientFactory, time)),
@@ -252,43 +250,6 @@ internal sealed class ProviderRegistry
 		};
 	}
 
-	internal static ProviderDescriptor ClaudeWeb()
-	{
-		return new ProviderDescriptor
-		{
-			Id = ClaudeWebProvider.ProviderId,
-			DisplayName = Strings.Providers.ClaudeWeb.Name(),
-			Description = Strings.Providers.ClaudeWeb.Description(),
-			SignInLabel = Strings.Providers.ClaudeWeb.SignIn(),
-			Experimental = true,
-			Credential = ProviderCredentialKind.SessionCookie,
-			MinimumRefreshSeconds = 60,
-			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://claude.ai/",
-			UsageDashboardUrl = "https://claude.ai/settings/usage",
-			StatusPageUrl = "https://status.anthropic.com/",
-			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
-		};
-	}
-
-	internal static ProviderDescriptor ChatGptWeb()
-	{
-		return new ProviderDescriptor
-		{
-			Id = ChatGptWebProvider.ProviderId,
-			DisplayName = Strings.Providers.ChatGptWeb.Name(),
-			Description = Strings.Providers.ChatGptWeb.Description(),
-			SignInLabel = Strings.Providers.ChatGptWeb.SignIn(),
-			Experimental = true,
-			Credential = ProviderCredentialKind.SessionCookie,
-			MinimumRefreshSeconds = 60,
-			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://chatgpt.com/",
-			StatusPageUrl = "https://status.openai.com/",
-			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
-		};
-	}
-
 	internal static ProviderDescriptor GitHubCopilot()
 	{
 		return new ProviderDescriptor
@@ -315,10 +276,9 @@ internal sealed class ProviderRegistry
 			DisplayName = Strings.Providers.Cursor.Name(),
 			Description = Strings.Providers.Cursor.Description(),
 			Experimental = true,
-			Credential = ProviderCredentialKind.SessionCookie,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://cursor.com/dashboard/usage",
+			ConsoleUrl = "https://cursor.com/dashboard",
 			UsageDashboardUrl = "https://cursor.com/dashboard/usage"
 		};
 	}

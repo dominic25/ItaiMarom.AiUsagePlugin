@@ -67,7 +67,6 @@ internal static class MetricCatalogue
 				];
 
 			case ClaudeCodeProvider.ProviderId:
-			case ClaudeWebProvider.ProviderId:
 				return
 				[
 					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.FiveHour()), "%", false),
@@ -75,7 +74,6 @@ internal static class MetricCatalogue
 				];
 
 			case CodexProvider.ProviderId:
-			case ChatGptWebProvider.ProviderId:
 				return
 				[
 					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.Codex.FiveHour()), "%", false),
@@ -88,14 +86,6 @@ internal static class MetricCatalogue
 					new KnownMetric("premium_interactions", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.PremiumRequestsRemaining()), "requests", false),
 					new KnownMetric("chat", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.ChatRequestsRemaining()), "requests", false),
 					new KnownMetric("completions", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.CompletionsRemaining()), "requests", false)
-				];
-
-			case CursorProvider.ProviderId:
-				return
-				[
-					new KnownMetric("total", LocalizedTexts.Resolve(Strings.Providers.Cursor.TotalUsage()), "%", false),
-					new KnownMetric("auto", LocalizedTexts.Resolve(Strings.Providers.Cursor.AutoUsage()), "%", false),
-					new KnownMetric("api", LocalizedTexts.Resolve(Strings.Providers.Cursor.ApiUsage()), "%", false)
 				];
 
 			case AntigravityProvider.ProviderId:

@@ -53,19 +53,12 @@ connection you added:
   the locally installed `agy --print /usage --print-timeout 20s --output-format json` (or
   `agy usage --json`) command with `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the Antigravity CLI then contacts
   its own provider using the sign-in it already holds.
-- **Claude web session (experimental, no API key):** `https://claude.ai/api/organizations` and
-  `https://claude.ai/api/organizations/{organizationId}/usage`, with the claude.ai session cookie you
-  paste into the encrypted secret field.
-- **ChatGPT web session (experimental, no API key):** `https://chatgpt.com/api/auth/session`,
-  `https://chatgpt.com/backend-api/wham/usage` and, when the session token carries no account claim,
-  `https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27`, with the chatgpt.com session cookie
-  you paste into the encrypted secret field.
 - **GitHub Copilot (experimental, no AI API key):** the plugin runs the locally installed
   `gh auth token --hostname github.com` command (or uses `GH_TOKEN` / `GITHUB_TOKEN` from the
   environment when set) and sends `GET https://api.github.com/copilot_internal/user` with that token.
   The token is held in memory only for the request.
-- **Cursor (experimental, no API key):** `https://cursor.com/api/usage-summary`, with the cursor.com
-  `WorkosCursorSessionToken` cookie you paste into the encrypted secret field.
+- **Cursor (experimental, API key):** `https://api.cursor.com/teams/spend`, with the Cursor Team API
+  key you enter in the encrypted secret field (Basic auth).
 - **Status feeds (optional):** the Statuspage-compatible URL you entered for the generic connector, or
   the built-in verified Statuspage JSON feeds for OpenAI (`status.openai.com`), Anthropic
   (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`), Vercel
@@ -76,11 +69,11 @@ Requests carry a `User-Agent: AI-Usage-Hub/1.12` header. The plugin never makes 
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
-inference key. For the browser-session providers (Claude web session, ChatGPT web session, Cursor) that
-same encrypted `apiKey` field holds the cookie you pasted; for the local CLI sign-in providers (Claude
-Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) it is unused. The local CLI sign-in providers read
-only the CLI-owned credential/state files named above (or run the CLI's read-only usage/token command)
-and never read conversation logs, prompts, history files or browser cookie databases.
+inference key. The Cursor adapter expects a Team API key in that field. For the local CLI sign-in
+providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) it is unused. The local CLI
+sign-in providers read only the CLI-owned credential/state files named above (or run the CLI's
+read-only usage/token command) and never read conversation logs, prompts, history files or browser
+cookie databases. Browser session cookies are never requested, read or transmitted.
 
 ## Why existing sign-ins are used (legitimate purpose)
 
@@ -96,16 +89,10 @@ quota is only visible through the sign-in that the provider's own app already ho
   memory directly with the provider). It never writes, modifies, rotates or deletes credential files,
   never copies tokens into its own configuration, never reads conversation logs, prompts or history
   files, and never logs credential contents or process output.
-- **Browser session sign-ins** (Claude web, ChatGPT web, Cursor): the provider has no API key for plan
-  usage, so the plugin calls the same read-only usage endpoint your signed-in dashboard calls, using a
-  session cookie you choose to paste. The cookie is kept only in Macro Deck's encrypted secret field,
-  sent only to that provider's fixed host, never logged, never written back to your browser, and a raw
-  cURL paste is parsed in memory and discarded.
-
-**Opt-in and user control:** no credential or cookie is read until you add a specific connection for
+**Opt-in and user control:** no credential is read until you add a specific local CLI connection for
 that provider and confirm the explicit consent checkbox on its setup step, which states what will be
-read and why. Removing the connection stops all use immediately; signing out of the CLI or letting the
-browser session expire revokes the provider-side access as usual.
+read and why. Removing the connection stops all use immediately; signing out of the CLI revokes the
+provider-side access as usual. Browser session cookies are never requested or read.
 
 **Data minimisation and no onward sharing:** the plugin has no backend, no telemetry and no analytics.
 Credential material is held in memory only for the duration of a read-only request to the provider it
@@ -128,10 +115,10 @@ locally from the supplied percentage and documented window length and is never s
 
 ## Credentials
 
-- API keys, tokens, cookies, basic-auth passwords and credentials extracted from a pasted cURL command
-  are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for the built-in
-  key-based providers and the pasted session cookie of the browser-session providers; `secret`,
-  `extraSecretHeaders` and `extraQueryParams` for the generic connector).
+- API keys, tokens, basic-auth passwords and API-key style credentials extracted from a pasted cURL
+  command are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for the
+  built-in key-based providers; `secret`, `extraSecretHeaders` and `extraQueryParams` for the generic
+  connector). Cookie headers and flags are never stored or sent.
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
 - Local CLI sign-in credentials (Claude Code credential file or Keychain item, Codex auth file, Gemini
@@ -144,8 +131,8 @@ locally from the supplied percentage and documented window length and is never s
   credentials. The Copilot provider runs `gh auth token --hostname github.com` (or uses the environment
   token) with a fixed argument list and never logs the command output.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
-  For the browser-session providers only the normalized Cookie header value is kept, in the encrypted
-  `apiKey` field.
+  Cookie headers and cookie flags are ignored; only API-key style credentials are kept, in the
+  encrypted generic connector secret fields.
 - Plain configuration fields (URL, method, header names, mapping JSON, request body, extra plain
   headers, quick links, status feed URL) are visible to anyone who can read Macro Deck's configuration.
   Do not put secrets in the request body, plain headers or URL; the setup flow rejects credential

@@ -30,9 +30,10 @@ internal sealed record CurlImport
 }
 
 /// <summary>
-/// Best-effort reader for a browser's "Copy as cURL" (bash, cmd or PowerShell flavours). It extracts the
-/// URL, method, headers, cookies and body, then moves credentials into the generic connector's auth
-/// fields. The raw paste is never stored, logged or returned in errors.
+/// Best-effort reader for a "Copy as cURL" request (bash, cmd or PowerShell flavours). It extracts the
+/// URL, method, headers and body, then moves API-key style credentials into the generic connector's auth
+/// fields. Cookie headers and cookie flags are ignored. The raw paste is never stored, logged or returned
+/// in errors.
 /// </summary>
 internal static class CurlImportParser
 {
@@ -75,7 +76,6 @@ internal static class CurlImportParser
 		string? method = null;
 		string? userAgent = null;
 		string? referer = null;
-		string? cookieOption = null;
 		string? userOption = null;
 		var headerLines = new List<string>();
 		var dataParts = new List<string>();
@@ -101,14 +101,6 @@ internal static class CurlImportParser
 					if (Next(tokens, ref index, attached) is { } header)
 					{
 						headerLines.Add(header);
-					}
-
-					break;
-
-				case "-b" or "--cookie":
-					if (Next(tokens, ref index, attached) is { } cookieValue)
-					{
-						cookieOption = cookieOption is null ? cookieValue : cookieOption + "; " + cookieValue;
 					}
 
 					break;
@@ -177,8 +169,9 @@ internal static class CurlImportParser
 
 				case "-o" or "--output" or "-m" or "--max-time" or "--connect-timeout" or "--retry"
 					or "--resolve" or "--cacert" or "--cert" or "--key" or "-x" or "--proxy" or "--proxy-user"
-					or "--write-out" or "-w" or "-T" or "--upload-file":
-					// These flags take a value that is not part of the request's identity here.
+					or "--write-out" or "-w" or "-T" or "--upload-file" or "-b" or "--cookie":
+					// These flags take a value that is not part of the request's identity here; cookie
+					// values are ignored on purpose.
 					_ = Next(tokens, ref index, attached);
 					break;
 
@@ -243,32 +236,18 @@ internal static class CurlImportParser
 			headers.Add(("Referer", referer));
 		}
 
-		var cookieParts = new List<string>();
-		if (!string.IsNullOrWhiteSpace(cookieOption))
-		{
-			cookieParts.Add(cookieOption.Trim());
-		}
-
 		var remainingHeaders = new List<(string Name, string Value)>();
 		foreach (var header in headers)
 		{
-			if (string.Equals(header.Name, "Cookie", StringComparison.OrdinalIgnoreCase))
-			{
-				if (!string.IsNullOrWhiteSpace(header.Value))
-				{
-					cookieParts.Add(header.Value.Trim());
-				}
-			}
-			else
+			// Cookies are never imported: the connector supports API-key style authentication only.
+			if (!string.Equals(header.Name, "Cookie", StringComparison.OrdinalIgnoreCase))
 			{
 				remainingHeaders.Add(header);
 			}
 		}
 
-		var cookie = cookieParts.Count > 0 ? string.Join("; ", cookieParts) : null;
-
-		// Classify auth: Authorization header first, then an API-key style header, then cookies,
-		// then URL-embedded or -u credentials, then a credential-looking query parameter.
+		// Classify auth: Authorization header first, then an API-key style header, then URL-embedded
+		// or -u credentials, then a credential-looking query parameter.
 		string auth = "none";
 		string? authHeaderName = null;
 		string? authQueryParam = null;
@@ -339,17 +318,6 @@ internal static class CurlImportParser
 			extraHeaders.Remove(chosen);
 		}
 
-		if (auth == "none" && cookie is not null)
-		{
-			auth = "cookie";
-			authSecret = cookie;
-			cookie = null;
-		}
-		else if (cookie is not null)
-		{
-			extraHeaders["Cookie"] = cookie;
-		}
-
 		if (auth == "none" && embeddedUser is not null)
 		{
 			auth = "basic";
@@ -417,56 +385,6 @@ internal static class CurlImportParser
 			ExtraSecretHeadersJson = extraHeaders.Count > 0 ? JsonSerializer.Serialize(extraHeaders) : null,
 			ExtraQueryParamsJson = extraQuery.Count > 0 ? JsonSerializer.Serialize(extraQuery) : null
 		};
-		return true;
-	}
-
-	/// <summary>
-	/// Extracts only the Cookie header value from a pasted cURL command for the browser-session providers.
-	/// Everything else in the paste (URL, bearer tokens, other headers) is discarded.
-	/// </summary>
-	public static bool TryExtractCookie(string? paste, out string cookie)
-	{
-		cookie = string.Empty;
-		if (!TryParse(paste, out var import, out _) || import is null)
-		{
-			return false;
-		}
-
-		string? candidate = null;
-		if (import.Auth == "cookie" && !string.IsNullOrWhiteSpace(import.Secret))
-		{
-			candidate = import.Secret;
-		}
-		else if (!string.IsNullOrWhiteSpace(import.ExtraSecretHeadersJson))
-		{
-			try
-			{
-				using var headers = JsonDocument.Parse(import.ExtraSecretHeadersJson);
-				if (headers.RootElement.ValueKind == JsonValueKind.Object)
-				{
-					foreach (var property in headers.RootElement.EnumerateObject())
-					{
-						if (property.Name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) &&
-							property.Value.ValueKind == JsonValueKind.String)
-						{
-							candidate = property.Value.GetString();
-							break;
-						}
-					}
-				}
-			}
-			catch (JsonException)
-			{
-				return false;
-			}
-		}
-
-		if (string.IsNullOrWhiteSpace(candidate))
-		{
-			return false;
-		}
-
-		cookie = candidate.Trim();
 		return true;
 	}
 

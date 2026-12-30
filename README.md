@@ -65,9 +65,10 @@ the picker:
   summed into a total that the provider did not return.
 - Plan allowances are never inferred from tier names or prices, tokens are never counted locally,
   conversation logs are never read and browser cookie databases are never accessed. Local CLI
-  credentials and pasted session cookies are read only when you add such a connection and confirm the
-  consent checkbox, only for that fetch, and only to call the provider's own read-only usage endpoint;
-  they are never written, logged, refreshed to disk or sent anywhere else. See
+  credentials are read only when you add a local CLI sign-in connection and confirm the consent
+  checkbox, only for that fetch, and only to call the provider's own read-only usage endpoint; they
+  are never written, logged, refreshed to disk or sent anywhere else. Browser session cookies are
+  never requested or read. See
   [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose) for the legitimate purpose
   under Macro Deck Creator Guidelines §8. No billable inference request is ever made to obtain
   rate-limit data.
@@ -124,18 +125,14 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 | **Claude Code sign-in** | `GET https://api.anthropic.com/api/oauth/usage` (token from Claude Code's own credential file or macOS Keychain; expired tokens refreshed in memory via `platform.claude.com/v1/oauth/token`) | **Experimental, no API key.** Reads the OAuth sign-in Claude Code already stores on this computer (read only; the credential file is never rewritten by the plugin) and shows the supplied 5-hour, weekly and per-model weekly limits. An expired or empty access token is refreshed in memory only with Claude Code's public OAuth client. Credential file is never copied, logged or stored by the plugin; conversation logs are never read. Built from the OAuth usage endpoint observed in Claude Code tooling; not yet live-verified by the publisher (the publisher's machine had no active Claude Code token). |
 | **Codex sign-in** | `GET https://chatgpt.com/backend-api/wham/usage` (token from `~/.codex/auth.json`) | **Experimental, no API key.** Reads the Codex CLI's stored sign-in (read only) and shows the supplied 5-hour and weekly windows, extra rate limits and plan. Credentials are never refreshed, written, logged or copied; conversation logs are never read. Built from the endpoint the Codex CLI uses; not yet live-verified. |
 | **Gemini CLI sign-in** | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `POST ...:retrieveUserQuota` (token from `~/.gemini/oauth_creds.json`; expired tokens refreshed in memory via `oauth2.googleapis.com/token`) | **Experimental, no API key.** Reads the Google sign-in the Gemini CLI already stores (read only, file never rewritten) and shows the supplied remaining quota per model from Gemini Code Assist. Requires an account eligible for Gemini CLI / Code Assist quota; an ineligible account reports Not entitled (HTTP 403). Built from the endpoint the Gemini CLI uses; token refresh and project lookup were live-checked by the publisher, but the quota read could not be verified with an eligible account. |
-| **Antigravity CLI** | Local command `agy --print /usage --print-timeout 20s --output-format json` (alternate `agy usage --json`); no plugin HTTP request | **Experimental, no API key.** Runs the read-only usage command of the Antigravity CLI installed and signed in on this computer and maps the supplied remaining quota buckets. The plugin never reads or writes credentials. Live-checked by the publisher on Windows on 2026-12-28 with the installed CLI: it returned the Gemini weekly quota (100 % remaining). Still labelled experimental until verified across plans. |
-| **Claude web session** | `GET https://claude.ai/api/organizations`, `GET https://claude.ai/api/organizations/{id}/usage` (pasted browser session cookie) | **Experimental, no API key.** Paste the claude.ai `Cookie` header (or a cURL copied from the dashboard). The cookie is stored encrypted in Macro Deck's secret field and sent only to claude.ai. Shows the supplied 5-hour, weekly and per-model weekly limits. The endpoint is unofficial, sessions expire after a few weeks and bot-check cookies may be required; not yet live-verified. |
-| **ChatGPT web session** | `GET https://chatgpt.com/api/auth/session`, `GET /backend-api/wham/usage` (optional `GET /backend-api/accounts/check/v4-2023-04-27`) with a pasted browser session cookie | **Experimental, no API key.** Paste the chatgpt.com `Cookie` header (or a cURL copied from the dashboard). The cookie is stored encrypted and sent only to chatgpt.com; the session token is kept in memory for the fetch. Shows the supplied 5-hour and weekly windows, extra rate limits and plan. The endpoints are unofficial; the session expires and the site may answer non-browser clients with a bot challenge; not yet live-verified. |
 | **GitHub Copilot** | `GET https://api.github.com/copilot_internal/user` (token from `gh auth token`, or `GH_TOKEN` / `GITHUB_TOKEN` when set) | **Experimental, no AI API key.** Reads the GitHub CLI (`gh`) sign-in on this computer (read only; token kept in memory only for the request, never stored, copied or logged) and shows the plan plus the supplied remaining premium request, chat and completion quotas. Pools the plan does not include (`has_quota: false`) are omitted rather than shown as zero. Requires GitHub CLI signed in with an account that has Copilot. Live-checked by the publisher on 2026-12-28 with `gh` CLI: plan `individual`, chat 200/200 and completions 2000/2000 remaining. Still labelled experimental until verified across plans. |
-| **Cursor** | `GET https://cursor.com/api/usage-summary` (pasted cursor.com session cookie) | **Experimental, no API key.** Paste the cursor.com `Cookie` header (`WorkosCursorSessionToken=...`) or a cURL copied from the dashboard; a bare `WorkosCursorSessionToken` value is accepted too. The cookie is stored encrypted and sent only to cursor.com. Shows the supplied total, auto-model and API-model usage percentages and the billing-cycle reset. The dashboard endpoint is unofficial and may change; not yet live-verified. |
+| **Cursor** | `POST https://api.cursor.com/teams/spend` (Team API key, Basic auth) | **Experimental.** Reads the official Cursor Admin API team spending report for the current billing cycle. Shows each team member's supplied total spend in USD (normalized exactly from cents) and usage-based premium requests. Requires a Cursor Team API key with usage read access; built from the published Cursor Admin API; not yet live-verified. |
 
 Setup is organized in two choices: first pick the **provider** (for example Claude (Anthropic),
 OpenAI / ChatGPT, Google Gemini, GitHub Copilot, Cursor, MiniMax, Z.AI / BigModel or a single-method
-provider such as OpenCode Go), then pick **how to sign in** to that provider (API key, subscription /
-local CLI sign-in, or browser session cookie). Single-method providers go straight to their sign-in
-form. The provider list and sign-in choices are grouped from the adapters below; experimental methods
-are marked experimental.
+provider such as OpenCode Go), then pick **how to sign in** to that provider (API key or local CLI
+sign-in). Single-method providers go straight to their sign-in form. The provider list and sign-in
+choices are grouped from the adapters below; experimental methods are marked experimental.
 
 Experimental providers are labelled "(experimental)" in the picker, descriptor and README. They are
 provided as best-effort adapters from published documentation; anything they cannot read is reported as
@@ -156,7 +153,7 @@ integration issues for experimental connections carry the same report link:
 How to write a useful GitHub issue:
 
 1. Keep the template title and fill in the **provider and sign-in method** (for example
-   "Mistral AI · API key" or "Claude web session") and the **result**: works, does not work, or
+   "Mistral AI · API key" or "Claude Code sign-in") and the **result**: works, does not work, or
    partially works.
 2. Add your **plan and region** and the **Macro Deck version**, then the **AI Usage Hub version**
    shown in Macro Deck's plugin or integration details.
@@ -211,18 +208,20 @@ should say "Unknown" (OpenCode publishes no status feed this plugin reads).
 
 ### Generic HTTP/JSON connector
 
-Use it for any provider that exposes usage, balance or quota through an HTTP request - including
-dashboard requests that use a session cookie or bearer token instead of an API key.
+Use it for any provider that exposes usage, balance or quota through an HTTP request you configure
+yourself, including dashboard requests that accept a bearer token or API key. Cookie authentication is
+not supported and no browser session cookie is requested.
 
 1. **Import from cURL (optional).** In the provider's own dashboard open the developer tools, copy the
    request that loads usage (for example "Copy as cURL"), and paste it into the setup flow. The paste is
-   parsed in memory only: URL, method, headers, cookies and body are extracted, and credentials are
-   moved into the encrypted secret fields. The raw paste is never stored or logged.
+   parsed in memory only: URL, method, headers and body are extracted, and API-key style credentials
+   are moved into the encrypted secret fields. Cookie headers and cookie flags are ignored. The raw
+   paste is never stored or logged.
 2. **Request.** Review the URL, method and authentication:
    - **Authentication:** none, bearer token, API key header (default `X-API-Key`), API key query
-     parameter, basic auth, cookie header or a custom header value. All credentials are stored in
-     encrypted secret fields. Additional credential-like headers or query parameters found in a cURL
-     paste are kept in encrypted fields too (`extraSecretHeaders`, `extraQueryParams`).
+     parameter, basic auth or a custom header value. All credentials are stored in encrypted secret
+     fields. Additional credential-like headers or query parameters found in a cURL paste are kept in
+     encrypted fields too (`extraSecretHeaders`, `extraQueryParams`); cookies are never kept.
    - **URL rules:** HTTPS is required, except plain HTTP for `localhost`/loopback or when "Allow plain
      HTTP" is explicitly enabled for a self-hosted provider on a trusted network. Credentials in the
      URL (`user:pass@host`) are rejected. Redirects are never followed; a redirect is reported as
@@ -287,9 +286,9 @@ dashboard requests that use a session cookie or bearer token instead of an API k
    step with the reason and keeps your draft; a temporary failure lets you save anyway so the
    connection can retry.
 
-### No-API-key providers: local CLI sign-in and browser sessions
+### No-API-key providers: local CLI sign-in
 
-These providers avoid API keys entirely. All eight are **experimental** and labelled so in the picker and
+These providers avoid API keys entirely. All five are **experimental** and labelled so in the picker and
 descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox on
 its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
 explained in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
@@ -333,33 +332,10 @@ explained in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-p
    logs them and never reads conversation logs or other CLI history files. Remote endpoints are only
    read when a local sign-in connection exists and the user confirmed the consent checkbox.
 
-**Browser session cookie** (Claude web, ChatGPT web, Cursor, plus the generic connector):
-
-1. Sign in to the provider's own dashboard in your browser.
-2. Copy the `Cookie` request header from a dashboard request (developer tools → Network) or use
-   **Copy as cURL** on that request.
-3. In setup choose **Claude web session**, **ChatGPT web session** or **Cursor**. The account step has
-   an **Open the provider dashboard in your browser** link and step-by-step instructions, then paste
-   the Cookie header (or cURL) into the **Session cookie** field and tick the consent checkbox. A cURL
-   paste is parsed in memory; only the Cookie header value is kept, in Macro Deck's encrypted `apiKey`
-   secret field. The raw cURL paste is never stored or logged. For Cursor, a bare
-   `WorkosCursorSessionToken` value is also accepted and sent as that cookie.
-4. The session cookie is sent only to that provider's host. The plugin never rotates or writes cookies
-   back to your browser, and expired sessions report **Sign-in failed** until you paste a fresh cookie.
-   - **Claude web session:** discovers one organization from `GET https://claude.ai/api/organizations`
-     (preferring a paid-plan capability) and reads `GET
-     https://claude.ai/api/organizations/{orgId}/usage` with the
-     `anthropic-client-platform: web_claude_ai` header. Never sums across organizations.
-   - **ChatGPT web session:** calls `GET https://chatgpt.com/api/auth/session` to obtain the web
-     session token, derives the ChatGPT account id from the token (or `GET
-     https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27` as a fallback) and reads `GET
-     https://chatgpt.com/backend-api/wham/usage`. The site may answer non-browser clients with a bot
-     challenge; that is reported as an error rather than retried around.
-   - **Cursor:** calls `GET https://cursor.com/api/usage-summary` with the cookie and maps the supplied
-     `totalPercentUsed`, `autoPercentUsed` and `apiPercentUsed` percentages and the billing-cycle end.
-5. For any other dashboard (or if these fixed adapters stop matching), the **Generic HTTP/JSON**
-   connector does the same job with a pasted cURL or `Cookie` header and a JSON mapping; see the
-   connector section above.
+For any other endpoint you configure yourself that exposes usage through a single HTTP request, the
+**Generic HTTP/JSON** connector calls it with API-key style auth you enter yourself (bearer token, header
+or query API key, basic auth or a custom header, including a pasted cURL import); cookie headers and
+flags are ignored. Browser session cookies are never requested or read.
 
 ### Experimental adapters
 
@@ -427,6 +403,13 @@ explained in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-p
   monthly tool-call quota map to supplied percentages (or used/limit when a percentage is absent);
   unknown window types are ignored. The monitor endpoint is provider-internal and may change without
   notice.
+- **Cursor (experimental):** calls the official Admin API `POST https://api.cursor.com/teams/spend`
+  with a Cursor Team API key you enter (Basic auth; the key is stored encrypted) and follows the
+  reported pages (up to 10). Each team member's supplied total spend (`overallSpendCents`, normalized
+  exactly from cents to USD) and usage-based premium requests (`fastPremiumRequests`) for the current
+  billing cycle become separate metrics labelled with the member's name or email; nothing is summed
+  across members and no percentage is invented. It requires a Team API key with usage read access
+  created by a team admin; individual plans without team admin access are not covered by this adapter.
 
 ## Using the widgets
 
@@ -573,13 +556,13 @@ problem. A transient failure on data that was previously fetched is a warning-le
 ## Privacy and security
 
 See [PRIVACY.md](PRIVACY.md). In short: the plugin talks only to the provider endpoints you configure,
-has no backend and no telemetry, keeps API keys and pasted session cookies only in Macro Deck's
-encrypted config secret fields, reads local CLI sign-in files read-only without copying or rewriting
-them, never logs secrets or response bodies, never follows redirects, caps response size and time, and
-persists only extracted values and bounded history through Macro Deck's integration storage. Local CLI
-sign-ins and browser session cookies are opt-in, confirmed on the setup step, used only for the
-provider's own read-only usage endpoint, and explained with their legitimate purpose under Creator
-Guidelines §8 in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
+has no backend and no telemetry, keeps API keys only in Macro Deck's encrypted config secret fields,
+reads local CLI sign-in files read-only without copying or rewriting them, never requests or reads
+browser session cookies, never logs secrets or response bodies, never follows redirects, caps response
+size and time, and persists only extracted values and bounded history through Macro Deck's integration
+storage. Local CLI sign-ins are opt-in, confirmed on the setup step, used only for the provider's own
+read-only usage endpoint, and explained with their legitimate purpose under Creator Guidelines §8 in
+[PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
 
 ## Requirements
 
@@ -588,8 +571,8 @@ Guidelines §8 in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitim
 - No browser extension is needed. API-key and generic connections need no separate software. The
   experimental local sign-in providers additionally require the matching CLI (Claude Code, Codex,
   Gemini CLI, Antigravity CLI or GitHub CLI `gh`) installed and signed in on the same computer; the
-  Antigravity and Copilot providers run that CLI's read-only token/usage command. Session-cookie
-  providers only need a cookie you paste from your browser.
+  Antigravity and Copilot providers run that CLI's read-only token/usage command. Cursor needs a Team
+  API key with usage read access created in the Cursor dashboard.
 
 ## Verification before publishing
 

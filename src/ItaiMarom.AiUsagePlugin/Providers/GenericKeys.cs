@@ -33,7 +33,7 @@ internal static class GenericKeys
 	public const string MetricStatusPath = "metricStatusPath";
 	public const string MetricLimitReachedPath = "metricLimitReachedPath";
 
-	/// <summary>Primary credential for the chosen auth type (token, API key, password or cookie).</summary>
+	/// <summary>Primary credential for the chosen auth type (token, API key or password).</summary>
 	public const string Secret = "secret";
 
 	/// <summary>JSON object of header name to value extracted from a pasted cURL command, stored encrypted.</summary>
@@ -42,7 +42,7 @@ internal static class GenericKeys
 	/// <summary>JSON object of query parameter name to value extracted from a pasted cURL command, stored encrypted.</summary>
 	public const string ExtraQueryParams = "extraQueryParams";
 
-	public static readonly string[] AuthTypes = ["none", "bearer", "header", "query", "basic", "cookie", "custom"];
+	public static readonly string[] AuthTypes = ["none", "bearer", "header", "query", "basic", "custom"];
 
 	public static readonly string[] Aggregates = ["first", "sum", "count", "min", "max"];
 }

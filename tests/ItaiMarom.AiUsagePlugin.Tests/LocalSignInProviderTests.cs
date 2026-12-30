@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.ConfigFlow;
@@ -15,7 +15,7 @@ using Serilog;
 namespace ItaiMarom.AiUsagePlugin.Tests;
 
 [TestFixture]
-public sealed class LocalSignInAndSessionProviderTests
+public sealed class LocalSignInProviderTests
 {
 	private static readonly DateTimeOffset _now = new(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
 
@@ -651,198 +651,6 @@ public sealed class LocalSignInAndSessionProviderTests
 		Assert.That(await LocalSignIn.ReadJsonFileAsync(big, CancellationToken.None), Is.Null);
 	}
 
-	// ----- Session cookie helpers -----
-
-	[Test]
-	public void Session_cookie_normalizes_header_values_and_curl_pastes()
-	{
-		Assert.That(SessionCookie.TryNormalize("sessionKey=abc; other=1", out var plain), Is.True);
-		Assert.That(plain, Is.EqualTo("sessionKey=abc; other=1"));
-
-		Assert.That(SessionCookie.TryNormalize("Cookie: sessionKey=abc", out var prefixed), Is.True);
-		Assert.That(prefixed, Is.EqualTo("sessionKey=abc"));
-
-		Assert.That(SessionCookie.TryNormalize(
-			"curl 'https://claude.ai/api/organizations' -H 'cookie: sessionKey=abc; foo=bar' -H 'accept: application/json'",
-			out var curlCookie), Is.True);
-		Assert.That(curlCookie, Is.EqualTo("sessionKey=abc; foo=bar"));
-
-		Assert.That(SessionCookie.TryNormalize(
-			"curl 'https://chatgpt.com/backend-api/wham/usage' -H 'authorization: Bearer secret-token' -H 'cookie: a=1; b=2'",
-			out var mixed), Is.True);
-		Assert.That(mixed, Is.EqualTo("a=1; b=2"), "only the cookie is kept from a cURL paste that also carries a bearer token");
-
-		Assert.That(SessionCookie.TryNormalize("curl 'https://example.com' -H 'accept: application/json'", out _), Is.False);
-		Assert.That(SessionCookie.TryNormalize("   ", out _), Is.False);
-		Assert.That(SessionCookie.TryNormalize("a=1\r\nX-Evil: 1", out _), Is.False);
-		Assert.That(SessionCookie.TryNormalize(new string('a', SessionCookie.MaxLength + 1), out _), Is.False);
-	}
-
-	// ----- Claude web session -----
-
-	[Test]
-	public async Task Claude_web_discovers_the_organization_and_reads_the_usage_endpoint_with_the_cookie()
-	{
-		var handler = new StubHandler(request => request.RequestUri!.AbsolutePath switch
-		{
-			"/api/organizations" => StubHandler.Json(HttpStatusCode.OK, """
-				[ { "uuid": "org-free", "capabilities": ["chat"] },
-				  { "uuid": "org-pro", "capabilities": ["chat", "claude_pro"] },
-				  { "uuid": "bad uuid!" } ]
-				"""),
-			"/api/organizations/org-pro/usage" => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new ClaudeWebProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		var result = await provider.FetchUsageAsync(Fixtures.Keyed(ClaudeWebProvider.ProviderId, "sessionKey=abc; cf_clearance=xyz"), CancellationToken.None);
-
-		Assert.That(result.Succeeded, Is.True, result.FailureDetail);
-		Assert.That(result.Metrics, Has.Count.EqualTo(4));
-		Assert.That(handler.Requests, Has.Count.EqualTo(2));
-		Assert.Multiple(() =>
-		{
-			Assert.That(handler.Requests[0].RequestUri!.AbsoluteUri, Is.EqualTo("https://claude.ai/api/organizations"));
-			Assert.That(handler.Requests[1].RequestUri!.AbsoluteUri, Is.EqualTo("https://claude.ai/api/organizations/org-pro/usage"));
-			Assert.That(handler.Requests.All(request => request.Headers.GetValues("Cookie").Single() == "sessionKey=abc; cf_clearance=xyz"), Is.True);
-			Assert.That(handler.Requests.All(request => request.Headers.GetValues("anthropic-client-platform").Single() == "web_claude_ai"), Is.True);
-		});
-	}
-
-	[Test]
-	public async Task Claude_web_reports_missing_session_required_and_missing_organization()
-	{
-		var handler = new StubHandler(request => request.RequestUri!.AbsolutePath == "/api/organizations"
-			? StubHandler.Json(HttpStatusCode.Unauthorized, "{}")
-			: StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
-		var provider = new ClaudeWebProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		var missing = await provider.FetchUsageAsync(Fixtures.Keyed(ClaudeWebProvider.ProviderId, null), CancellationToken.None);
-		Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Configuration));
-		Assert.That(missing.FailureDetail, Is.EqualTo("missing-session-cookie"));
-
-		var unauthorized = await provider.FetchUsageAsync(Fixtures.Keyed(ClaudeWebProvider.ProviderId, "sessionKey=expired"), CancellationToken.None);
-		Assert.That(unauthorized.Failure, Is.EqualTo(FailureCategory.Authentication));
-		Assert.That(unauthorized.FailureDetail, Is.EqualTo("claude-web-session-required"));
-
-		var emptyOrganizations = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, """[ { "name": "no uuid" } ]"""));
-		var noOrg = await new ClaudeWebProvider(new FixedHttpClientFactory(emptyOrganizations), new ManualTimeProvider(_now))
-			.FetchUsageAsync(Fixtures.Keyed(ClaudeWebProvider.ProviderId, "sessionKey=abc"), CancellationToken.None);
-		Assert.That(noOrg.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
-		Assert.That(noOrg.FailureDetail, Is.EqualTo("missing-organization"));
-	}
-
-	[Test]
-	public void Claude_web_organization_selection_prefers_a_plan_capability_and_falls_back_to_the_first_valid_uuid()
-	{
-		using var preferred = JsonDocument.Parse("""[ { "uuid": "free-1", "capabilities": ["chat"] }, { "uuid": "max-1", "capabilities": ["claude_max"] } ]""");
-		Assert.That(ClaudeWebProvider.SelectOrganizationId(preferred.RootElement), Is.EqualTo("max-1"));
-
-		using var fallback = JsonDocument.Parse("""[ { "uuid": "bad uuid" }, { "uuid": "first-valid", "capabilities": [] }, { "uuid": "second-valid" } ]""");
-		Assert.That(ClaudeWebProvider.SelectOrganizationId(fallback.RootElement), Is.EqualTo("first-valid"));
-
-		using var wrongShape = JsonDocument.Parse("""{ "uuid": "object-not-array" }""");
-		Assert.That(ClaudeWebProvider.SelectOrganizationId(wrongShape.RootElement), Is.Null);
-	}
-
-	// ----- ChatGPT web session -----
-
-	[Test]
-	public async Task Chatgpt_web_reads_the_session_token_uses_the_jwt_account_and_parses_the_windows()
-	{
-		var token = Jwt(new { chatgpt_account_id = "acct-web" });
-		var handler = new StubHandler(request => request.RequestUri!.AbsolutePath switch
-		{
-			"/api/auth/session" => StubHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new Dictionary<string, string> { ["accessToken"] = token })),
-			"/backend-api/wham/usage" => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new ChatGptWebProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		var result = await provider.FetchUsageAsync(Fixtures.Keyed(ChatGptWebProvider.ProviderId, "session=abc"), CancellationToken.None);
-
-		Assert.That(result.Succeeded, Is.True, result.FailureDetail);
-		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
-		Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "five_hour", "weekly", "extra.spark.five_hour" }));
-		Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(4m));
-		Assert.That(result.Inventory.Single().Label, Is.EqualTo("pro"));
-		Assert.That(handler.Requests, Has.Count.EqualTo(2));
-		Assert.Multiple(() =>
-		{
-			Assert.That(handler.Requests[0].RequestUri!.AbsoluteUri, Is.EqualTo("https://chatgpt.com/api/auth/session"));
-			Assert.That(handler.Requests[1].RequestUri!.AbsoluteUri, Is.EqualTo("https://chatgpt.com/backend-api/wham/usage"));
-			Assert.That(handler.Requests.All(request => request.Headers.GetValues("Cookie").Single() == "session=abc"), Is.True);
-			Assert.That(handler.Requests[1].Headers.Authorization?.ToString(), Is.EqualTo("Bearer " + token));
-			Assert.That(handler.Requests[1].Headers.GetValues("ChatGPT-Account-Id").Single(), Is.EqualTo("acct-web"));
-		});
-	}
-
-	[Test]
-	public async Task Chatgpt_web_falls_back_to_accounts_check_when_the_token_has_no_account_claim()
-	{
-		var handler = new StubHandler(request => request.RequestUri!.AbsolutePath switch
-		{
-			"/api/auth/session" => StubHandler.Json(HttpStatusCode.OK, """{ "accessToken": "opaque-web-token" }"""),
-			"/backend-api/accounts/check/v4-2023-04-27" => StubHandler.Json(HttpStatusCode.OK, """
-				{ "accounts": {
-				  "first": { "account": { "account_id": "acct-member", "account_user_role": "member" } },
-				  "second": { "account": { "account_id": "acct-owner", "account_user_role": "account-owner" } }
-				} }
-				"""),
-			"/backend-api/wham/usage" => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new ChatGptWebProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		var result = await provider.FetchUsageAsync(Fixtures.Keyed(ChatGptWebProvider.ProviderId, "session=abc"), CancellationToken.None);
-
-		Assert.That(result.Succeeded, Is.True, result.FailureDetail);
-		Assert.That(handler.Requests, Has.Count.EqualTo(3));
-		var usageRequest = handler.Requests.Single(request => request.RequestUri!.AbsolutePath == "/backend-api/wham/usage");
-		Assert.That(usageRequest.Headers.GetValues("ChatGPT-Account-Id").Single(), Is.EqualTo("acct-owner"));
-		Assert.That(usageRequest.Headers.Authorization?.ToString(), Is.EqualTo("Bearer opaque-web-token"));
-	}
-
-	[Test]
-	public async Task Chatgpt_web_reports_expired_sessions_and_requires_a_cookie()
-	{
-		var emptySession = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, """{ "user": null }"""));
-		var provider = new ChatGptWebProvider(new FixedHttpClientFactory(emptySession), new ManualTimeProvider(_now));
-		var connection = Fixtures.Keyed(ChatGptWebProvider.ProviderId, "session=expired");
-
-		var expired = await provider.FetchUsageAsync(connection, CancellationToken.None);
-		Assert.That(expired.Failure, Is.EqualTo(FailureCategory.Authentication));
-		Assert.That(expired.FailureDetail, Is.EqualTo("chatgpt-web-session-required"));
-		Assert.That(emptySession.CallCount, Is.EqualTo(1));
-
-		var missing = await provider.FetchUsageAsync(Fixtures.Keyed(ChatGptWebProvider.ProviderId, null), CancellationToken.None);
-		Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Configuration));
-		Assert.That(missing.FailureDetail, Is.EqualTo("missing-session-cookie"));
-
-		var rejectedHandler = new StubHandler(request => request.RequestUri!.AbsolutePath == "/api/auth/session"
-			? StubHandler.Json(HttpStatusCode.OK, """{ "accessToken": "opaque" }""")
-			: StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
-		var rejected = await new ChatGptWebProvider(new FixedHttpClientFactory(rejectedHandler), new ManualTimeProvider(_now))
-			.FetchUsageAsync(connection, CancellationToken.None);
-		Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
-		Assert.That(rejected.FailureDetail, Is.EqualTo("chatgpt-web-session-required"));
-	}
-
-	[Test]
-	public void Chatgpt_web_account_selection_prefers_the_owner()
-	{
-		using var document = JsonDocument.Parse("""
-			{ "accounts": {
-			  "a": { "account": { "account_id": "member-id", "account_user_role": "member" } },
-			  "b": { "account": { "account_id": "owner-id", "account_user_role": "account-owner" } }
-			} }
-			""");
-		Assert.That(ChatGptWebProvider.SelectAccountId(document.RootElement), Is.EqualTo("owner-id"));
-
-		using var none = JsonDocument.Parse("""{ "accounts": {} }""");
-		Assert.That(ChatGptWebProvider.SelectAccountId(none.RootElement), Is.Null);
-	}
-
 	// ----- Static metric catalogue -----
 
 	[Test]
@@ -852,11 +660,7 @@ public sealed class LocalSignInAndSessionProviderTests
 		{
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(ClaudeCodeProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(ClaudeWebProvider.ProviderId, "sessionKey=x")).Select(metric => metric.Id),
-				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(CodexProvider.ProviderId, null)).Select(metric => metric.Id),
-				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(ChatGptWebProvider.ProviderId, "session=x")).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(GeminiCliProvider.ProviderId, null)), Is.Empty);
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(AntigravityProvider.ProviderId, null)).Select(metric => metric.Id),
@@ -935,66 +739,7 @@ public sealed class LocalSignInAndSessionProviderTests
 	}
 
 	[Test]
-	public async Task Session_cookie_provider_accepts_a_curl_paste_and_saves_only_the_cookie_as_a_secret()
-	{
-		var handler = new StubHandler(request => request.RequestUri!.AbsolutePath switch
-		{
-			"/api/organizations" => StubHandler.Json(HttpStatusCode.OK, """[ { "uuid": "org-1", "capabilities": ["chat"] } ]"""),
-			"/api/organizations/org-1/usage" => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var flow = CreateFlow(handler);
-		var picker = await ChooseProviderAsync(flow, ClaudeWebProvider.ProviderId);
-		var secretField = picker.NextStep!.Fields.Single(field => field.Name == ConnectionKeys.ApiKey);
-		Assert.That(LocalizedTexts.Resolve(secretField.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Label())));
-
-		var complete = await SubmitAsync(
-			flow,
-			UsageConfigFlow.AccountStep,
-			("name", "Claude web"),
-			(ConnectionKeys.ApiKey, "curl 'https://claude.ai/api/organizations' -H 'cookie: sessionKey=abc; cf=1' -H 'accept: application/json'"),
-			("consent", true));
-
-		Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
-		Assert.That(complete.Values![ConnectionKeys.ApiKey].IsSecret, Is.True);
-		Assert.That(complete.Values[ConnectionKeys.ApiKey].Value, Is.EqualTo("sessionKey=abc; cf=1"));
-		Assert.That(complete.Values.Values.Any(value => value.Value?.Contains("curl", StringComparison.OrdinalIgnoreCase) == true), Is.False, "the raw cURL paste is never stored");
-		Assert.That(handler.CallCount, Is.EqualTo(2));
-	}
-
-	[Test]
-	public async Task Session_cookie_provider_validates_required_invalid_rejected_and_masked_cookies()
-	{
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
-		var flow = CreateFlow(handler);
-		await ChooseProviderAsync(flow, ClaudeWebProvider.ProviderId);
-
-		var missing = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "   "), ("consent", true));
-		Assert.That(missing.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
-
-		var invalid = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "a=1\r\nX-Evil: 1"), ("consent", true));
-		Assert.That(invalid.FieldErrors, Does.ContainKey(ConnectionKeys.ApiKey));
-		Assert.That(handler.CallCount, Is.EqualTo(0));
-
-		var rejected = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "sessionKey=expired"), ("consent", true));
-		Assert.That(rejected.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
-		Assert.That(LocalizedTexts.Resolve(rejected.FieldErrors![ConnectionKeys.ApiKey]), Does.Contain("rejected this session"));
-		Assert.That(handler.CallCount, Is.EqualTo(1));
-
-		var masked = await SubmitAsync(
-			flow,
-			UsageConfigFlow.AccountStep,
-			("name", "Renamed"),
-			(ConnectionKeys.ApiKey, "$masked"),
-			("consent", true),
-			(ConnectionKeys.RefreshSeconds, 120d));
-		Assert.That(masked.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
-		Assert.That(masked.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
-		Assert.That(handler.CallCount, Is.EqualTo(1), "an untouched masked cookie is not re-validated");
-	}
-
-	[Test]
-	public async Task Reusing_a_local_or_session_sign_in_requires_explicit_consent_before_reading_anything()
+	public async Task Reusing_a_local_cli_sign_in_requires_explicit_consent_before_reading_anything()
 	{
 		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
 		var flow = CreateFlow(handler);
@@ -1010,14 +755,6 @@ public sealed class LocalSignInAndSessionProviderTests
 			Assert.That(withoutConsent.FieldErrors, Does.ContainKey("consent"));
 			Assert.That(handler.CallCount, Is.EqualTo(0), "nothing is read before the user confirms");
 		});
-
-		var webFlow = CreateFlow(handler);
-		var webPicker = await ChooseProviderAsync(webFlow, ClaudeWebProvider.ProviderId);
-		Assert.That(webPicker.NextStep!.Fields.Select(field => field.Name), Is.EquivalentTo(new[] { "name", ConnectionKeys.ApiKey, "consent" }));
-		var webWithoutConsent = await SubmitAsync(webFlow, UsageConfigFlow.AccountStep, ("name", "Claude web"), (ConnectionKeys.ApiKey, "sessionKey=abc"));
-		Assert.That(webWithoutConsent.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
-		Assert.That(webWithoutConsent.FieldErrors, Does.ContainKey("consent"));
-		Assert.That(handler.CallCount, Is.EqualTo(0), "the cookie is not used before the user confirms");
 	}
 
 	private sealed class StubContext : IConfigFlowContext

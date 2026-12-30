@@ -1,21 +1,25 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
+using MacroDeck.Localization;
 
 namespace ItaiMarom.AiUsagePlugin.Providers;
 
 /// <summary>
-/// Cursor, experimental browser-session provider: uses the cursor.com session cookie the user copied from
-/// their signed-in browser (stored only in Macro Deck's encrypted secret field) to read the same usage
-/// summary the Cursor dashboard calls. No API key is needed. The endpoint is unofficial, the session expires
-/// and the dashboard API may change without notice.
+/// Cursor, experimental API-key adapter: reads the official Cursor Admin API team spending report with a
+/// Team API key the user enters in the encrypted API key field (Basic auth). Each team member's
+/// provider-supplied total spend and usage-based premium requests for the current billing cycle is shown
+/// as its own metric; nothing is summed across members and no browser session cookie is used.
 /// </summary>
 internal sealed class CursorProvider : IUsageProvider
 {
 	public const string ProviderId = "cursor";
 
-	public const string UsageUrl = "https://cursor.com/api/usage-summary";
+	public const string ApiBase = "https://api.cursor.com";
 
-	public const string SessionCookieName = "WorkosCursorSessionToken";
+	public const int MaxPages = 10;
 
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly TimeProvider _time;
@@ -32,132 +36,178 @@ internal sealed class CursorProvider : IUsageProvider
 		ProviderConnection connection,
 		CancellationToken cancellationToken)
 	{
-		if (connection.Secret(ConnectionKeys.ApiKey) is not { } raw || !SessionCookie.TryNormalize(raw, out var normalized))
+		if (connection.Secret(ConnectionKeys.ApiKey) is not { } key)
 		{
-			return ProviderUsageResult.Failed(FailureCategory.Configuration, "missing-session-cookie");
+			return ProviderUsageResult.Failed(FailureCategory.Configuration, "missing-api-key");
 		}
 
-		var cookie = NormalizeCookie(normalized);
-		using var request = ProviderHttp.JsonRequest(HttpMethod.Get, new Uri(UsageUrl));
-		SessionCookie.Apply(request, cookie);
-		request.Headers.TryAddWithoutValidation("Origin", "https://cursor.com");
-		request.Headers.TryAddWithoutValidation("Referer", "https://cursor.com/dashboard/usage");
-		using var response = await ProviderHttp
-			.SendJsonAsync(_httpClientFactory.CreateClient(HttpClientNames.Provider), request, _time, false, cancellationToken)
-			.ConfigureAwait(false);
-
-		if (!response.Succeeded)
-		{
-			return response.Failure == FailureCategory.Authentication
-				? ProviderUsageResult.Failed(FailureCategory.Authentication, "cursor-session-required")
-				: ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter);
-		}
-
-		return ParseUsage(response.Json!.RootElement);
-	}
-
-	/// <summary>Accepts a full Cookie header, the named cookie, or the bare WorkosCursorSessionToken value.</summary>
-	internal static string NormalizeCookie(string cookie)
-	{
-		if (cookie.Contains(SessionCookieName + "=", StringComparison.OrdinalIgnoreCase) ||
-			cookie.Contains('=') ||
-			cookie.Contains(';'))
-		{
-			return cookie;
-		}
-
-		return cookie.StartsWith("user_", StringComparison.Ordinal) ||
-			cookie.Contains("::", StringComparison.Ordinal) ||
-			cookie.Contains("%3A%3A", StringComparison.OrdinalIgnoreCase)
-			? SessionCookieName + "=" + cookie
-			: cookie;
-	}
-
-	internal static ProviderUsageResult ParseUsage(JsonElement root)
-	{
-		if (root.ValueKind != JsonValueKind.Object)
-		{
-			return ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "missing-usage");
-		}
-
-		var inventory = new List<InventoryItem>();
-		string? membershipType = null;
-		if (root.TryGetProperty("membershipType", out var membershipElement) &&
-			membershipElement.ValueKind == JsonValueKind.String &&
-			membershipElement.GetString() is { Length: > 0 } membership)
-		{
-			membershipType = membership;
-			inventory.Add(new InventoryItem(LocalizedTexts.Resolve(Strings.Inventory.Plan()), membership));
-		}
-
-		var plan = default(JsonElement?);
-		if (root.TryGetProperty("individualUsage", out var individual) &&
-			individual.ValueKind == JsonValueKind.Object &&
-			individual.TryGetProperty("plan", out var individualPlan) &&
-			individualPlan.ValueKind == JsonValueKind.Object)
-		{
-			plan = individualPlan;
-		}
-		else if (root.TryGetProperty("planUsage", out var currentPlan) && currentPlan.ValueKind == JsonValueKind.Object)
-		{
-			plan = currentPlan;
-		}
-
-		DateTimeOffset? resetsAt = null;
-		if (root.TryGetProperty("billingCycleEnd", out var cycleEnd))
-		{
-			resetsAt = ProviderHttp.ReadTimestamp(cycleEnd);
-		}
-
+		var client = _httpClientFactory.CreateClient(HttpClientNames.Provider);
 		var metrics = new List<MetricSnapshot>();
-		var scope = LocalizedTexts.Resolve(Strings.Providers.Common.ScopeAccount());
-		var window = LocalizedTexts.Resolve(Strings.Providers.Common.WindowBillingPeriod());
-		if (plan is { } planObject)
-		{
-			AddPercent(metrics, planObject, "totalPercentUsed", "total", LocalizedTexts.Resolve(Strings.Providers.Cursor.TotalUsage()), resetsAt, window, scope);
-			AddPercent(metrics, planObject, "autoPercentUsed", "auto", LocalizedTexts.Resolve(Strings.Providers.Cursor.AutoUsage()), resetsAt, window, scope);
-			AddPercent(metrics, planObject, "apiPercentUsed", "api", LocalizedTexts.Resolve(Strings.Providers.Cursor.ApiUsage()), resetsAt, window, scope);
-		}
+		var seenMembers = new HashSet<string>(StringComparer.Ordinal);
+		var seenSlugs = new HashSet<string>(StringComparer.Ordinal);
+		var page = 1;
+		var totalPages = 1;
 
-		var unlimited = root.TryGetProperty("isUnlimited", out var unlimitedElement) && unlimitedElement.ValueKind == JsonValueKind.True;
-		if (metrics.Count == 0 && !unlimited)
+		do
 		{
-			return ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "missing-usage");
-		}
+			using var request = CreateRequest(key, page);
+			using var response = await ProviderHttp
+				.SendJsonAsync(client, request, _time, true, cancellationToken)
+				.ConfigureAwait(false);
+			if (!response.Succeeded)
+			{
+				return ProviderUsageResult.Failed(response.Failure, response.Detail, response.RetryAfter);
+			}
 
-		return ProviderUsageResult.Success(metrics, inventory);
+			if (!TryAppendPage(response.Json!.RootElement, metrics, seenMembers, seenSlugs, out totalPages))
+			{
+				return ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "missing-team-spend");
+			}
+
+			page++;
+		}
+		while (page <= totalPages && page <= MaxPages);
+
+		return ProviderUsageResult.Success(metrics);
 	}
 
-	private static void AddPercent(
-		List<MetricSnapshot> metrics,
-		JsonElement plan,
-		string property,
-		string id,
-		string label,
-		DateTimeOffset? resetsAt,
-		string window,
-		string scope)
+	/// <summary>Parses the first page of a team spending response; exposed for contract tests.</summary>
+	internal static ProviderUsageResult ParseTeamSpend(JsonElement root)
 	{
-		if (!plan.TryGetProperty(property, out var element) ||
-			ProviderHttp.ReadDecimal(element) is not { } percent ||
-			percent < 0m)
+		var metrics = new List<MetricSnapshot>();
+		var seenMembers = new HashSet<string>(StringComparer.Ordinal);
+		var seenSlugs = new HashSet<string>(StringComparer.Ordinal);
+		return TryAppendPage(root, metrics, seenMembers, seenSlugs, out _)
+			? ProviderUsageResult.Success(metrics)
+			: ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "missing-team-spend");
+	}
+
+	private static bool TryAppendPage(
+		JsonElement root,
+		List<MetricSnapshot> metrics,
+		HashSet<string> seenMembers,
+		HashSet<string> seenSlugs,
+		out int totalPages)
+	{
+		totalPages = 1;
+		if (root.ValueKind != JsonValueKind.Object ||
+			!root.TryGetProperty("teamMemberSpend", out var members) ||
+			members.ValueKind != JsonValueKind.Array)
 		{
-			return;
+			return false;
 		}
 
-		metrics.Add(new MetricSnapshot
+		if (root.TryGetProperty("totalPages", out var pagesElement) &&
+			ProviderHttp.ReadLong(pagesElement) is { } pages &&
+			pages > 1)
 		{
-			Id = id,
-			Label = label,
-			Unit = "%",
-			PercentUsed = percent,
-			PercentIsSupplied = true,
-			Direction = MetricDirection.Used,
-			WindowLabel = window,
-			Period = MetricPeriod.Monthly,
-			ResetsAt = resetsAt,
-			Scope = scope,
-			LimitReached = percent >= 100m
-		});
+			totalPages = (int)Math.Min(pages, 1000);
+		}
+
+		var window = LocalizedTexts.Resolve(Strings.Providers.Common.WindowBillingPeriod());
+		var scope = LocalizedTexts.Resolve(Strings.Providers.Cursor.ScopeMember());
+		foreach (var member in members.EnumerateArray())
+		{
+			if (member.ValueKind != JsonValueKind.Object)
+			{
+				continue;
+			}
+
+			var name = ReadString(member, "name");
+			var email = ReadString(member, "email");
+			var userId = ReadString(member, "userId");
+			var display = name ?? email ?? userId;
+			var memberKey = userId ?? email ?? display;
+			if (display is null || memberKey is null || !seenMembers.Add(memberKey))
+			{
+				continue;
+			}
+
+			var slugBase = "member." + Slug(memberKey);
+			var slug = slugBase;
+			var suffix = 2;
+			while (!seenSlugs.Add(slug))
+			{
+				slug = slugBase + "-" + suffix++;
+			}
+
+			if (member.TryGetProperty("overallSpendCents", out var spendElement) &&
+				ProviderHttp.ReadDecimal(spendElement) is { } spendCents &&
+				spendCents >= 0m)
+			{
+				metrics.Add(new MetricSnapshot
+				{
+					Id = slug + ".spend",
+					Label = LocalizedTexts.Resolve(Strings.Providers.Cursor.MemberSpend(LocalizedText.FromLiteral(display))),
+					Value = spendCents / 100m,
+					Unit = "USD",
+					Currency = "USD",
+					Direction = MetricDirection.Used,
+					WindowLabel = window,
+					Scope = scope
+				});
+			}
+
+			if (member.TryGetProperty("fastPremiumRequests", out var premiumElement) &&
+				ProviderHttp.ReadDecimal(premiumElement) is { } premium &&
+				premium >= 0m)
+			{
+				metrics.Add(new MetricSnapshot
+				{
+					Id = slug + ".premium",
+					Label = LocalizedTexts.Resolve(Strings.Providers.Cursor.MemberPremiumRequests(LocalizedText.FromLiteral(display))),
+					Value = premium,
+					Unit = "requests",
+					Direction = MetricDirection.Used,
+					WindowLabel = window,
+					Scope = scope
+				});
+			}
+		}
+
+		return true;
+	}
+
+	private static HttpRequestMessage CreateRequest(string key, int page)
+	{
+		var request = ProviderHttp.JsonRequest(HttpMethod.Post, new Uri(ApiBase + "/teams/spend"));
+		request.Headers.Authorization = new AuthenticationHeaderValue(
+			"Basic",
+			Convert.ToBase64String(Encoding.UTF8.GetBytes(key + ":")));
+		request.Content = new StringContent(
+			"{\"page\":" + page.ToString(CultureInfo.InvariantCulture) + ",\"pageSize\":100}",
+			Encoding.UTF8,
+			"application/json");
+		return request;
+	}
+
+	private static string? ReadString(JsonElement parent, string property)
+	{
+		if (!parent.TryGetProperty(property, out var element) || element.ValueKind != JsonValueKind.String)
+		{
+			return null;
+		}
+
+		var value = element.GetString()?.Trim();
+		return string.IsNullOrEmpty(value) ? null : value;
+	}
+
+	private static string Slug(string text)
+	{
+		var builder = new StringBuilder(text.Length);
+		foreach (var c in text.ToLowerInvariant())
+		{
+			if (char.IsLetterOrDigit(c) && c < 128)
+			{
+				builder.Append(c);
+			}
+			else if (builder.Length > 0 && builder[^1] != '-')
+			{
+				builder.Append('-');
+			}
+		}
+
+		var result = builder.ToString().Trim('-');
+		return result.Length == 0 ? "member" : result[..Math.Min(result.Length, 44)];
 	}
 }

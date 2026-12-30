@@ -204,16 +204,6 @@ internal static class GenericRequest
 					Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + secret));
 				break;
 
-			case "cookie":
-				if (string.IsNullOrEmpty(secret))
-				{
-					error = "auth-incomplete";
-					return false;
-				}
-
-				credentialHeaders["Cookie"] = secret;
-				break;
-
 			default:
 				error = "auth-invalid";
 				return false;
@@ -275,7 +265,11 @@ internal static class GenericRequest
 
 		foreach (var pair in extraHeaders)
 		{
-			if (_ignoredExtractedHeaders.Contains(pair.Key) || !IsHeaderName(pair.Key))
+			// Cookie headers are never sent by the generic connector, including values left over from
+			// an older cURL import. Only API-key style credentials are supported.
+			if (_ignoredExtractedHeaders.Contains(pair.Key) ||
+				string.Equals(pair.Key, "Cookie", StringComparison.OrdinalIgnoreCase) ||
+				!IsHeaderName(pair.Key))
 			{
 				continue;
 			}

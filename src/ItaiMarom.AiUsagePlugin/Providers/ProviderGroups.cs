@@ -7,8 +7,8 @@ internal sealed record ProviderGroup(string Id, LocalizedText Name, LocalizedTex
 
 /// <summary>
 /// The first setup step lists providers, not adapters: each group collects the ways to sign in to one
-/// provider (API key, subscription/CLI sign-in, browser session cookie). Groups are UI-only; the stored
-/// <c>provider</c> value stays the adapter id so existing connections and snapshots keep working.
+/// provider (API key or local CLI sign-in). Groups are UI-only; the stored <c>provider</c> value stays
+/// the adapter id so existing connections and snapshots keep working.
 /// </summary>
 internal static class ProviderGroups
 {
@@ -47,15 +47,13 @@ internal static class ProviderGroups
 			Strings.ProviderGroups.Claude.Name(),
 			Strings.ProviderGroups.Claude.Description(),
 			AnthropicProvider.ProviderId,
-			ClaudeCodeProvider.ProviderId,
-			ClaudeWebProvider.ProviderId);
+			ClaudeCodeProvider.ProviderId);
 		Multi(
 			OpenAiId,
 			Strings.ProviderGroups.OpenAi.Name(),
 			Strings.ProviderGroups.OpenAi.Description(),
 			OpenAiProvider.ProviderId,
-			CodexProvider.ProviderId,
-			ChatGptWebProvider.ProviderId);
+			CodexProvider.ProviderId);
 		Multi(
 			GoogleGeminiId,
 			Strings.ProviderGroups.GoogleGemini.Name(),

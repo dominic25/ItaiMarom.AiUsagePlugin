@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Providers;
@@ -9,7 +9,7 @@ using NUnit.Framework;
 
 namespace ItaiMarom.AiUsagePlugin.Tests;
 
-/// <summary>Subscription-plan providers that need no AI API key: GitHub Copilot (gh sign-in) and Cursor (web session).</summary>
+/// <summary>Subscription-plan provider that needs no AI API key: GitHub Copilot (gh sign-in).</summary>
 [TestFixture]
 public sealed class SubscriptionProviderTests
 {
@@ -164,107 +164,10 @@ public sealed class SubscriptionProviderTests
 		});
 	}
 
-	// ----- Cursor -----
-
 	[Test]
-	public async Task Cursor_reads_the_usage_summary_with_the_session_cookie()
+	public void Copilot_declares_static_metrics()
 	{
-		const string body = """
-			{
-			  "billingCycleStart": "2026-12-01T00:00:00.000Z",
-			  "billingCycleEnd": "2027-01-01T00:00:00.000Z",
-			  "membershipType": "pro",
-			  "isUnlimited": false,
-			  "individualUsage": {
-			    "plan": { "used": 1234, "limit": 8000, "remaining": 6766, "autoPercentUsed": 0, "apiPercentUsed": 46.444, "totalPercentUsed": 15.48 }
-			  }
-			}
-			""";
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, body));
-		var provider = new CursorProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		var result = await provider.FetchUsageAsync(Fixtures.Keyed(CursorProvider.ProviderId, "user_abc%3A%3Ajwt-token"), CancellationToken.None);
-
-		Assert.That(result.Succeeded, Is.True, result.FailureDetail);
-		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
-		Assert.Multiple(() =>
-		{
-			Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "total", "auto", "api" }));
-			Assert.That(metrics["total"].PercentUsed, Is.EqualTo(15.48m));
-			Assert.That(metrics["total"].PercentIsSupplied, Is.True);
-			Assert.That(metrics["total"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.Cursor.TotalUsage())));
-			Assert.That(metrics["total"].WindowLabel, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.Common.WindowBillingPeriod())));
-			Assert.That(metrics["total"].ResetsAt, Is.EqualTo(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero)));
-			Assert.That(metrics["total"].LimitReached, Is.False);
-			Assert.That(metrics["auto"].PercentUsed, Is.EqualTo(0m), "a supplied zero is kept");
-			Assert.That(metrics["api"].PercentUsed, Is.EqualTo(46.444m));
-			Assert.That(result.Inventory.Single().Label, Is.EqualTo("pro"));
-		});
-
-		var request = handler.Requests.Single();
-		Assert.That(request.RequestUri!.AbsoluteUri, Is.EqualTo("https://cursor.com/api/usage-summary"));
-		Assert.That(request.Headers.GetValues("Cookie").Single(), Is.EqualTo("WorkosCursorSessionToken=user_abc%3A%3Ajwt-token"));
-		Assert.That(request.Headers.GetValues("Origin").Single(), Is.EqualTo("https://cursor.com"));
-	}
-
-	[Test]
-	public void Cursor_accepts_full_cookies_named_cookies_and_bare_tokens_and_parses_both_plan_shapes()
-	{
-		Assert.That(CursorProvider.NormalizeCookie("WorkosCursorSessionToken=abc; workos_id=1"), Is.EqualTo("WorkosCursorSessionToken=abc; workos_id=1"));
-		Assert.That(CursorProvider.NormalizeCookie("user_abc%3A%3Ajwt"), Is.EqualTo("WorkosCursorSessionToken=user_abc%3A%3Ajwt"));
-		Assert.That(CursorProvider.NormalizeCookie("user_abc::jwt"), Is.EqualTo("WorkosCursorSessionToken=user_abc::jwt"));
-		Assert.That(CursorProvider.NormalizeCookie("workos_id=1; foo=a::b"), Is.EqualTo("workos_id=1; foo=a::b"), "a full cookie header is never prefixed");
-
-		using var perPoolLimit = JsonDocument.Parse("""
-			{ "membershipType": "pro", "individualUsage": { "plan": { "autoPercentUsed": 100, "apiPercentUsed": 50, "totalPercentUsed": 60 } } }
-			""");
-		var perPool = CursorProvider.ParseUsage(perPoolLimit.RootElement).Metrics.ToDictionary(metric => metric.Id);
-		Assert.That(perPool["auto"].LimitReached, Is.True, "any supplied per-pool 100% marks that pool reached");
-		Assert.That(perPool["api"].LimitReached, Is.False);
-		Assert.That(perPool["total"].LimitReached, Is.False);
-
-		using var currentShape = JsonDocument.Parse("""
-			{ "membershipType": "pro", "billingCycleEnd": "2027-01-01T00:00:00Z", "planUsage": { "totalPercentUsed": 100, "apiPercentUsed": 72.5 } }
-			""");
-		var current = CursorProvider.ParseUsage(currentShape.RootElement);
-		var currentMetrics = current.Metrics.ToDictionary(metric => metric.Id);
-		Assert.That(currentMetrics.Keys, Is.EquivalentTo(new List<string> { "total", "api" }));
-		Assert.That(currentMetrics["total"].LimitReached, Is.True);
-		Assert.That(currentMetrics["api"].PercentUsed, Is.EqualTo(72.5m));
-
-		using var unlimited = JsonDocument.Parse("""{ "membershipType": "business", "isUnlimited": true }""");
-		Assert.That(CursorProvider.ParseUsage(unlimited.RootElement).Succeeded, Is.True);
-
-		using var bad = JsonDocument.Parse("""{ "foo": 1 }""");
-		var failure = CursorProvider.ParseUsage(bad.RootElement);
-		Assert.That(failure.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
-		Assert.That(failure.FailureDetail, Is.EqualTo("missing-usage"));
-	}
-
-	[Test]
-	public async Task Cursor_reports_missing_sessions_and_rejected_sessions()
-	{
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
-		var provider = new CursorProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		var missing = await provider.FetchUsageAsync(Fixtures.Keyed(CursorProvider.ProviderId, null), CancellationToken.None);
-		Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Configuration));
-		Assert.That(missing.FailureDetail, Is.EqualTo("missing-session-cookie"));
-
-		var rejected = await provider.FetchUsageAsync(Fixtures.Keyed(CursorProvider.ProviderId, "WorkosCursorSessionToken=expired"), CancellationToken.None);
-		Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
-		Assert.That(rejected.FailureDetail, Is.EqualTo("cursor-session-required"));
-	}
-
-	[Test]
-	public void New_subscription_providers_declare_static_metrics()
-	{
-		Assert.Multiple(() =>
-		{
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(GitHubCopilotProvider.ProviderId, null)).Select(metric => metric.Id),
-				Is.EqualTo(new List<string> { "premium_interactions", "chat", "completions" }));
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(CursorProvider.ProviderId, "WorkosCursorSessionToken=x")).Select(metric => metric.Id),
-				Is.EqualTo(new List<string> { "total", "auto", "api" }));
-		});
+		Assert.That(MetricCatalogue.Static(Fixtures.Keyed(GitHubCopilotProvider.ProviderId, null)).Select(metric => metric.Id),
+			Is.EqualTo(new List<string> { "premium_interactions", "chat", "completions" }));
 	}
 }

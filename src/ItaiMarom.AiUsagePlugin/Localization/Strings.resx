@@ -158,7 +158,7 @@
     <value>Generic HTTP/JSON</value>
   </data>
   <data name="Providers.Generic.Description" xml:space="preserve">
-    <value>Reads any provider's own usage endpoint or dashboard request and maps JSON fields to metrics. Supports bearer tokens, API keys, cookies, basic auth, custom headers and cURL-assisted setup.</value>
+    <value>Reads any provider's own usage endpoint and maps JSON fields to metrics. Supports bearer tokens, API keys, basic auth, custom headers and cURL-assisted setup. Cookie authentication is not supported.</value>
   </data>
   <data name="Providers.OpenRouter.Name" xml:space="preserve">
     <value>OpenRouter (experimental)</value>
@@ -250,17 +250,11 @@
   <data name="Providers.ClaudeCode.SignIn" xml:space="preserve">
     <value>Claude Code sign-in (Claude Pro/Max, no API key)</value>
   </data>
-  <data name="Providers.ClaudeWeb.SignIn" xml:space="preserve">
-    <value>Web session cookie (Claude Pro/Max, no API key)</value>
-  </data>
   <data name="Providers.OpenAi.SignIn" xml:space="preserve">
     <value>API key (organization Admin API)</value>
   </data>
   <data name="Providers.Codex.SignIn" xml:space="preserve">
     <value>Codex sign-in (ChatGPT Plus/Pro, no API key)</value>
-  </data>
-  <data name="Providers.ChatGptWeb.SignIn" xml:space="preserve">
-    <value>Web session cookie (ChatGPT Plus/Pro, no API key)</value>
   </data>
   <data name="Providers.GeminiCli.SignIn" xml:space="preserve">
     <value>Gemini CLI sign-in (no API key; needs Code Assist eligibility)</value>
@@ -346,18 +340,6 @@
   <data name="Providers.Antigravity.ThirdPartyWeekly" xml:space="preserve">
     <value>Third-party weekly remaining</value>
   </data>
-  <data name="Providers.ClaudeWeb.Name" xml:space="preserve">
-    <value>Claude web session (experimental)</value>
-  </data>
-  <data name="Providers.ClaudeWeb.Description" xml:space="preserve">
-    <value>Experimental: uses a claude.ai session cookie you paste from your signed-in browser (stored encrypted) to read the same organization usage endpoint the Claude web usage page calls. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is needed; the session expires after a few weeks. The endpoint is unofficial and may change without notice.</value>
-  </data>
-  <data name="Providers.ChatGptWeb.Name" xml:space="preserve">
-    <value>ChatGPT web session (experimental)</value>
-  </data>
-  <data name="Providers.ChatGptWeb.Description" xml:space="preserve">
-    <value>Experimental: uses a chatgpt.com session cookie you paste from your signed-in browser (stored encrypted) to read the same 5-hour and weekly usage windows the Codex CLI shows. No API key is needed; the session expires and the site may block non-browser requests with a bot challenge. The endpoints are unofficial and may change without notice.</value>
-  </data>
   <data name="Providers.GitHubCopilot.Name" xml:space="preserve">
     <value>GitHub Copilot (experimental)</value>
   </data>
@@ -380,16 +362,16 @@
     <value>Cursor (experimental)</value>
   </data>
   <data name="Providers.Cursor.Description" xml:space="preserve">
-    <value>Experimental: uses a cursor.com session cookie you paste from your signed-in browser (stored encrypted) to read the same usage summary the Cursor dashboard calls. Shows the supplied total, auto-model and API-model usage percentages and the billing-cycle reset. No API key is needed; the session expires and the dashboard endpoint is unofficial and may change without notice.</value>
+    <value>Experimental: reads the official Cursor Admin API team spending report with a Team API key you enter (Basic auth). Shows each team member's supplied total spend and usage-based premium requests for the current billing cycle. Requires a Cursor Team API key with usage read access; built from the published Cursor Admin API and not yet live-verified by the publisher.</value>
   </data>
-  <data name="Providers.Cursor.TotalUsage" xml:space="preserve">
-    <value>Total usage</value>
+  <data name="Providers.Cursor.MemberSpend" xml:space="preserve">
+    <value>{member} spend</value>
   </data>
-  <data name="Providers.Cursor.AutoUsage" xml:space="preserve">
-    <value>Auto model usage</value>
+  <data name="Providers.Cursor.MemberPremiumRequests" xml:space="preserve">
+    <value>{member} premium requests</value>
   </data>
-  <data name="Providers.Cursor.ApiUsage" xml:space="preserve">
-    <value>API model usage</value>
+  <data name="Providers.Cursor.ScopeMember" xml:space="preserve">
+    <value>Team member</value>
   </data>
   <data name="Providers.Mistral.Name" xml:space="preserve">
     <value>Mistral AI (experimental)</value>
@@ -1244,7 +1226,7 @@
     <value>I agree to use my existing sign-in for read-only usage</value>
   </data>
   <data name="Setup.Consent.Description" xml:space="preserve">
-    <value>Required. The plugin uses the sign-in this provider already has on this computer (or the session cookie you paste) only to read your own usage from the provider's own endpoint. It never sends it anywhere else, never writes or logs it and never changes your provider account.</value>
+    <value>Required. The plugin uses the sign-in this provider's CLI already has on this computer only to read your own usage from the provider's own endpoint. It never sends it anywhere else, never writes or logs it and never changes your provider account.</value>
   </data>
   <data name="Setup.Consent.Required" xml:space="preserve">
     <value>Confirm that the plugin may use your existing sign-in to read your usage.</value>
@@ -1253,13 +1235,13 @@
     <value>Claude (Anthropic)</value>
   </data>
   <data name="ProviderGroups.Claude.Description" xml:space="preserve">
-    <value>Claude Pro/Max subscription usage without an API key (Claude Code sign-in or browser session), or an Anthropic Console API organization with an API key.</value>
+    <value>Claude Pro/Max subscription usage without an API key (Claude Code sign-in), or an Anthropic Console API organization with an API key.</value>
   </data>
   <data name="ProviderGroups.OpenAi.Name" xml:space="preserve">
     <value>OpenAI / ChatGPT</value>
   </data>
   <data name="ProviderGroups.OpenAi.Description" xml:space="preserve">
-    <value>OpenAI organization API usage with an Admin API key, or ChatGPT Plus/Pro usage without a key (Codex sign-in or browser session).</value>
+    <value>OpenAI organization API usage with an Admin API key, or ChatGPT Plus/Pro usage without a key (Codex sign-in).</value>
   </data>
   <data name="ProviderGroups.GoogleGemini.Name" xml:space="preserve">
     <value>Google Gemini</value>
@@ -1280,7 +1262,7 @@
     <value>Z.AI international (api.z.ai) or BigModel China (open.bigmodel.cn) coding-plan quota, each with its own API key.</value>
   </data>
   <data name="Setup.Provider.Description" xml:space="preserve">
-    <value>Choose the provider first; on the next step choose how to sign in (API key, subscription or local CLI sign-in, or browser session cookie). OpenCode Go is live-tested and the generic HTTP/JSON connector is tested against a local mock server. Every other provider and sign-in method is marked experimental and built from provider documentation or observed requests.</value>
+    <value>Choose the provider first; on the next step choose how to sign in (API key or local CLI sign-in). OpenCode Go is live-tested and the generic HTTP/JSON connector is tested against a local mock server. Every other provider and sign-in method is marked experimental and built from provider documentation, provider CLI output or observed requests.</value>
   </data>
   <data name="Setup.SignIn.Description" xml:space="preserve">
     <value>How should {provider} read your usage? Pick a sign-in method; experimental methods are built from provider documentation or observed requests and not yet live-verified.</value>
@@ -1314,27 +1296,6 @@
   </data>
   <data name="Setup.Refresh.Range" xml:space="preserve">
     <value>Enter a number between {min} and {max} seconds.</value>
-  </data>
-  <data name="Setup.SessionCookie.Description" xml:space="preserve">
-    <value>Paste the Cookie header value from your signed-in browser session, or a Copy as cURL request from the provider's own dashboard. Stored encrypted by Macro Deck and only sent to the provider when usage is read; the raw cURL paste is never stored or logged.</value>
-  </data>
-  <data name="Setup.SessionCookie.Instructions" xml:space="preserve">
-    <value>Why: this provider has no API key or public usage API for plan usage, so the plugin calls the same read-only usage endpoint your signed-in dashboard uses. Open the provider dashboard with the link below and sign in. In your browser's developer tools open Network, reload the page and pick the request that loads usage; copy its Cookie request header, or right-click the request and choose Copy as cURL, then paste it here. The cookie is kept only in Macro Deck's encrypted secret field, sent only to this provider and never logged; the raw cURL paste is never stored. The plugin tests the session with one read-only request before saving.</value>
-  </data>
-  <data name="Setup.SessionCookie.Invalid" xml:space="preserve">
-    <value>That is not a usable session cookie. Paste the Cookie header value or a cURL command copied from the provider's dashboard.</value>
-  </data>
-  <data name="Setup.SessionCookie.OpenDashboard" xml:space="preserve">
-    <value>Open the provider dashboard in your browser</value>
-  </data>
-  <data name="Setup.SessionCookie.Label" xml:space="preserve">
-    <value>Session cookie</value>
-  </data>
-  <data name="Setup.SessionCookie.Rejected" xml:space="preserve">
-    <value>The provider rejected this session: {reason}</value>
-  </data>
-  <data name="Setup.SessionCookie.Required" xml:space="preserve">
-    <value>Paste the session cookie.</value>
   </data>
   <data name="Setup.UnknownStep" xml:space="preserve">
     <value>Unknown setup step.</value>

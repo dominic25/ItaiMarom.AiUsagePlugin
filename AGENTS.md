@@ -22,12 +22,11 @@ src/ItaiMarom.AiUsagePlugin/
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
                              Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Claude Code,
-                             Codex, Gemini CLI, Antigravity CLI, GitHub Copilot), browser-session
-                             adapters (Claude web, ChatGPT web, Cursor), SessionCookie/LocalSignIn
-                             helpers, Statuspage status feed
+                             Codex, Gemini CLI, Antigravity CLI, GitHub Copilot), LocalSignIn helper,
+                             API-key Cursor adapter, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
-                             session cookie / local sign-in), generic import/preview flow
+                             local CLI sign-in), generic import/preview flow
   Widgets/                   AI Usage Hub Metric (ring/bar) and Overview (rows/rings) views, configuration and session adapter
   Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
@@ -69,11 +68,11 @@ Report which version of the guidelines was checked (the `X-Creator-Guidelines-Ve
 whether each point holds.
 
 Creator Guidelines §8 allows credentials to be collected only with a legitimate and clearly
-communicated purpose and only the access actually needed. The plugin's local CLI sign-ins and pasted
-browser session cookies rest on that basis: they are opt-in per connection, gated by the `consent`
-checkbox on the setup step before any credential is read, limited to read-only calls to the provider's
-own usage endpoint, and explained in `PRIVACY.md` ("Why existing sign-ins are used (legitimate
-purpose)") plus the `Why:` instructions in setup. Any change touching those flows must keep the
+communicated purpose and only the access actually needed. The plugin's local CLI sign-ins rest on that
+basis: they are opt-in per connection, gated by the `consent` checkbox on the setup step before any
+credential is read, limited to read-only calls to the provider's own usage endpoint, and explained in
+`PRIVACY.md` ("Why existing sign-ins are used (legitimate purpose)") plus the `Why:` instructions in
+setup. Browser session cookies are not used at all. Any change touching those flows must keep the
 consent gate, the purpose text and the privacy section in sync; do not weaken them without checking
 the current guidelines again.
 
@@ -115,8 +114,8 @@ the current guidelines again.
     `..._text`, `..._reset`, `..._status` with `_2`, `_3` suffixes for collisions. Both the definition
     ids and the names can be stored in user profiles and templates.
   - Modal/dialog view ids: `hub`, `quick-links`, `history-export`; page id `hub`.
-  - Config entry keys: `providerGroup`, `provider`, `refreshSeconds`, `apiKey` (an API key, or for the
-    browser-session providers the pasted session cookie); generic keys in `GenericKeys`
+  - Config entry keys: `providerGroup`, `provider`, `refreshSeconds`, `apiKey` (an API key); generic
+    keys in `GenericKeys`
     (`url`, `method`, `auth`, `headerName`, `queryParam`, `username`, `allowInsecureHttp`,
     `headersJson`, `body`, `mappingJson`, `metricId`.., `moreMetricsJson`, `modelsJson`, `linksJson`,
     `statusFeedUrl`; secrets `secret`, `extraSecretHeaders`, `extraQueryParams`).
@@ -142,12 +141,11 @@ the current guidelines again.
   snapshot is stale or failed. No other burn rate, pace or runway is estimated.
 - Never infer plan allowances from tier names or pricing, never read conversation logs or browser
   cookie databases, never count tokens, never convert currency, never make inference requests. Local
-  CLI credential/state files may be read only for a local sign-in connection and only read-only; a
-  pasted browser session cookie is a credential the user chose to provide. This reuse is allowed only
-  under Creator Guidelines §8's legitimate-and-clearly-communicated-purpose standard: opt-in per
-  connection, an explicit `consent` checkbox on the setup step before anything is read, and purpose,
-  scope and safeguards documented in `PRIVACY.md` ("Why existing sign-ins are used") and the setup
-  instructions.
+  CLI credential/state files may be read only for a local CLI sign-in connection and only read-only;
+  browser session cookies are never requested or read. Local CLI reuse is allowed only under Creator
+  Guidelines §8's legitimate-and-clearly-communicated-purpose standard: opt-in per connection, an
+  explicit `consent` checkbox on the setup step before anything is read, and purpose, scope and
+  safeguards documented in `PRIVACY.md` ("Why existing sign-ins are used") and the setup instructions.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
 - A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
   successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
@@ -161,8 +159,8 @@ the current guidelines again.
 ## Provider rules
 
 - Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
-  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code and Codex 5-hour/weekly, Copilot/Cursor/
-  Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
+  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code and Codex 5-hour/weekly, Copilot/Mistral
+  monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
   Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
   graph then shows no line for that metric and reports "No reset window to graph".
 - Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
@@ -180,13 +178,14 @@ the current guidelines again.
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
   Groq, Z.AI, Z.AI BigModel China, Claude Code sign-in, Codex sign-in, Gemini CLI sign-in, Antigravity
-  CLI, Claude web session, ChatGPT web session, GitHub Copilot and Cursor are **experimental**: labelled
-  in descriptor names, descriptions and README, built from published API docs, provider CLI tooling or
-  observed requests (and, for Z.AI / the local adapters, the usage endpoints those tools call), and must
-  not be advertised as live-verified until someone records a live test. Two adapters have a publisher
-  live check with the publisher's real local setup on 2026-12-28, recorded in VERIFICATION.md: Antigravity CLI
-  (`agy`, Gemini weekly remaining bucket) and GitHub Copilot (`gh` CLI token, plan `individual`, chat
-  and completions remaining quotas). Both stay labelled experimental until verified across plans.
+  CLI, GitHub Copilot and Cursor are **experimental**: labelled in descriptor names, descriptions and
+  README, built from published API docs, provider CLI tooling or observed requests (and, for Z.AI /
+  the local adapters, the usage endpoints those tools call), and must not be advertised as live-verified
+  until someone records a live test. Two adapters have a publisher live check with the publisher's real
+  local setup on 2026-12-28, recorded in VERIFICATION.md: Antigravity CLI (`agy`, Gemini weekly
+  remaining bucket) and GitHub Copilot (`gh` CLI token, plan `individual`, chat and completions
+  remaining quotas). Both stay labelled experimental until verified across plans. 23 adapters in total:
+  2 tested and 21 experimental.
 - Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) are
   `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
   flow validates by running one read-only fetch. The account step requires the `consent` checkbox
@@ -205,19 +204,9 @@ the current guidelines again.
   `CLAUDE_CONFIG_DIR` is set, Claude Code reads only that credential folder; the macOS Keychain
   fallback applies only when it is unset. When the Claude Code refresh token is rejected/expired, or
   no token exists, it reports sign-in required.
-- Browser-session providers (Claude web, ChatGPT web, Cursor) are
-  `ProviderCredentialKind.SessionCookie`: the normalized Cookie header value is stored only in the
-  encrypted `apiKey` secret field (no new config key), a pasted cURL is parsed in memory by
-  `CurlImportParser.TryExtractCookie` and only the cookie is kept, and `SessionCookie.TryNormalize`
-  rejects control characters and oversized values. The account step requires the `consent` checkbox
-  (`Setup.Consent.*`) before the cookie is used for validation, and the instructions start with a
-  `Why:` explanation. They send the cookie only to the provider's fixed
-  host (claude.ai / chatgpt.com / cursor.com), never write rotated cookies back, and keep ChatGPT web
-  session tokens in memory only. Claude web picks one organization from `/api/organizations`
-  (preferring a paid-plan capability, never summing organizations); ChatGPT web derives the account id
-  from the session token JWT claims or the accounts/check endpoint; Cursor prefixes a bare
-  `WorkosCursorSessionToken` value with the cookie name and reads `/api/usage-summary` supplied
-  percentages only.
+- There is no browser-session sign-in: Claude web and ChatGPT web adapters were removed, and no adapter
+  or helper may ask for, parse or send a browser session cookie. Cursor uses only its official Admin
+  API with a Team API key the user enters.
 - Every built-in descriptor must have a fixture scenario in
   `ProviderContractHarnessTests.cs` (runs config entry → `UsageService` → registry → snapshot with no
   network/account) and a row in [VERIFICATION.md](VERIFICATION.md). Adding or changing a provider means
@@ -226,12 +215,14 @@ the current guidelines again.
   never justify removing the experimental label — only a recorded live result does.
 - Provider adapters never sum buckets, invent totals or convert currency. Gemini CLI and Antigravity
   report quota buckets as supplied `remaining` percentages (fraction × 100) and never invert them into
-  used percentages; Claude Code / Claude web report the supplied usage percentages for the 5-hour,
-  weekly and scoped weekly windows; Codex / ChatGPT web report the supplied 5-hour, weekly and extra
-  rate-limit windows; GitHub Copilot shows the supplied remaining counts (or `percent_remaining` when
-  no counts exist) for pools with `has_quota` not false and skips unlimited pools, never converting
-  `percent_remaining` into a used percentage; Cursor shows only the supplied `totalPercentUsed`,
-  `autoPercentUsed` and `apiPercentUsed` values. OpenAI reads single supplied
+  used percentages; Claude Code reports the supplied usage percentages for the 5-hour, weekly and
+  scoped weekly windows; Codex reports the supplied 5-hour, weekly and extra rate-limit windows;
+  GitHub Copilot shows the supplied remaining counts (or `percent_remaining` when no counts exist) for
+  pools with `has_quota` not false and skips unlimited pools, never converting `percent_remaining` into
+  a used percentage; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
+  user enters (Basic auth) and follows the reported pages up to `MaxPages`; each team member's supplied
+  `overallSpendCents` (normalized exactly from cents to USD) and `fastPremiumRequests` are separate
+  metrics, never summed across members, with no invented percentage. OpenAI reads single supplied
   daily cost buckets (today and yesterday) and today's completions usage bucket, and omits a bucket
   with more than one result instead of adding results; it shows no monthly total. Anthropic uses the
   Analytics API without `group_by`/`time_bucket_width` so the provider returns one aggregate
@@ -250,10 +241,9 @@ the current guidelines again.
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
   OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). The local and
-  session adapters of a vendor inherit that vendor's verified feed (Claude Code / Claude web use the
-  Anthropic feed; Codex / ChatGPT web use the OpenAI feed; GitHub Copilot uses the GitHub feed). Other
-  providers stay Unknown unless the generic connector's explicit `statusFeedUrl` is set; never probe
-  unverified status hosts.
+  local CLI adapters of a vendor inherit that vendor's verified feed (Claude Code uses the Anthropic
+  feed; Codex uses the OpenAI feed; GitHub Copilot uses the GitHub feed). Other providers stay Unknown
+  unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
   controls are offered while no verified management API exists.
@@ -275,7 +265,9 @@ the current guidelines again.
 - Generic connector: HTTPS only, except HTTP for loopback or with explicit `allowInsecureHttp`; URLs
   with user info are rejected; plain `headersJson` must not contain credential header names; secrets
   live only in secret fields (`secret`, `extraSecretHeaders`, `extraQueryParams`); POST bodies are
-  capped at 64 KiB. A cURL paste is parsed in memory only and never stored or logged.
+  capped at 64 KiB. Cookie authentication is not offered; a cURL paste is parsed in memory only and
+  never stored or logged, cookie headers and cookie flags are ignored, and a legacy
+  `extraSecretHeaders` entry named `Cookie` is never sent.
 - Do not log credentials, request bodies, response bodies or URLs carrying query secrets. Log messages
   and exception messages stay English literals.
 
@@ -393,8 +385,8 @@ macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimar
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider
 fixtures are recorded response shapes. `ProviderContractHarnessTests` must keep passing for every
-descriptor. Do not claim a live provider check was done unless it was done with a real key, CLI sign-in
-or session cookie entered/held by the publisher, and record it in [VERIFICATION.md](VERIFICATION.md)
+descriptor. Do not claim a live provider check was done unless it was done with a real API key or a
+real local CLI sign-in held by the publisher, and record it in [VERIFICATION.md](VERIFICATION.md)
 with the date and the observed result.
 
 ## Workflow

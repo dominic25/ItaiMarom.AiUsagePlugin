@@ -11,10 +11,10 @@ namespace ItaiMarom.AiUsagePlugin.ConfigFlow;
 
 /// <summary>
 /// Adds or edits one connection. The first step picks the provider (brand/service); the next step picks
-/// how to sign in to it when the provider offers several methods (API key, subscription/CLI sign-in,
-/// browser session cookie), and single-method providers go straight to their form. The account step
-/// validates the credential or local sign-in with one read-only usage call before saving; the generic
-/// connector walks through an optional cURL import, the request, the JSON mapping and a live preview.
+/// how to sign in to it when the provider offers several methods (API key, subscription/CLI sign-in),
+/// and single-method providers go straight to their form. The account step validates the credential or
+/// local CLI sign-in with one read-only usage call before saving; the generic connector walks through
+/// an optional cURL import, the request, the JSON mapping and a live preview.
 /// Editing relies on the host prefilling fields by their stored key names, so the chosen provider group
 /// is stored as a plain setting too.
 /// </summary>
@@ -170,10 +170,10 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			return FieldError(AccountStepDefinition(descriptor), RefreshKey, Strings.Setup.Refresh.Range(Literal(FlowInput.Invariant(descriptor.MinimumRefreshSeconds)), Literal("86400")));
 		}
 
-		// Local CLI sign-ins and pasted session cookies reuse a sign-in the user already has with the
-		// provider. Creator Guidelines §8 requires a legitimate, clearly communicated purpose, so the
-		// user has to explicitly confirm it before the plugin reads anything.
-		if (descriptor.Credential is ProviderCredentialKind.LocalSignIn or ProviderCredentialKind.SessionCookie &&
+		// Local CLI sign-ins reuse a sign-in the user already has with the provider. Creator Guidelines
+		// §8 requires a legitimate, clearly communicated purpose, so the user has to explicitly confirm
+		// it before the plugin reads anything.
+		if (descriptor.Credential == ProviderCredentialKind.LocalSignIn &&
 			!FlowInput.Bool(input, ConsentField, fallback: false))
 		{
 			return FieldError(AccountStepDefinition(descriptor), ConsentField, Strings.Setup.Consent.Required());
@@ -207,33 +207,10 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		}
 
 		var masked = rawSecret == Masked;
-		string? secret;
-		if (descriptor.Credential == ProviderCredentialKind.SessionCookie)
+		var secret = masked ? null : rawSecret?.Trim();
+		if (!masked && string.IsNullOrEmpty(secret))
 		{
-			if (masked)
-			{
-				secret = null;
-			}
-			else if (string.IsNullOrWhiteSpace(rawSecret))
-			{
-				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.SessionCookie.Required());
-			}
-			else if (!SessionCookie.TryNormalize(rawSecret, out var normalized))
-			{
-				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.SessionCookie.Invalid());
-			}
-			else
-			{
-				secret = normalized;
-			}
-		}
-		else
-		{
-			secret = masked ? null : rawSecret?.Trim();
-			if (!masked && string.IsNullOrEmpty(secret))
-			{
-				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Required());
-			}
+			return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Required());
 		}
 
 		if (secret is not null)
@@ -250,10 +227,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			if (!result.Succeeded && !result.Failure.IsTransient())
 			{
 				var reason = DescribeFailure(result.Failure, result.FailureDetail);
-				var message = descriptor.Credential == ProviderCredentialKind.SessionCookie
-					? Strings.Setup.SessionCookie.Rejected(Literal(reason))
-					: Strings.Setup.ApiKey.Rejected(Literal(reason));
-				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, message);
+				return FieldError(AccountStepDefinition(descriptor), ApiKeyField, Strings.Setup.ApiKey.Rejected(Literal(reason)));
 			}
 
 			values[ApiKeyField] = ConfigFlowValue.Secret(secret);
@@ -786,10 +760,6 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		ActionParameter[] credentialFields = descriptor.Credential switch
 		{
 			ProviderCredentialKind.LocalSignIn => [],
-			ProviderCredentialKind.SessionCookie =>
-			[
-				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.SessionCookie.Label(), description: Strings.Setup.SessionCookie.Description())
-			],
 			_ =>
 			[
 				ActionParameter.Secret(ApiKeyField, label: Strings.Setup.ApiKey.Label(), description: Strings.Setup.ApiKey.Description())
@@ -797,27 +767,12 @@ internal sealed class UsageConfigFlow : IConfigFlow
 		};
 
 		var instructions = new List<ConfigFlowInstruction>();
-		switch (descriptor.Credential)
+		if (descriptor.Credential == ProviderCredentialKind.LocalSignIn)
 		{
-			case ProviderCredentialKind.LocalSignIn:
-				instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.LocalSignIn.Instructions())) });
-				break;
-			case ProviderCredentialKind.SessionCookie:
-				instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.Instructions())) });
-				break;
+			instructions.Add(new ConfigFlowInstruction { Text = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.LocalSignIn.Instructions())) });
 		}
 
 		var links = new List<ConfigFlowLink>();
-		if (descriptor.Credential == ProviderCredentialKind.SessionCookie &&
-			(descriptor.UsageDashboardUrl ?? descriptor.ConsoleUrl) is { Length: > 0 } dashboardUrl)
-		{
-			links.Add(new ConfigFlowLink
-			{
-				Label = LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Setup.SessionCookie.OpenDashboard())),
-				Url = dashboardUrl
-			});
-		}
-
 		if (descriptor.Experimental)
 		{
 			instructions.AddRange(ExperimentalInstructions());
@@ -829,7 +784,7 @@ internal sealed class UsageConfigFlow : IConfigFlow
 			ActionParameter.Text(NameKey, label: Strings.Setup.Name.Label(), description: Strings.Setup.Name.Description(), required: true, maxLength: 100, defaultValue: _state.Name)
 		};
 		fields.AddRange(credentialFields);
-		if (descriptor.Credential is ProviderCredentialKind.LocalSignIn or ProviderCredentialKind.SessionCookie)
+		if (descriptor.Credential == ProviderCredentialKind.LocalSignIn)
 		{
 			fields.Add(ActionParameter.Toggle(
 				ConsentField,

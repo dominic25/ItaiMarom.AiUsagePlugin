@@ -15,12 +15,12 @@ body:
         - **macOS:** in Finder choose Go → Go to Folder and enter `~/Library/Application Support/MacroDeck/logs`.
         - **Linux:** open `~/.local/share/MacroDeck/logs` in your file manager or a terminal.
 
-        Drag the newest `host-YYYYMMDD.log` into the "Attach files" area below. Open the file first and remove anything else you do not want to share; never post API keys, cookies or full response bodies. The plugin logs failed fetches with the connection id and name, provider id, failure category and safe failure detail, and never logs credentials or response bodies.
+        Drag the newest `host-YYYYMMDD.log` into the "Attach files" area below. Open the file first and remove anything else you do not want to share; never post API keys, credentials or full response bodies. The plugin logs failed fetches with the connection id and name, provider id, failure category and safe failure detail, and never logs credentials or response bodies.
   - type: input
     id: provider
     attributes:
       label: Provider and sign-in method
-      description: For example "Mistral AI - API key" or "Claude web session".
+      description: For example "Mistral AI - API key" or "Claude Code sign-in".
       placeholder: Provider / method
     validations:
       required: true
@@ -49,7 +49,7 @@ body:
     id: details
     attributes:
       label: What happened
-      description: Paste the exact message shown in Macro Deck, say when it started, and tell us what you expected instead. Do not paste API keys, cookies or full response bodies.
+      description: Paste the exact message shown in Macro Deck, say when it started, and tell us what you expected instead. Do not paste API keys, credentials or full response bodies.
       placeholder: "What you expected, what happened instead, and the message shown in Macro Deck (for example 'Not entitled (HTTP 403)')."
     validations:
       required: true

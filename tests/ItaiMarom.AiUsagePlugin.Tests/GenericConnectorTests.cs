@@ -385,10 +385,29 @@ public sealed class GenericRequestTests
 	}
 
 	[Test]
-	public void Cookie_auth_sends_the_cookie_header()
+	public void Cookie_auth_is_not_offered_or_accepted()
 	{
-		using var request = Build("https://api.example.com/usage", "cookie", "session=abc; theme=dark");
-		Assert.That(request.Headers.GetValues("Cookie").Single(), Is.EqualTo("session=abc; theme=dark"));
+		Assert.That(GenericKeys.AuthTypes, Does.Not.Contain("cookie"));
+		var connection = Connection("https://api.example.com/usage", "cookie", "session=abc; theme=dark");
+		Assert.That(GenericRequest.TryBuild(connection, out var request, out var error), Is.False);
+		Assert.That(request, Is.Null);
+		Assert.That(error, Is.EqualTo("auth-invalid"));
+	}
+
+	[Test]
+	public void Legacy_cookie_extra_headers_are_not_sent()
+	{
+		using var request = Build(
+			"https://api.example.com/usage",
+			"bearer",
+			"tok",
+			secrets: new()
+			{
+				[GenericKeys.ExtraSecretHeaders] = """{ "Cookie": "session=abc", "X-Session-Token": "sess" }"""
+			});
+
+		Assert.That(request.Headers.Contains("Cookie"), Is.False);
+		Assert.That(request.Headers.GetValues("X-Session-Token").Single(), Is.EqualTo("sess"));
 	}
 
 	[Test]
@@ -434,10 +453,6 @@ public sealed class GenericRequestTests
 			[GenericKeys.HeaderName] = "X-Key"
 		});
 		Assert.That(GenericRequest.TryBuild(badSecret, out _, out error), Is.False);
-		Assert.That(error, Is.EqualTo("auth-invalid"));
-
-		var badCookie = Connection("https://api.example.com/usage", "cookie", secret: "session=abc\r\nX-Evil: 1");
-		Assert.That(GenericRequest.TryBuild(badCookie, out _, out error), Is.False);
 		Assert.That(error, Is.EqualTo("auth-invalid"));
 
 		var badExtra = Connection("https://api.example.com/usage", "bearer", "tok", secrets: new()
@@ -660,13 +675,21 @@ public sealed class CurlImportParserTests
 	}
 
 	[Test]
-	public void Cookies_move_to_the_cookie_secret()
+	public void Cookie_flags_and_headers_are_ignored_in_curl_pastes()
 	{
-		var paste = "curl 'https://dashboard.example.com/api/usage' -b 'session=abc; theme=dark'";
+		var paste = "curl 'https://api.example.com/usage' -b 'session=abc; theme=dark' -H 'cookie: other=1' -H 'accept: application/json'";
 
 		Assert.That(CurlImportParser.TryParse(paste, out var import, out _), Is.True);
-		Assert.That(import!.Auth, Is.EqualTo("cookie"));
-		Assert.That(import.Secret, Is.EqualTo("session=abc; theme=dark"));
+		Assert.Multiple(() =>
+		{
+			Assert.That(import!.Auth, Is.EqualTo("none"));
+			Assert.That(import.Secret, Is.Null);
+			Assert.That(import.ExtraSecretHeadersJson, Is.Null);
+			Assert.That(import.HeadersJson, Does.Contain("accept"));
+			Assert.That(import.HeadersJson, Does.Not.Contain("session"));
+			Assert.That(import.HeadersJson, Does.Not.Contain("other=1"));
+			Assert.That(import.HeadersJson, Does.Not.Contain("cookie"));
+		});
 	}
 
 	[Test]
