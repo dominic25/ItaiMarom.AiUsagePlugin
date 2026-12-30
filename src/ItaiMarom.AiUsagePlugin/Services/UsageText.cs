@@ -150,6 +150,27 @@ internal static class UsageText
 		return at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
 	}
 
+	/// <summary>
+	/// Compact local timestamp for the Graph x-axis: clock time for spans under a day, month and day
+	/// for multi-day spans, and the short date for spans of a year or more.
+	/// </summary>
+	public static string FormatGraphAxis(DateTimeOffset at, TimeSpan span)
+	{
+		var local = at.ToLocalTime();
+		var culture = CultureInfo.CurrentCulture;
+		if (span < TimeSpan.FromDays(1))
+		{
+			return local.ToString("t", culture);
+		}
+
+		if (span >= TimeSpan.FromDays(365))
+		{
+			return local.ToString("d", culture);
+		}
+
+		return local.ToString("MMM d", culture);
+	}
+
 	/// <summary>Short localized title for a failure category.</summary>
 	public static string FailureTitle(FailureCategory category)
 	{

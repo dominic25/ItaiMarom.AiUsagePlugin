@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.Domain;
 using ItaiMarom.AiUsagePlugin.Providers;
@@ -529,6 +530,26 @@ public sealed class UsageOverviewGraphLayoutTests
 		return UiNodeFind.ById(root, id)?.Properties["path"].GetString() ?? string.Empty;
 	}
 
+	private static string TextOf(UiNode root, string id)
+	{
+		var text = UiNodeFind.ById(root, id)?.Properties["text"];
+		return text is { ValueKind: JsonValueKind.String } ? text.Value.GetString() ?? string.Empty : string.Empty;
+	}
+
+	private static string[] ExpectedAxisLabels(DateTimeOffset start, DateTimeOffset end)
+	{
+		var span = end - start;
+		var labels = new string[5];
+		for (var index = 0; index < labels.Length; index++)
+		{
+			var fraction = index / (double)(labels.Length - 1);
+			var at = start + TimeSpan.FromTicks((long)Math.Round(span.Ticks * fraction));
+			labels[index] = UsageText.FormatGraphAxis(at, span);
+		}
+
+		return labels;
+	}
+
 	[Test]
 	public void The_graph_sample_preview_draws_one_combined_chart_for_four_series_with_dashed_projections()
 	{
@@ -564,7 +585,7 @@ public sealed class UsageOverviewGraphLayoutTests
 	}
 
 	[Test]
-	public void The_graph_draws_a_percentage_scale_and_window_progress_axis_with_grid_lines()
+	public void The_graph_draws_a_percentage_scale_and_real_time_axis_with_grid_lines()
 	{
 		var surface = SampleSurface();
 		var controller = UsageBoardWidget.BuildView(
@@ -573,6 +594,7 @@ public sealed class UsageOverviewGraphLayoutTests
 			_ => throw new InvalidOperationException("sample must not read history"));
 		using var view = new UiView(surface, controller.Root);
 		var texts = UiText.All(view.Tree.Root);
+		var axisLabels = Enumerable.Range(0, 5).Select(index => TextOf(view.Tree.Root, $"axis-x-{index}")).ToArray();
 
 		Assert.Multiple(() =>
 		{
@@ -585,8 +607,9 @@ public sealed class UsageOverviewGraphLayoutTests
 			Assert.That(texts, Has.Some.EqualTo("50%"));
 			Assert.That(texts, Has.Some.EqualTo("25%"));
 			Assert.That(texts, Has.Some.EqualTo("0%"));
-			Assert.That(texts, Has.Some.EqualTo("Start"));
-			Assert.That(texts, Has.Some.EqualTo("Reset"));
+			Assert.That(axisLabels, Has.All.Not.Empty, "the x-axis labels real dates");
+			Assert.That(axisLabels, Has.None.Contains("%"), "the x-axis is time, not a second percentage scale");
+			Assert.That(axisLabels.Distinct().Count(), Is.EqualTo(5));
 			Assert.That(PathOf(view.Tree.Root, "grid-y-100"), Is.EqualTo("M 0 0 L 1 0"));
 			Assert.That(PathOf(view.Tree.Root, "grid-y-75"), Is.EqualTo("M 0 0.25 L 1 0.25"));
 			Assert.That(PathOf(view.Tree.Root, "grid-y-50"), Is.EqualTo("M 0 0.5 L 1 0.5"));
@@ -607,10 +630,9 @@ public sealed class UsageOverviewGraphLayoutTests
 	}
 
 	[Test]
-	public void A_used_metric_draws_recorded_history_on_the_progress_axis_and_a_dashed_projection()
+	public void A_used_metric_draws_recorded_history_on_the_time_axis_and_a_dashed_projection()
 	{
-		// Resets in 3 hours on a 5-hour window: the window started 2 hours ago, so at 12:00 the
-		// window is 40% done. 25% at 40% projects to 25 * 5 / 2 = 62.5% at reset.
+		// Resets in 3 hours on a 5-hour window. At 12:00 the supplied 25% projects to 62.5% at reset.
 		var metric = RollingMetric(25m, _now.AddHours(3));
 		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
 		var history = RollingHistory(_a, "rolling", (_now.AddMinutes(-90), 10m), (_now.AddMinutes(-60), 15m), (_now.AddMinutes(-30), 20m));
@@ -628,18 +650,21 @@ public sealed class UsageOverviewGraphLayoutTests
 		var projectionShape = UiNodeFind.ById(view.Tree.Root, "series-projection-0")!;
 		var projection = projectionShape.Properties["path"].GetString() ?? string.Empty;
 		var dot = UiNodeFind.ById(view.Tree.Root, "legend-dot-0")!;
+		var axisLabels = Enumerable.Range(0, 5).Select(index => TextOf(view.Tree.Root, $"axis-x-{index}")).ToArray();
+		var expectedAxis = ExpectedAxisLabels(_now.AddMinutes(-90), _now.AddHours(3));
 		Assert.Multiple(() =>
 		{
-			// History samples at 10:30, 11:00, 11:30 and the live point at 12:00 on a 10:00-15:00 window:
-			// x = 0.1, 0.2, 0.3, 0.4; y = 1 - percent/100.
-			Assert.That(line, Is.EqualTo("M 0.1 0.9 L 0.2 0.85 L 0.3 0.8 L 0.4 0.75"));
-			Assert.That(projection, Does.StartWith("M 0.4 0.75 L "));
+			// The domain runs from the earliest recorded sample (10:30) to the latest reset (15:00):
+			// samples at 10:30, 11:00, 11:30 and live at 12:00 are x = 0, 0.1111, 0.2222, 0.3333.
+			Assert.That(line, Is.EqualTo("M 0 0.9 L 0.1111 0.85 L 0.2222 0.8 L 0.3333 0.75"));
+			Assert.That(projection, Does.StartWith("M 0.3333 0.75 L "));
 			Assert.That(projection, Does.EndWith(" L 1 0.375"), "the projection reaches reset at 62.5%");
 			Assert.That(System.Text.RegularExpressions.Regex.Count(projection, "M "), Is.GreaterThan(4), "projection is a dashed path");
 			Assert.That(projection, Is.Not.EqualTo(line));
 			Assert.That(dot.Properties["color"].GetString(), Is.EqualTo("#38bdf8"));
 			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-line-0")!.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
 			Assert.That(projectionShape.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
+			Assert.That(axisLabels, Is.EqualTo(expectedAxis), "the x-axis ticks are the real timestamps from earliest sample to reset");
 			Assert.That(texts, Has.Some.Contains("Rolling limit: 25% used"));
 			Assert.That(texts, Has.Some.Contains("Resets in 3h"));
 			Assert.That(texts, Has.Some.Contains("Projected 62.5% at reset"));
@@ -686,21 +711,54 @@ public sealed class UsageOverviewGraphLayoutTests
 
 		var line0 = UiNodeFind.ById(view.Tree.Root, "series-line-0")!;
 		var line1 = UiNodeFind.ById(view.Tree.Root, "series-line-1")!;
+		var projection0 = UiNodeFind.ById(view.Tree.Root, "series-projection-0")!.Properties["path"].GetString() ?? string.Empty;
+		var projection1 = UiNodeFind.ById(view.Tree.Root, "series-projection-1")!.Properties["path"].GetString() ?? string.Empty;
 		var dot0 = UiNodeFind.ById(view.Tree.Root, "legend-dot-0")!;
 		var dot1 = UiNodeFind.ById(view.Tree.Root, "legend-dot-1")!;
 		var texts = UiText.All(view.Tree.Root);
+		var axisLabels = Enumerable.Range(0, 5).Select(index => TextOf(view.Tree.Root, $"axis-x-{index}")).ToArray();
+		var expectedAxis = ExpectedAxisLabels(_now.AddDays(-2), _now.AddDays(3.5));
 		Assert.Multiple(() =>
 		{
-			Assert.That(line0.Properties["path"].GetString(), Does.StartWith("M "));
-			Assert.That(line1.Properties["path"].GetString(), Does.StartWith("M "));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-projection-0")!.Properties["path"].GetString(), Does.Contain("M "));
-			Assert.That(UiNodeFind.ById(view.Tree.Root, "series-projection-1")!.Properties["path"].GetString(), Does.Contain("M "));
+			// Shared domain: earliest recorded sample (Dec 27 12:00) to latest reset (Jan 2 00:00),
+			// 132 hours. The rolling series keeps its own reset endpoint at 15:00 (x = 0.3864).
+			Assert.That(line0.Properties["path"].GetString(), Is.EqualTo("M 0.3561 0.88 L 0.3636 0.75"));
+			Assert.That(line1.Properties["path"].GetString(), Is.EqualTo("M 0 0.7 L 0.1818 0.6 L 0.3636 0.5"));
+			Assert.That(projection0, Does.StartWith("M 0.3636 0.75 L "));
+			Assert.That(projection0, Does.EndWith(" L 0.3864 0.375"), "the rolling projection ends at its own reset, not the chart edge");
+			Assert.That(projection1, Does.StartWith("M 0.3636 0.5 L "));
+			Assert.That(projection1, Does.EndWith(" L 1 0"), "the weekly projection ends at the latest reset");
+			Assert.That(axisLabels, Is.EqualTo(expectedAxis));
 			Assert.That(line0.Properties["strokeColor"].GetString(), Is.EqualTo("#38bdf8"));
 			Assert.That(line1.Properties["strokeColor"].GetString(), Is.EqualTo("#34d399"));
 			Assert.That(dot0.Properties["color"].GetString(), Is.Not.EqualTo(dot1.Properties["color"].GetString()));
 			Assert.That(texts, Has.Some.Contains("Rolling limit: 25% used"));
 			Assert.That(texts, Has.Some.Contains("Weekly limit: 50% used"));
 			Assert.That(texts, Has.Some.Contains("Projected 100% at reset"));
+		});
+	}
+
+	[Test]
+	public void Recorded_history_outside_the_current_window_is_plotted_at_its_timestamp()
+	{
+		var metric = RollingMetric(25m, _now.AddHours(3));
+		var snapshot = Fixtures.Snapshot(_a, ConnectionStatus.Ok, metric) with { FetchedAt = _now };
+		var history = RollingHistory(_a, "rolling", (_now.AddHours(-8), 5m), (_now.AddHours(-1), 10m));
+		var surface = WidgetSurface(new
+		{
+			layout = "graph",
+			row1Connection = _a.ToString("D"),
+			row1Metric = "rolling"
+		});
+		var controller = UsageBoardWidget.BuildView(surface, _ => snapshot, _ => history, new ManualTimeProvider(_now));
+		using var view = new UiView(surface, controller.Root);
+
+		Assert.Multiple(() =>
+		{
+			// The 5-hour window started 2 hours ago, but the older recorded sample stays on the real
+			// time axis: domain 8 hours before now to 3 hours after now (11 hours).
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.EqualTo("M 0 0.95 L 0.6364 0.9 L 0.7273 0.75"));
+			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Does.EndWith(" L 1 0.375"));
 		});
 	}
 
@@ -809,7 +867,7 @@ public sealed class UsageOverviewGraphLayoutTests
 		using var view = new UiView(surface, controller.Root);
 		Assert.Multiple(() =>
 		{
-			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.EqualTo("M 0.1 0.9 L 0.2 0.85 L 0.3 0.8 L 0.3833 0.75"),
+			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.EqualTo("M 0 0.9 L 0.1111 0.85 L 0.2222 0.8 L 0.3148 0.75"),
 				"a stale snapshot is plotted at its fetch time, not at now");
 			Assert.That(PathOf(view.Tree.Root, "series-projection-0"), Is.Empty, "stale data never projects");
 			Assert.That(UiText.All(view.Tree.Root), Has.Some.Contains("Stale"));
@@ -936,6 +994,20 @@ public sealed class UsageOverviewGraphLayoutTests
 			Assert.That(PathOf(view.Tree.Root, "series-line-0"), Is.Empty);
 			Assert.That(UiText.All(view.Tree.Root), Has.Some.EqualTo("No reset window to graph"));
 			Assert.That(UiText.All(view.Tree.Root), Has.None.Contains("Projected"));
+		});
+	}
+
+	[Test]
+	public void Graph_axis_labels_use_local_clock_times_for_short_spans_and_dates_for_longer_spans()
+	{
+		var at = new DateTimeOffset(2026, 12, 29, 15, 30, 0, TimeSpan.Zero);
+		var local = at.ToLocalTime();
+		var culture = CultureInfo.CurrentCulture;
+		Assert.Multiple(() =>
+		{
+			Assert.That(UsageText.FormatGraphAxis(at, TimeSpan.FromHours(5)), Is.EqualTo(local.ToString("t", culture)));
+			Assert.That(UsageText.FormatGraphAxis(at, TimeSpan.FromDays(3)), Is.EqualTo(local.ToString("MMM d", culture)));
+			Assert.That(UsageText.FormatGraphAxis(at, TimeSpan.FromDays(400)), Is.EqualTo(local.ToString("d", culture)));
 		});
 	}
 }

@@ -15,9 +15,10 @@ namespace ItaiMarom.AiUsagePlugin.Widgets;
 
 /// <summary>
 /// Graph layout of the AI Usage Hub Overview widget: one combined chart plotting up to eight metrics
-/// across connections on a shared window-progress axis (0 = window start, 1 = reset), each series in
-/// its own colour from plugin-recorded percentage history. For Used-direction metrics with a document
-/// window and a future reset, a dashed segment marks the labelled linear end-of-period projection.
+/// across connections on a shared real date/time axis from the earliest recorded sample to the latest
+/// reset, each series in its own colour from plugin-recorded percentage history. For Used-direction
+/// metrics with a documented window and a future reset, a dashed segment marks the labelled linear
+/// end-of-period projection from now to that metric's reset.
 /// </summary>
 internal static class UsageGraphWidget
 {
@@ -88,6 +89,14 @@ internal sealed class UsageGraphController : IUsageWidgetController
 	private readonly TimeProvider _time;
 	private readonly List<GraphSeries> _series = [];
 	private readonly UiState<string> _placeholder = new(string.Empty);
+	private readonly UiState<string>[] _axisLabels =
+	[
+		new(string.Empty),
+		new(string.Empty),
+		new(string.Empty),
+		new(string.Empty),
+		new(string.Empty)
+	];
 
 	public UsageGraphController(
 		UiWidgetAppearanceValues appearance,
@@ -115,7 +124,11 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		Root = BuildRoot();
 	}
 
-	private UsageGraphController(UiWidgetAppearanceValues appearance, UiSize safeArea, List<GraphSeries> sampleSeries)
+	private UsageGraphController(
+		UiWidgetAppearanceValues appearance,
+		UiSize safeArea,
+		List<GraphSeries> sampleSeries,
+		IReadOnlyList<PreparedSeries> samplePrepared)
 	{
 		_appearance = appearance;
 		_safeArea = safeArea;
@@ -128,19 +141,14 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		_time = TimeProvider.System;
 		_series = sampleSeries;
 		Root = BuildRoot();
+		ApplyPlots(samplePrepared);
 	}
 
 	public UiElement Root { get; }
 
 	public static UsageGraphController Sample(UiWidgetAppearanceValues appearance, UiSize safeArea)
 	{
-		var series = new List<GraphSeries>
-		{
-			SampleSeries(0, 0.18, 0.25, 0.34, 0.42, 0.6),
-			SampleSeries(1, 0.06, 0.1, 0.18, 0.24),
-			SampleSeries(2, 0.03, 0.05, 0.08, 0.125, 0.2),
-			SampleSeries(3, 0.4, 0.5, 0.65, 0.72)
-		};
+		var now = TimeProvider.System.GetUtcNow();
 		var labels = new[]
 		{
 			LocalizedTexts.Resolve(Strings.Widgets.Board.Sample.RollingLabel()),
@@ -149,33 +157,42 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			LocalizedTexts.Resolve(Strings.Widgets.Gauges.Sample.FourthLabel())
 		};
 		var values = new[] { "42%", "18%", "12.5 of 100 USD", "65%" };
-		var projected = new[] { "60", "24", "20", "72" };
 		var qualifier = LocalizedTexts.Resolve(Strings.Widgets.Tile.Sample.Qualifier());
-		for (var index = 0; index < series.Count; index++)
+		var samples = new (double[] Percent, double[] Days, double ResetDays, double Projected)[]
 		{
-			var projection = LocalizedTexts.Resolve(Strings.Widgets.Graph.Projected(LocalizedText.FromLiteral(projected[index])));
-			series[index].SetLegend($"{labels[index]}: {values[index]} {qualifier} · {projection}", string.Empty);
+			([18, 25, 34, 42], [-1.6, -1.1, -0.5], 1, 60),
+			([6, 10, 14, 18], [-1.4, -0.9, -0.4], 3, 24),
+			([3, 5, 8, 12.5], [-1.9, -1.3, -0.6], 8, 20),
+			([40, 50, 65, 65], [-1.5, -1.0, -0.4], 5, 72)
+		};
+		var series = new List<GraphSeries>();
+		var prepared = new List<PreparedSeries>();
+		for (var index = 0; index < samples.Length; index++)
+		{
+			var sample = samples[index];
+			var resetAt = now.AddDays(sample.ResetDays);
+			var item = new PreparedSeries
+			{
+				HasPercent = true,
+				HasWindow = true,
+				ResetAt = resetAt
+			};
+			for (var point = 0; point < sample.Days.Length; point++)
+			{
+				item.History.Add(new GraphPoint(now.AddDays(sample.Days[point]), ToY(sample.Percent[point])));
+			}
+
+			var currentY = ToY(sample.Percent[^1]);
+			item.Live = new GraphPoint(now, currentY);
+			item.Projection = (new GraphPoint(now, currentY), new GraphPoint(resetAt, ToY(sample.Projected)));
+			var projection = LocalizedTexts.Resolve(Strings.Widgets.Graph.Projected(
+				LocalizedText.FromLiteral(UsageText.Percent((decimal)sample.Projected))));
+			item.Legend = $"{labels[index]}: {values[index]} {qualifier} · {projection}";
+			prepared.Add(item);
+			series.Add(new GraphSeries(index));
 		}
 
-		return new UsageGraphController(appearance, safeArea, series);
-	}
-
-	private static GraphSeries SampleSeries(int index, params double[] values)
-	{
-		var series = new GraphSeries(index);
-		var history = new List<(double X, double Y)>();
-		for (var point = 0; point < values.Length - 1; point++)
-		{
-			var x = 0.15 + point * (0.65 / Math.Max(1, values.Length - 2));
-			history.Add((x, 1d - values[point]));
-		}
-
-		var lastX = history[^1].X;
-		var lastY = history[^1].Y;
-		series.SetPaths(
-			BuildPath(history),
-			BuildDashedPath((lastX, lastY), (1d, 1d - values[^1])));
-		return series;
+		return new UsageGraphController(appearance, safeArea, series, prepared);
 	}
 
 	public void Update()
@@ -186,7 +203,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		}
 
 		var now = _time.GetUtcNow();
-		var anyPath = false;
+		var prepared = new PreparedSeries[_selections.Count];
 		var anyPercent = false;
 		var anyWindow = false;
 		var anyWaiting = false;
@@ -194,15 +211,15 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		for (var index = 0; index < _selections.Count; index++)
 		{
 			var selection = _selections[index];
-			var series = _series[index];
-			var result = UpdateSeries(series, selection, _snapshots(selection.ConnectionId), _history?.Invoke(selection.ConnectionId), now);
-			anyPath |= result.HasPath;
-			anyPercent |= result.HasPercent;
-			anyWindow |= result.HasWindow;
-			anyWaiting |= result.Waiting;
-			anyFailed |= result.Failed;
+			var item = PrepareSeries(_series[index], selection, _snapshots(selection.ConnectionId), _history?.Invoke(selection.ConnectionId), now);
+			prepared[index] = item;
+			anyPercent |= item.HasPercent;
+			anyWindow |= item.HasWindow;
+			anyWaiting |= item.Waiting;
+			anyFailed |= item.Failed;
 		}
 
+		var anyPath = ApplyPlots(prepared);
 		_placeholder.Set(anyPath
 			? string.Empty
 			: anyFailed
@@ -220,25 +237,27 @@ internal sealed class UsageGraphController : IUsageWidgetController
 	{
 	}
 
-	private (bool HasPath, bool HasPercent, bool HasWindow, bool Waiting, bool Failed) UpdateSeries(
+	private PreparedSeries PrepareSeries(
 		GraphSeries series,
 		RowSelection selection,
 		ConnectionSnapshot? snapshot,
 		ConnectionHistory? history,
 		DateTimeOffset now)
 	{
+		var prepared = new PreparedSeries();
 		var label = WidgetChrome.MetricLabel(snapshot, selection.ConnectionId, selection.MetricId, _metricLabels, series.LastLabel);
 		series.SetLabel(label);
 		if (snapshot is null)
 		{
-			series.Clear($"{label}: {Text(Strings.Widgets.Tile.NotConfigured())}", string.Empty);
-			return (false, false, false, false, false);
+			prepared.Legend = $"{label}: {Text(Strings.Widgets.Tile.NotConfigured())}";
+			return prepared;
 		}
 
 		if (snapshot.Status == ConnectionStatus.NeverFetched)
 		{
-			series.Clear($"{label}: {Text(Strings.Widgets.Tile.Waiting())} · {snapshot.ConnectionName}", string.Empty);
-			return (false, false, false, true, false);
+			prepared.Legend = $"{label}: {Text(Strings.Widgets.Tile.Waiting())} · {snapshot.ConnectionName}";
+			prepared.Waiting = true;
+			return prepared;
 		}
 
 		if (snapshot.Status == ConnectionStatus.Error)
@@ -249,76 +268,58 @@ internal sealed class UsageGraphController : IUsageWidgetController
 				line += " · " + snapshot.FailureMessage;
 			}
 
-			series.Clear(line, WidgetChrome.ErrorColor);
-			return (false, false, false, false, true);
+			prepared.Legend = line;
+			prepared.LegendColor = WidgetChrome.ErrorColor;
+			prepared.Failed = true;
+			return prepared;
 		}
 
 		var stale = snapshot.Status == ConnectionStatus.Stale;
 		var metric = snapshot.FindMetric(selection.MetricId);
 		if (metric is null)
 		{
-			var line = stale
+			prepared.Legend = stale
 				? $"{label}: {Text(Strings.Widgets.Usage.NotSupplied())} · {Text(Strings.Widgets.Usage.Stale())}"
 				: $"{label}: {Text(Strings.Widgets.Usage.NotSupplied())}";
-			series.Clear(line, stale ? WidgetChrome.WarningColor : string.Empty);
-			return (false, false, false, false, false);
+			prepared.LegendColor = stale ? WidgetChrome.WarningColor : string.Empty;
+			return prepared;
 		}
 
 		series.SetLabel(metric.Label);
 		var currentPercent = CurrentPercent(metric);
 		var historyPercentages = HistoryPercentages(metric, history);
-		var hasPercent = currentPercent is not null || historyPercentages.Count > 0;
+		prepared.HasPercent = currentPercent is not null || historyPercentages.Count > 0;
 		var window = WindowOf(metric);
-		var hasWindow = window is not null;
+		prepared.HasWindow = window is not null;
 		var legend = $"{metric.Label}: {UsageText.ValueText(metric)}";
-
 		if (window is not { } windowValue)
 		{
-			series.Clear(legend + " · " + Text(Strings.Widgets.Graph.NoWindow()), string.Empty);
-			return (false, hasPercent, false, false, false);
+			prepared.Legend = legend + " · " + Text(Strings.Widgets.Graph.NoWindow());
+			return prepared;
 		}
 
 		var (start, end) = windowValue;
-		var totalSeconds = (end - start).TotalSeconds;
-		var points = new List<(double X, double Y)>();
-		if (hasPercent)
+		var projection = stale ? null : UsageForecast.Project(metric, now);
+		if (prepared.HasPercent)
 		{
+			prepared.ResetAt = end;
 			foreach (var sample in historyPercentages)
 			{
-				var x = (sample.At - start).TotalSeconds / totalSeconds;
-				if (x < 0d || x > 1d)
-				{
-					continue;
-				}
-
-				points.Add((Math.Clamp(x, 0d, 1d), 1d - Math.Clamp((double)sample.Percent / 100d, 0d, 1d)));
+				prepared.History.Add(new GraphPoint(sample.At, ToY((double)sample.Percent)));
 			}
-		}
 
-		var nowX = (now - start).TotalSeconds / totalSeconds;
-		DateTimeOffset? observedAt = stale ? snapshot.FetchedAt : now;
-		if (currentPercent is { } current && observedAt is { } pointAt && pointAt >= start && pointAt <= end)
-		{
-			var pointX = (pointAt - start).TotalSeconds / totalSeconds;
-			var point = (Math.Clamp(pointX, 0d, 1d), 1d - Math.Clamp((double)current / 100d, 0d, 1d));
-			if (points.Count > 0 && Math.Abs(points[^1].X - point.Item1) < 0.0005)
+			DateTimeOffset? observedAt = stale ? snapshot.FetchedAt : now;
+			if (currentPercent is { } current && observedAt is { } pointAt)
 			{
-				points[^1] = point;
+				prepared.Live = new GraphPoint(pointAt, ToY((double)current));
 			}
-			else
-			{
-				points.Add(point);
-			}
-		}
 
-		var historyPath = BuildPath(points);
-		var projection = stale ? null : UsageForecast.Project(metric, now);
-		var projectionPath = string.Empty;
-		if (projection is not null && currentPercent is { } projectedCurrent && now >= start && now < end)
-		{
-			var startPoint = (Math.Clamp(nowX, 0d, 1d), 1d - Math.Clamp((double)projectedCurrent / 100d, 0d, 1d));
-			var endPoint = (1d, 1d - Math.Clamp(projection.ProjectedPercent / 100d, 0d, 1d));
-			projectionPath = BuildDashedPath(startPoint, endPoint);
+			if (projection is not null && currentPercent is { } projectedCurrent && now >= start && now < end)
+			{
+				prepared.Projection = (
+					new GraphPoint(now, ToY((double)projectedCurrent)),
+					new GraphPoint(projection.ResetsAt, ToY(projection.ProjectedPercent)));
+			}
 		}
 
 		// Footer details: reset countdown or context, then the labelled projection.
@@ -353,14 +354,157 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			}
 		}
 
-		if (historyPath.Length == 0 && projectionPath.Length == 0 && hasPercent)
+		prepared.Legend = legend;
+		prepared.LegendColor = color;
+		prepared.CollectingIfEmpty = prepared.HasPercent;
+		return prepared;
+	}
+
+	private bool ApplyPlots(IReadOnlyList<PreparedSeries> prepared)
+	{
+		var domain = FindDomain(prepared);
+		if (domain is { } bounds)
 		{
-			legend += " · " + Text(Strings.Widgets.Graph.Collecting());
+			UpdateAxisLabels(bounds.Start, bounds.End);
+		}
+		else
+		{
+			foreach (var label in _axisLabels)
+			{
+				label.Set(string.Empty);
+			}
 		}
 
-		series.SetPaths(historyPath, projectionPath);
-		series.SetLegend(legend, color);
-		return (historyPath.Length > 0 || projectionPath.Length > 0, hasPercent, true, false, false);
+		var anyPath = false;
+		for (var index = 0; index < _series.Count; index++)
+		{
+			var item = prepared[index];
+			var historyPath = string.Empty;
+			var projectionPath = string.Empty;
+			if (domain is { } plotBounds && item.HasPercent && item.HasWindow)
+			{
+				historyPath = BuildPath(BuildSolidPoints(item, plotBounds.Start, plotBounds.End));
+				if (item.Projection is { } projection)
+				{
+					var startPoint = (
+						Normalize(projection.Start.At, plotBounds.Start, plotBounds.End),
+						projection.Start.Y);
+					var endPoint = (
+						Normalize(projection.End.At, plotBounds.Start, plotBounds.End),
+						projection.End.Y);
+					projectionPath = BuildDashedPath(startPoint, endPoint);
+				}
+			}
+
+			var legend = item.Legend;
+			if (historyPath.Length == 0 && projectionPath.Length == 0 && item.CollectingIfEmpty)
+			{
+				legend += " · " + Text(Strings.Widgets.Graph.Collecting());
+			}
+
+			_series[index].SetPaths(historyPath, projectionPath);
+			_series[index].SetLegend(legend, item.LegendColor);
+			anyPath |= historyPath.Length > 0 || projectionPath.Length > 0;
+		}
+
+		return anyPath;
+	}
+
+	private static (DateTimeOffset Start, DateTimeOffset End)? FindDomain(IReadOnlyList<PreparedSeries> prepared)
+	{
+		DateTimeOffset? earliest = null;
+		DateTimeOffset? latest = null;
+		void Include(DateTimeOffset at)
+		{
+			if (earliest is null || at < earliest)
+			{
+				earliest = at;
+			}
+
+			if (latest is null || at > latest)
+			{
+				latest = at;
+			}
+		}
+
+		foreach (var item in prepared)
+		{
+			if (!item.HasPercent || !item.HasWindow)
+			{
+				continue;
+			}
+
+			foreach (var point in item.History)
+			{
+				Include(point.At);
+			}
+
+			if (item.Live is { } live)
+			{
+				Include(live.At);
+			}
+
+			if (item.Projection is { } projection)
+			{
+				Include(projection.Start.At);
+				Include(projection.End.At);
+			}
+
+			if (item.ResetAt is { } reset)
+			{
+				Include(reset);
+			}
+		}
+
+		return earliest is { } start && latest is { } end && end > start ? (start, end) : null;
+	}
+
+	private static List<(double X, double Y)> BuildSolidPoints(PreparedSeries item, DateTimeOffset start, DateTimeOffset end)
+	{
+		var timed = new List<GraphPoint>(item.History);
+		if (item.Live is { } live)
+		{
+			timed.Add(live);
+		}
+
+		var points = new List<(double X, double Y)>(timed.Count);
+		DateTimeOffset? last = null;
+		foreach (var point in timed.OrderBy(point => point.At))
+		{
+			var normalized = (Normalize(point.At, start, end), point.Y);
+			if (last is { } previous && previous == point.At)
+			{
+				points[^1] = normalized;
+				continue;
+			}
+
+			points.Add(normalized);
+			last = point.At;
+		}
+
+		return points;
+	}
+
+	private void UpdateAxisLabels(DateTimeOffset start, DateTimeOffset end)
+	{
+		var span = end - start;
+		for (var index = 0; index < _axisLabels.Length; index++)
+		{
+			var fraction = index / (double)(_axisLabels.Length - 1);
+			var at = start + TimeSpan.FromTicks((long)Math.Round(span.Ticks * fraction));
+			_axisLabels[index].Set(UsageText.FormatGraphAxis(at, span));
+		}
+	}
+
+	private static double Normalize(DateTimeOffset at, DateTimeOffset start, DateTimeOffset end)
+	{
+		var total = (end - start).TotalSeconds;
+		return total <= 0d ? 0d : Math.Clamp((at - start).TotalSeconds / total, 0d, 1d);
+	}
+
+	private static double ToY(double percent)
+	{
+		return 1d - Math.Clamp(percent / 100d, 0d, 1d);
 	}
 
 	private static (DateTimeOffset Start, DateTimeOffset End)? WindowOf(MetricSnapshot metric)
@@ -375,7 +519,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 
 	private static decimal? CurrentPercent(MetricSnapshot metric)
 	{
-		// The graph plots usage progress only. Remaining-direction metrics never gain a derived
+		// The graph plots usage percentages only. Remaining-direction metrics never gain a derived
 		// percentage; a used percentage (supplied, or derived from supplied used value + limit) is allowed.
 		if (metric.Direction == MetricDirection.Remaining)
 		{
@@ -527,8 +671,6 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			_ => 0.68d
 		});
 
-		var axisStart = LocalizedTexts.Resolve(Strings.Widgets.Graph.Start());
-		var axisReset = LocalizedTexts.Resolve(Strings.Widgets.Graph.Reset());
 		var axisSize = 0.021 * _fontScale;
 		var chartBody = new UiStack
 		{
@@ -539,7 +681,7 @@ internal sealed class UsageGraphController : IUsageWidgetController
 			Children =
 			[
 				BuildAxisRow(axisSize),
-				BuildXAxis(axisSize, axisStart, axisReset)
+				BuildXAxis(axisSize)
 			]
 		};
 
@@ -733,25 +875,19 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		};
 	}
 
-	private UiStack BuildXAxis(double axisSize, string start, string reset)
+	private UiStack BuildXAxis(double axisSize)
 	{
 		var axisFont = UiSize.FromBasis(axisSize);
 		var axisPad = axisSize / 2d;
 		var yAxisWidth = 0.072 * _fontScale;
 		var labels = new List<UiElement>();
-		foreach (var (key, text) in new[]
+		for (var index = 0; index < _axisLabels.Length; index++)
 		{
-			("start", start),
-			("25", "25%"),
-			("50", "50%"),
-			("75", "75%"),
-			("reset", reset)
-		})
-		{
+			var tick = index;
 			labels.Add(new UiTextRun
 			{
-				Key = $"axis-x-{key}",
-				Text = text,
+				Key = $"axis-x-{tick}",
+				Text = UiText.From(() => _axisLabels[tick].Value),
 				Size = axisFont,
 				Role = UiValue.Of(UiComponentTextRoles.Muted),
 				FontFace = _fontFace
@@ -818,6 +954,33 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		};
 	}
 
+	private readonly record struct GraphPoint(DateTimeOffset At, double Y);
+
+	private sealed class PreparedSeries
+	{
+		public List<GraphPoint> History { get; } = [];
+
+		public GraphPoint? Live { get; set; }
+
+		public (GraphPoint Start, GraphPoint End)? Projection { get; set; }
+
+		public DateTimeOffset? ResetAt { get; set; }
+
+		public string Legend { get; set; } = string.Empty;
+
+		public string LegendColor { get; set; } = string.Empty;
+
+		public bool HasPercent { get; set; }
+
+		public bool HasWindow { get; set; }
+
+		public bool Waiting { get; set; }
+
+		public bool Failed { get; set; }
+
+		public bool CollectingIfEmpty { get; set; }
+	}
+
 	private sealed class GraphSeries
 	{
 		public GraphSeries(int index)
@@ -858,13 +1021,6 @@ internal sealed class UsageGraphController : IUsageWidgetController
 		{
 			Legend.Set(text);
 			LegendColor.Set(color);
-		}
-
-		public void Clear(string text, string color)
-		{
-			LinePath.Set(string.Empty);
-			ProjectionPath.Set(string.Empty);
-			SetLegend(text, color);
 		}
 	}
 }

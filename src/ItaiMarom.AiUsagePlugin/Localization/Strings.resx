@@ -1783,12 +1783,6 @@
   <data name="Widgets.Graph.Projected" xml:space="preserve">
     <value>Projected {percent}% at reset</value>
   </data>
-  <data name="Widgets.Graph.Reset" xml:space="preserve">
-    <value>Reset</value>
-  </data>
-  <data name="Widgets.Graph.Start" xml:space="preserve">
-    <value>Start</value>
-  </data>
   <data name="Widgets.Overview.Name" xml:space="preserve">
     <value>AI Usage Hub · Overview</value>
   </data>

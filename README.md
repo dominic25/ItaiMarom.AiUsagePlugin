@@ -33,9 +33,9 @@ the picker:
   Choose **Rows** (compact rows with a title, sub-line, reset countdown, slim bar when a percentage
   exists, alert icons on problem rows, adaptive density and an optional "Selected total (computed)"
   row), **Rings** (the same items as one to eight compact ring gauges with value, qualifier, label,
-  alert icon and reset countdown) or **Graph** (one combined chart of recorded usage progress for all
-  selected items with a 0–100% scale, gridlines, each series in its own colour, and a dashed linear
-  projection to period end when the window is documented). The computed total
+  alert icon and reset countdown) or **Graph** (one combined chart of recorded usage over time for all
+  selected items with a 0–100% scale, a real date/time axis, gridlines, each series in its own colour,
+  and a dashed linear projection from now to each metric's reset when the window is documented). The computed total
   appears only in Rows, and only when every selected row is a fresh supplied amount in the same unit,
   currency, window, scope and direction. Percentages are never added or averaged.
 - **Hub page** - per-connection status, usage meters, provider status, model list, quick links,
@@ -456,20 +456,23 @@ own accent colour and bars use the default blue.
     countdown/context line. Long labels stay single-line; errors replace the number and stale cells
     keep the amber **Stale** marker with "Last updated ...".
   - **Graph** combines every selected item in **one shared chart** with a 0–100% usage scale on the
-    y-axis (labels at 100%, 75%, 50%, 25% and 0% with horizontal gridlines) and window progress from
-    **Start** to **Reset** on the x-axis (0 = window start, 1 = reset), so 5-hour, daily, weekly and
-    monthly limits compare directly. Each series has its own colour from an eight-colour palette on
-    its solid history path and matching legend dot; the legend row lists current value, reset
-    countdown/context and projection. History points are the plugin's recorded used percentages mapped
-    to the documented window. For used-direction metrics with a documented window (hourly, 5-hour,
-    daily, weekly or monthly) and a future reset time, a **dashed** segment marks the linear
-    projection to reset and the legend adds "Projected X% at reset" (amber from 80%, red at 100% or
-    above). Remaining-direction metrics are never turned into a percentage: they get no line and no
-    projection, and their legend row shows the supplied remaining value with reset/context. Stale
-    data plots its last fetch at its fetch time, hides projections and marks the series **Stale**;
-    hard errors replace that series with the failure title and detail. Metrics without a usage
-    percentage show "No usage percentage to chart"; metrics without a documented window show "No
-    reset window to graph" and no line; fewer than two history points show "Collecting history…".
+    y-axis (labels at 100%, 75%, 50%, 25% and 0% with horizontal gridlines) and a real date/time
+    x-axis running from the earliest recorded sample to the latest reset. Five tick labels show
+    local clock times for spans under a day, month/day labels for multi-day spans and the short date
+    for spans of a year or more, so 5-hour, daily, weekly and monthly limits share one timeline.
+    Each series has its own colour from an eight-colour palette on its solid history path and
+    matching legend dot; the legend row lists current value, reset countdown/context and projection.
+    History points are the plugin's recorded used percentages plotted at their actual fetch
+    timestamps, including samples recorded before the current window. For used-direction metrics
+    with a documented window (hourly, 5-hour, daily, weekly or monthly) and a future reset time, a
+    **dashed** segment runs from now to that metric's own reset time and the legend adds
+    "Projected X% at reset" (amber from 80%, red at 100% or above). Remaining-direction metrics are
+    never turned into a percentage: they get no line and no projection, and their legend row shows
+    the supplied remaining value with reset/context. Stale data plots its last fetch at its fetch
+    time, hides projections and marks the series **Stale**; hard errors replace that series with the
+    failure title and detail. Metrics without a usage percentage show "No usage percentage to
+    chart"; metrics without a documented window show "No reset window to graph" and no line; when
+    neither a history line nor a projection can be drawn the legend adds "Collecting history…".
     The axes and gridlines are hidden while a placeholder is shown.
 
 Picker samples and previews are static and read nothing live.
