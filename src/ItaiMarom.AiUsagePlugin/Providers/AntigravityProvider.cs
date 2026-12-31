@@ -204,7 +204,7 @@ internal sealed class AntigravityProvider : IUsageProvider
 					continue;
 				}
 
-				var id = ClaudeCodeProvider.ModelSlug(bucketId);
+				var id = LocalSignIn.ModelSlug(bucketId);
 				if (!seen.Add(id))
 				{
 					continue;

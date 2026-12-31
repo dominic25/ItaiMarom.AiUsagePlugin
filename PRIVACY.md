@@ -34,21 +34,9 @@ connection you added:
 - **Groq (experimental):** `https://api.groq.com/openai/v1/models`.
 - **Z.AI (experimental):** `https://api.z.ai/api/monitor/usage/quota/limit`.
 - **Z.AI BigModel China (experimental):** `https://open.bigmodel.cn/api/monitor/usage/quota/limit`.
-- **Claude Code sign-in (experimental, no API key):** `https://api.anthropic.com/api/oauth/usage`, with
-  the OAuth access token Claude Code already stores in `~/.claude/.credentials.json` (or
-  `$CLAUDE_CONFIG_DIR/.credentials.json`), or the read-only macOS Keychain item `Claude Code-credentials`
-  when `CLAUDE_CONFIG_DIR` is not set.
-  When that access token is expired or empty, the plugin refreshes it in memory via
-  `https://platform.claude.com/v1/oauth/token` using Claude Code's public OAuth client id and the stored
-  refresh token; the refreshed token stays in memory and the credential file is never rewritten.
 - **Codex sign-in (experimental, no API key):** `https://chatgpt.com/backend-api/wham/usage`, with the
   OAuth access token and account id the Codex CLI stores in `~/.codex/auth.json` (or
   `$CODEX_HOME/auth.json`).
-- **Gemini CLI sign-in (experimental, no API key):** `https://oauth2.googleapis.com/token` (only when
-  the stored access token has expired; the refreshed token is kept in memory), then
-  `https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` and
-  `https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota`, with the Google OAuth credentials
-  the Gemini CLI stores in `~/.gemini/oauth_creds.json` (or `$GEMINI_CONFIG_DIR/oauth_creds.json`).
 - **Antigravity CLI (experimental, no API key):** the plugin makes no network request itself. It runs
   the locally installed `agy --print /usage --print-timeout 20s --output-format json` (or
   `agy usage --json`) command with `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the Antigravity CLI then contacts
@@ -70,10 +58,10 @@ never follows HTTP redirects with credentials attached. Every built-in adapter k
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
 inference key. The Cursor adapter expects a Team API key in that field. For the local CLI sign-in
-providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) it is unused. The local CLI
-sign-in providers read only the CLI-owned credential/state files named above (or run the CLI's
-read-only usage/token command) and never read conversation logs, prompts, history files or browser
-cookie databases. Browser session cookies are never requested, read or transmitted.
+providers (Codex, Antigravity, GitHub Copilot) it is unused. The local CLI sign-in providers read only
+the CLI-owned credential/state files named above (or run the CLI's read-only usage/token command) and
+never read conversation logs, prompts, history files or browser cookie databases. Browser session
+cookies are never requested, read or transmitted.
 
 ## Why existing sign-ins are used (legitimate purpose)
 
@@ -83,12 +71,12 @@ access they actually need. This plugin's stated purpose is to show your own AI u
 Macro Deck. For several consumer subscription plans there is no official public usage API, and the plan
 quota is only visible through the sign-in that the provider's own app already holds:
 
-- **Local CLI sign-ins** (Claude Code, Codex, Gemini CLI, GitHub CLI for Copilot): the provider's own CLI
-  is signed in on your computer. The plugin reads only the minimum fields needed to call the provider's
-  own read-only usage endpoint (and, where that flow requires it, refreshes an expired access token in
-  memory directly with the provider). It never writes, modifies, rotates or deletes credential files,
-  never copies tokens into its own configuration, never reads conversation logs, prompts or history
-  files, and never logs credential contents or process output.
+- **Local CLI sign-ins** (Codex, Antigravity CLI, GitHub CLI for Copilot): the provider's own CLI is
+  signed in on your computer. The plugin reads only the minimum fields needed to call the provider's
+  own read-only usage endpoint, or runs the CLI's read-only usage/token command. It never writes,
+  modifies, rotates or deletes credential files, never copies tokens into its own configuration, never
+  reads conversation logs, prompts or history files, and never logs credential contents or process
+  output.
 **Opt-in and user control:** no credential is read until you add a specific local CLI connection for
 that provider and confirm the explicit consent checkbox on its setup step, which states what will be
 read and why. Removing the connection stops all use immediately; signing out of the CLI revokes the
@@ -121,15 +109,12 @@ locally from the supplied percentage and documented window length and is never s
   connector). Cookie headers and flags are never stored or sent.
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
-- Local CLI sign-in credentials (Claude Code credential file or Keychain item, Codex auth file, Gemini
-  CLI OAuth credentials, GitHub CLI token or `GH_TOKEN`/`GITHUB_TOKEN`) are read in memory only for the
-  duration of a fetch. The plugin never copies them into its configuration, never writes, refreshes or
-  rotates the CLI's credential files, and never logs them. Refreshed Claude Code or Gemini CLI access
-  tokens are cached in memory only, for at most their stated lifetime, and are discarded when the
-  plugin stops; the credential files on disk are left unchanged. The Antigravity provider runs the
-  user's `agy` executable with fixed read-only usage arguments and does not read or write its
-  credentials. The Copilot provider runs `gh auth token --hostname github.com` (or uses the environment
-  token) with a fixed argument list and never logs the command output.
+- Local CLI sign-in credentials (Codex auth file, GitHub CLI token or `GH_TOKEN`/`GITHUB_TOKEN`) are
+  read in memory only for the duration of a fetch. The plugin never copies them into its configuration,
+  never writes, refreshes or rotates the CLI's credential files, and never logs them. The Antigravity
+  provider runs the user's `agy` executable with fixed read-only usage arguments and does not read or
+  write its credentials. The Copilot provider runs `gh auth token --hostname github.com` (or uses the
+  environment token) with a fixed argument list and never logs the command output.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
   Cookie headers and cookie flags are ignored; only API-key style credentials are kept, in the
   encrypted generic connector secret fields.

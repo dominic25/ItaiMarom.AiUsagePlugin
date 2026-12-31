@@ -20,7 +20,7 @@ body:
     id: provider
     attributes:
       label: Provider and sign-in method
-      description: For example "Mistral AI - API key" or "Claude Code sign-in".
+      description: For example "Mistral AI - API key" or "Codex sign-in".
       placeholder: Provider / method
     validations:
       required: true

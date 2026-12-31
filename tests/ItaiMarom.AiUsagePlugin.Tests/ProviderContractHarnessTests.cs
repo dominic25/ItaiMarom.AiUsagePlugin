@@ -18,17 +18,6 @@ namespace ItaiMarom.AiUsagePlugin.Tests;
 [TestFixture]
 public sealed class ProviderContractHarnessTests
 {
-	private const string ClaudeUsageJson = """
-		{
-		  "limits": [
-		    { "kind": "session", "group": "session", "percent": 66, "resets_at": "2030-01-01T15:00:00Z" },
-		    { "kind": "weekly_all", "group": "weekly", "percent": 23, "resets_at": "2030-01-07T18:00:00Z" },
-		    { "kind": "weekly_scoped", "group": "weekly", "percent": 29, "resets_at": "2030-01-07T18:00:00Z",
-		      "scope": { "model": { "id": "fable", "display_name": "Fable" } } }
-		  ]
-		}
-		""";
-
 	private const string WhamUsageJson = """
 		{
 		  "plan_type": "pro",
@@ -36,14 +25,6 @@ public sealed class ProviderContractHarnessTests
 		    "primary_window": { "used_percent": 4, "limit_window_seconds": 18000, "reset_at": 1893456000 },
 		    "secondary_window": { "used_percent": 12, "limit_window_seconds": 604800, "reset_at": 1893456000 }
 		  }
-		}
-		""";
-
-	private const string GeminiQuotaJson = """
-		{
-		  "buckets": [
-		    { "modelId": "gemini-2.5-pro", "tokenType": "REQUESTS", "remainingFraction": 0.7, "resetTime": "2030-01-01T00:00:00Z" }
-		  ]
 		}
 		""";
 
@@ -231,21 +212,9 @@ public sealed class ProviderContractHarnessTests
 
 	private static List<Scenario> CreateScenarios(string root)
 	{
-		var claudeDir = Path.Combine(root, "claude");
-		Directory.CreateDirectory(claudeDir);
-		File.WriteAllText(Path.Combine(claudeDir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "harness-claude", "expiresAt": {{DateTimeOffset.UtcNow.AddHours(4).ToUnixTimeMilliseconds()}} } }
-			""");
-
 		var codexDir = Path.Combine(root, "codex");
 		Directory.CreateDirectory(codexDir);
 		File.WriteAllText(Path.Combine(codexDir, "auth.json"), """{ "tokens": { "access_token": "harness-codex", "account_id": "acct-harness" } }""");
-
-		var geminiDir = Path.Combine(root, "gemini");
-		Directory.CreateDirectory(geminiDir);
-		File.WriteAllText(Path.Combine(geminiDir, "oauth_creds.json"), $$"""
-			{ "access_token": "harness-gemini", "refresh_token": "harness-refresh", "expiry_date": {{DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds()}} }
-			""");
 
 		var agyDir = Path.Combine(root, "agy");
 		Directory.CreateDirectory(agyDir);
@@ -346,18 +315,6 @@ public sealed class ProviderContractHarnessTests
 				ExpectedMetrics: ["cost.month", "tokens.month", "requests.month"],
 				Verify: metrics => Check(metrics["cost.month"], value: 412.805m, unit: "USD", direction: MetricDirection.Used)),
 			new Scenario(
-				ClaudeCodeProvider.ProviderId,
-				request => request.RequestUri!.Host == "api.anthropic.com" ? Ok(ClaudeUsageJson) : NotFound(),
-				Secret: null,
-				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["CLAUDE_CONFIG_DIR"] = claudeDir },
-				ExpectedMetrics: ["five_hour", "weekly", "weekly.fable"],
-				Verify: metrics =>
-				{
-					CheckPercent(metrics, "five_hour", 66m);
-					CheckPercent(metrics, "weekly", 23m);
-					CheckPercent(metrics, "weekly.fable", 29m);
-				}),
-			new Scenario(
 				CodexProvider.ProviderId,
 				request => request.RequestUri!.Host == "chatgpt.com" ? Ok(WhamUsageJson) : NotFound(),
 				Secret: null,
@@ -367,23 +324,6 @@ public sealed class ProviderContractHarnessTests
 				{
 					CheckPercent(metrics, "five_hour", 4m);
 					CheckPercent(metrics, "weekly", 12m);
-				}),
-			new Scenario(
-				GeminiCliProvider.ProviderId,
-				request => request.RequestUri!.AbsoluteUri switch
-				{
-					"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => Ok("""{ "cloudaicompanionProject": "proj-harness" }"""),
-					"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => Ok(GeminiQuotaJson),
-					_ => NotFound()
-				},
-				Secret: null,
-				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["GEMINI_CONFIG_DIR"] = geminiDir },
-				ExpectedMetrics: ["gemini-2-5-pro"],
-				Verify: metrics =>
-				{
-					var metric = metrics["gemini-2-5-pro"];
-					Check(metric, value: 70m, unit: "%", direction: MetricDirection.Remaining, limitReached: false);
-					Assert.That(metric.PercentUsed, Is.Null, "a remaining fraction must never become a used percentage");
 				}),
 			new Scenario(
 				AntigravityProvider.ProviderId,

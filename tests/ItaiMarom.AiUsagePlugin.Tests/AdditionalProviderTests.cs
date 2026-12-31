@@ -677,9 +677,7 @@ public sealed class AdditionalProviderTests
 			ProviderRegistry.MiniMax(),
 			ProviderRegistry.MiniMaxAdmin(),
 			ProviderRegistry.MartLlm(),
-			ProviderRegistry.ClaudeCode(),
 			ProviderRegistry.Codex(),
-			ProviderRegistry.GeminiCli(),
 			ProviderRegistry.Antigravity(),
 			ProviderRegistry.GitHubCopilot(),
 			ProviderRegistry.Cursor()
@@ -698,15 +696,13 @@ public sealed class AdditionalProviderTests
 
 		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), new ManualTimeProvider(_now));
 		Assert.That(registry.Descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(registry.Descriptors.Count));
-		Assert.That(registry.Descriptors.Count, Is.EqualTo(23));
-		Assert.That(registry.FindDescriptor(ClaudeCodeProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.Descriptors.Count, Is.EqualTo(21));
 		Assert.That(registry.FindDescriptor(CodexProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
-		Assert.That(registry.FindDescriptor(GeminiCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(AntigravityProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(GitHubCopilotProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(CursorProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));
 		Assert.That(registry.FindDescriptor(OpenCodeGoProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));
-		foreach (var removed in new[] { "claude-web", "chatgpt-web" })
+		foreach (var removed in new[] { "claude-code", "gemini-cli", "claude-web", "chatgpt-web" })
 		{
 			Assert.That(registry.FindDescriptor(removed), Is.Null, removed);
 			Assert.That(registry.FindProvider(removed), Is.Null, removed);

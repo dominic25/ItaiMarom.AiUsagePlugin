@@ -29,8 +29,9 @@ the Usage Graph folder, showing recorded history and dashed projections of 7.2%,
 `plugin-widgets.png` is the Widgets tab of the plugin's integration page in the same session, showing
 the two widget cards.
 
-The page background, headline, pills and panel frames are presentation, not plugin UI. The only
-generated asset is the icon, which is hand-drawn and lives in `src/ItaiMarom.AiUsagePlugin/Assets/icon.svg`.
+The page background, headline, pills and panel frames are presentation, not plugin UI. The icon
+(`src/ItaiMarom.AiUsagePlugin/Assets/icon.svg`) and slide layouts were created with AI assistance;
+the manifest declares `generatedAssets: true` to match the Creator Portal.
 
 Recapture the deck after a visible widget change or when the live values in the slides go stale:
 

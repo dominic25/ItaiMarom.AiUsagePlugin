@@ -15,6 +15,26 @@ internal static class LocalSignIn
 {
 	private const long MaxCredentialFileBytes = 512 * 1024;
 
+	/// <summary>A lowercase, ASCII, hyphenated, bounded metric-id slug for provider-supplied names.</summary>
+	internal static string ModelSlug(string text)
+	{
+		var builder = new StringBuilder(text.Length);
+		foreach (var c in text.ToLowerInvariant())
+		{
+			if (char.IsLetterOrDigit(c) && c < 128)
+			{
+				builder.Append(c);
+			}
+			else if (builder.Length > 0 && builder[^1] != '-')
+			{
+				builder.Append('-');
+			}
+		}
+
+		var result = builder.ToString().Trim('-');
+		return result.Length == 0 ? "model" : result[..Math.Min(result.Length, 40)];
+	}
+
 	private const int MaxProcessOutputChars = 1024 * 1024;
 
 	public static string HomeDirectory()

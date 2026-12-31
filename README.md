@@ -13,10 +13,11 @@ history. One plugin, one integration, as many saved connections as you need.
   </picture>
 </a>
 
-The icon in `Assets/icon.svg` is an original hand-drawn asset. The screenshots and the Store listing
-copy in `store/` were captured from a real Macro Deck session running the plugin's demo profile. The
-hub is read-only: it never runs prompts, inference or generation, and it never changes a provider
-account.
+The plugin icon in `Assets/icon.svg`, the Store slide layouts in `store/src/` and this documentation
+were created with AI assistance. The screenshots and captures in `store/` were taken from real Macro
+Deck sessions running the plugin's demo profile; the manifest and Creator Portal declare generated
+assets accordingly. The hub is read-only: it never runs prompts, inference or generation, and it never
+changes a provider account.
 
 ## What it does
 
@@ -60,7 +61,7 @@ the picker:
   supplied used value and a supplied limit (a percentage supplied by the provider is always preferred);
   the clearly labelled computed sum of selected board rows; and exact unit normalization where a
   provider reports a figure in another documented representation (Anthropic cents → USD, xAI inverted
-  prepaid cents → USD, Gemini CLI / Antigravity remaining fractions 0..1 → remaining percentage, which
+  prepaid cents → USD, Antigravity remaining fractions 0..1 → remaining percentage, which
   is never turned into a used percentage), which the adapter documents. Provider buckets are never
   summed into a total that the provider did not return.
 - Plan allowances are never inferred from tier names or prices, tokens are never counted locally,
@@ -122,9 +123,7 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 | **Groq** | `GET https://api.groq.com/openai/v1/models` (response headers and model list) | **Experimental.** Requests-per-day and tokens-per-minute remaining/limit from Groq's documented rate-limit headers; API keys expose no spend or balance. Built from published API docs; not yet live-verified. |
 | **Z.AI** | `GET https://api.z.ai/api/monitor/usage/quota/limit` | **Experimental.** Coding-plan 5-hour and weekly quota percentages and tool-call quota, using the endpoint Z.AI's own coding-plan usage tools call. Built from Z.AI coding-plan usage documentation; not yet live-verified. |
 | **Z.AI BigModel China** | `GET https://open.bigmodel.cn/api/monitor/usage/quota/limit` | **Experimental.** Same coding-plan quota fields on the China region host, using a BigModel API key. Built from published documentation; not yet live-verified. |
-| **Claude Code sign-in** | `GET https://api.anthropic.com/api/oauth/usage` (token from Claude Code's own credential file or macOS Keychain; expired tokens refreshed in memory via `platform.claude.com/v1/oauth/token`) | **Experimental, no API key.** Reads the OAuth sign-in Claude Code already stores on this computer (read only; the credential file is never rewritten by the plugin) and shows the supplied 5-hour, weekly and per-model weekly limits. An expired or empty access token is refreshed in memory only with Claude Code's public OAuth client. Credential file is never copied, logged or stored by the plugin; conversation logs are never read. Built from the OAuth usage endpoint observed in Claude Code tooling; not yet live-verified by the publisher (the publisher's machine had no active Claude Code token). |
 | **Codex sign-in** | `GET https://chatgpt.com/backend-api/wham/usage` (token from `~/.codex/auth.json`) | **Experimental, no API key.** Reads the Codex CLI's stored sign-in (read only) and shows the supplied 5-hour and weekly windows, extra rate limits and plan. Credentials are never refreshed, written, logged or copied; conversation logs are never read. Built from the endpoint the Codex CLI uses; not yet live-verified. |
-| **Gemini CLI sign-in** | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `POST ...:retrieveUserQuota` (token from `~/.gemini/oauth_creds.json`; expired tokens refreshed in memory via `oauth2.googleapis.com/token`) | **Experimental, no API key.** Reads the Google sign-in the Gemini CLI already stores (read only, file never rewritten) and shows the supplied remaining quota per model from Gemini Code Assist. Requires an account eligible for Gemini CLI / Code Assist quota; an ineligible account reports Not entitled (HTTP 403). Built from the endpoint the Gemini CLI uses; token refresh and project lookup were live-checked by the publisher, but the quota read could not be verified with an eligible account. |
 | **GitHub Copilot** | `GET https://api.github.com/copilot_internal/user` (token from `gh auth token`, or `GH_TOKEN` / `GITHUB_TOKEN` when set) | **Experimental, no AI API key.** Reads the GitHub CLI (`gh`) sign-in on this computer (read only; token kept in memory only for the request, never stored, copied or logged) and shows the plan plus the supplied remaining premium request, chat and completion quotas. Pools the plan does not include (`has_quota: false`) are omitted rather than shown as zero. Requires GitHub CLI signed in with an account that has Copilot. Live-checked by the publisher on 2026-12-28 with `gh` CLI: plan `individual`, chat 200/200 and completions 2000/2000 remaining. Still labelled experimental until verified across plans. |
 | **Cursor** | `POST https://api.cursor.com/teams/spend` (Team API key, Basic auth) | **Experimental.** Reads the official Cursor Admin API team spending report for the current billing cycle. Shows each team member's supplied total spend in USD (normalized exactly from cents) and usage-based premium requests. Requires a Cursor Team API key with usage read access; built from the published Cursor Admin API; not yet live-verified. |
 
@@ -153,7 +152,7 @@ integration issues for experimental connections carry the same report link:
 How to write a useful GitHub issue:
 
 1. Keep the template title and fill in the **provider and sign-in method** (for example
-   "Mistral AI · API key" or "Claude Code sign-in") and the **result**: works, does not work, or
+   "Mistral AI · API key" or "Codex sign-in") and the **result**: works, does not work, or
    partially works.
 2. Add your **plan and region** and the **Macro Deck version**, then the **AI Usage Hub version**
    shown in Macro Deck's plugin or integration details.
@@ -177,9 +176,10 @@ How to write a useful GitHub issue:
 
 **Providers that cannot be read honestly with this integration model are not built in.** A Google
 Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
-service account), so Gemini is covered by the **Gemini CLI sign-in** (Cloud Code Assist quota for
-eligible accounts) and the **Antigravity CLI** instead of an API-key adapter; the AI Studio web
-dashboard has no stable public endpoint. Azure OpenAI usage and cost live in Azure Cost Management with
+service account), so Gemini plan quota is covered by the **Antigravity CLI** instead of an API-key
+adapter; the AI Studio web dashboard has no stable public endpoint. Claude Code and Gemini CLI
+sign-ins were removed because their providers do not permit third-party software to use those
+sign-ins; Anthropic usage remains available with an Anthropic API key. Azure OpenAI usage and cost live in Azure Cost Management with
 OAuth credentials; Together and Fireworks return paginated line items or daily buckets that would need
 summing. This plugin never sums provider buckets into a total it was not given, so those are left to the
 generic connector when a single endpoint field is available; they are not faked by estimation. OpenAI
@@ -288,36 +288,23 @@ not supported and no browser session cookie is requested.
 
 ### No-API-key providers: local CLI sign-in
 
-These providers avoid API keys entirely. All five are **experimental** and labelled so in the picker and
-descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox on
-its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
+These providers avoid API keys entirely. All three are **experimental** and labelled so in the picker
+and descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox
+on its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
 explained in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
 
-**Local CLI sign-in** (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot):
+**Local CLI sign-in** (Codex, Antigravity, GitHub Copilot):
 
-1. Install and sign in with the provider's own CLI on this computer (Claude Code, Codex CLI, Gemini
-   CLI, the Antigravity CLI `agy`, or GitHub CLI `gh auth login` for Copilot). Sign in with your normal
-   plan; API-key logins carry no plan limits.
+1. Install and sign in with the provider's own CLI on this computer (Codex CLI, the Antigravity CLI
+   `agy`, or GitHub CLI `gh auth login` for Copilot). Sign in with your normal plan; API-key logins
+   carry no plan limits.
 2. In the AI Usage Hub integration setup choose the matching sign-in provider and a connection name.
    No secret field is shown; tick the consent checkbox and the setup flow validates by reading usage
    once.
 3. Each poll reads only what is needed from the CLI's own state, read only:
-   - **Claude Code:** `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`), with a
-     read-only macOS Keychain fallback (`Claude Code-credentials`) when `CLAUDE_CONFIG_DIR` is not set,
-     then `GET https://api.anthropic.com/api/oauth/usage`. If the access token is empty or expired and the
-     refresh token is still valid, the plugin refreshes it in memory only with Claude Code's public
-     OAuth client (`platform.claude.com/v1/oauth/token`) and never writes the credential file. A
-     rejected or expired refresh token reports "Sign-in failed" until you sign in with Claude Code
-     again.
    - **Codex:** `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`), then
      `GET https://chatgpt.com/backend-api/wham/usage`. The account id comes from the file or the
      token's own claims.
-   - **Gemini CLI:** `~/.gemini/oauth_creds.json` (or `$GEMINI_CONFIG_DIR/oauth_creds.json`). An expired
-     access token is refreshed with the Gemini CLI's public OAuth client in memory only; the file is
-     never rewritten. The project comes from `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_PROJECT_ID` or
-     `loadCodeAssist`, then `retrieveUserQuota` returns the remaining quota per model. An account
-     without a Gemini Code Assist license reports **Not entitled** (HTTP 403), which is the provider's
-     answer, not an estimate.
    - **Antigravity CLI:** runs the user's `agy` executable with `--print /usage --print-timeout 20s
      --output-format json` (or `usage --json` on builds that support it) with auto-update disabled
      (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
@@ -508,8 +495,8 @@ For a connection named "My Go" the names follow:
 
 - `ai_usage_my_go_rolling` - numeric value in provider units (percent for percent-only meters), with the
   `%` unit and percentage semantic kind when the provider reports a percentage. For remaining-percent
-  metrics (Gemini CLI, Antigravity, Copilot percent fallback) the number is the supplied remaining
-  percent, never a used percent.
+  metrics (Antigravity, Copilot percent fallback) the number is the supplied remaining percent, never
+  a used percent.
 - `ai_usage_my_go_rolling_text` - the formatted value text, for example `30% used`.
 - `ai_usage_my_go_rolling_reset` - time until the provider-supplied reset time, for example `2h 15m`
   (refreshed every minute while connected; unavailable when the provider gave no reset time).
@@ -574,10 +561,10 @@ read-only usage endpoint, and explained with their legitimate purpose under Crea
 - Macro Deck 3 (3.0.0 or newer).
 - .NET 10 runtime (supplied by Macro Deck).
 - No browser extension is needed. API-key and generic connections need no separate software. The
-  experimental local sign-in providers additionally require the matching CLI (Claude Code, Codex,
-  Gemini CLI, Antigravity CLI or GitHub CLI `gh`) installed and signed in on the same computer; the
-  Antigravity and Copilot providers run that CLI's read-only token/usage command. Cursor needs a Team
-  API key with usage read access created in the Cursor dashboard.
+  experimental local sign-in providers additionally require the matching CLI (Codex CLI, Antigravity
+  CLI or GitHub CLI `gh`) installed and signed in on the same computer; the Antigravity and Copilot
+  providers run that CLI's read-only token/usage command. Cursor needs a Team API key with usage read
+  access created in the Cursor dashboard.
 
 ## Verification before publishing
 

@@ -202,7 +202,7 @@ internal sealed class CodexProvider : IUsageProvider
 					continue;
 				}
 
-				var slug = ClaudeCodeProvider.ModelSlug(limitName);
+				var slug = LocalSignIn.ModelSlug(limitName);
 				var extraReached = extraLimit.TryGetProperty("limit_reached", out var extraReachedElement) &&
 					extraReachedElement.ValueKind == JsonValueKind.True;
 				AddWindow(metrics, seen, extraLimit, "primary_window", "primary", "extra." + slug + ".", limitName, LocalizedTexts.Resolve(Strings.Providers.Codex.PrimaryWindow()), extraReached, now, scope);

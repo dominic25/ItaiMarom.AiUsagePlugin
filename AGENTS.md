@@ -21,9 +21,9 @@ src/ItaiMarom.AiUsagePlugin/
   Providers/                 adapter contracts, HTTP, OpenCode Go, generic JSON connector, cURL parser,
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
-                             Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Claude Code,
-                             Codex, Gemini CLI, Antigravity CLI, GitHub Copilot), LocalSignIn helper,
-                             API-key Cursor adapter, Statuspage status feed
+                             Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Codex,
+                             Antigravity CLI, GitHub Copilot), LocalSignIn helper, API-key Cursor
+                             adapter, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
                              local CLI sign-in), generic import/preview flow
@@ -33,7 +33,7 @@ src/ItaiMarom.AiUsagePlugin/
   Actions/                   refresh, export history, quick links, show hub
   Pages/                     hub page, quick-links modal, export modal, link-aware session
   Localization/Strings.resx  every user-facing string
-  Assets/icon.svg            hand-drawn icon the manifest declares
+  Assets/icon.svg            AI-assisted icon the manifest declares
 store/                       Store screenshots, listing copy and their build scripts
   src/img/                   real Macro Deck captures used by the HTML slides
 tests/ItaiMarom.AiUsagePlugin.Tests/  unit tests, provider fixtures and the harness integration tests
@@ -89,8 +89,10 @@ the current guidelines again.
 - Identity is `manifest.json` only: package id `com.itaimarom.ai-usage-hub`, publisher `ItaiMarom`,
   Apache-2.0, repository `https://github.com/dominic25/ItaiMarom.AiUsagePlugin`.
 - The manifest `ai` declaration is `interaction: false`, `generatedContent: false`,
-  `generatedAssets: false`: the plugin runs no inference, generates no content and its icon is
-  hand-drawn. Do not generate icon or Store assets with AI.
+  `generatedAssets: true`: the plugin runs no inference and generates no content at runtime, while
+  the package contains AI-assisted assets (the icon, Store slide layouts and documentation). Keep the
+  Creator Portal AI declaration at the same values and README honest about AI assistance; do not
+  change one side alone.
 - Ids written in source are stored in user data. **Never rename them:**
   - Widget type ids: `usage-tile` (**AI Usage Hub · Metric**) and `usage-board` (**AI Usage Hub ·
     Overview**). Every widget display name starts with `AI Usage Hub · ` so it is identifiable in the
@@ -130,7 +132,7 @@ the current guidelines again.
   provider-supplied percentage; the clearly labelled computed total of selected board rows; and exact
   unit normalization where the provider documents the representation (Anthropic cost cents → currency
   units by dividing by 100; xAI's inverted prepaid USD-cents ledger by negating and dividing by 100;
-  Gemini CLI / Antigravity `remainingFraction`/`remaining_fraction` 0..1 → remaining percent by
+  Antigravity `remainingFraction`/`remaining_fraction` 0..1 → remaining percent by
   multiplying by 100). Never derive a percentage for a `remaining` metric, never invert a remaining
   fraction into a used percentage, and never sum provider buckets.
 - The one estimate allowed is the Graph layout's clearly labelled end-of-period projection
@@ -159,7 +161,7 @@ the current guidelines again.
 ## Provider rules
 
 - Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
-  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code and Codex 5-hour/weekly, Copilot/Mistral
+  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Codex 5-hour/weekly, Copilot/Mistral
   monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
   Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
   graph then shows no line for that metric and reports "No reset window to graph".
@@ -177,33 +179,29 @@ the current guidelines again.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
-  Groq, Z.AI, Z.AI BigModel China, Claude Code sign-in, Codex sign-in, Gemini CLI sign-in, Antigravity
-  CLI, GitHub Copilot and Cursor are **experimental**: labelled in descriptor names, descriptions and
-  README, built from published API docs, provider CLI tooling or observed requests (and, for Z.AI /
-  the local adapters, the usage endpoints those tools call), and must not be advertised as live-verified
-  until someone records a live test. Two adapters have a publisher live check with the publisher's real
-  local setup on 2026-12-28, recorded in VERIFICATION.md: Antigravity CLI (`agy`, Gemini weekly
-  remaining bucket) and GitHub Copilot (`gh` CLI token, plan `individual`, chat and completions
-  remaining quotas). Both stay labelled experimental until verified across plans. 23 adapters in total:
-  2 tested and 21 experimental.
-- Local CLI sign-in providers (Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot) are
+  Groq, Z.AI, Z.AI BigModel China, Codex sign-in, Antigravity CLI, GitHub Copilot and Cursor are
+  **experimental**: labelled in descriptor names, descriptions and README, built from published API
+  docs, provider CLI tooling or observed requests (and, for Z.AI / the local adapters, the usage
+  endpoints those tools call), and must not be advertised as live-verified until someone records a
+  live test. Two adapters have a publisher live check with the publisher's real local setup on
+  2026-12-28, recorded in VERIFICATION.md: Antigravity CLI (`agy`, Gemini weekly remaining bucket) and
+  GitHub Copilot (`gh` CLI token, plan `individual`, chat and completions remaining quotas). Both stay
+  labelled experimental until verified across plans. 21 adapters in total: 2 tested and 19 experimental.
+- Claude Code and Gemini CLI sign-ins were removed at Store review because Anthropic and Google do not
+  permit third-party software to use those sign-ins; do not add them back. Anthropic remains available
+  through its API-key adapter.
+- Local CLI sign-in providers (Codex, Antigravity, GitHub Copilot) are
   `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
   flow validates by running one read-only fetch. The account step requires the `consent` checkbox
   (`Setup.Consent.*`) before validating or reading anything, and the setup instructions start with a
   `Why:` explanation of the legitimate purpose. They read only provider-owned credential/state files
-  (`~/.claude/.credentials.json` or the read-only macOS Keychain item, `~/.codex/auth.json`,
-  `~/.gemini/oauth_creds.json`) or run the provider's read-only command (`agy --print /usage
+  (`~/.codex/auth.json`) or run the provider's read-only command (`agy --print /usage
   --print-timeout 20s --output-format json`, alternate `agy usage --json`, with
   `AGY_CLI_DISABLE_AUTO_UPDATE=true`; `gh auth token --hostname github.com`) with a bounded timeout, no
-  shell, and a fixed argument list. They never write, rotate or refresh credential files on disk
-  (Claude Code and Gemini CLI access-token refreshes use the provider's public OAuth client and stay in
-  memory only), never copy CLI tokens into plugin configuration, never log file contents or process
-  output (including `gh auth token` stdout), and never read conversation logs/history. Environment
-  overrides `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CONFIG_DIR`, `AGY_BIN`, `GH_BIN`,
-  `GH_TOKEN`/`GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_PROJECT_ID` are honoured. When
-  `CLAUDE_CONFIG_DIR` is set, Claude Code reads only that credential folder; the macOS Keychain
-  fallback applies only when it is unset. When the Claude Code refresh token is rejected/expired, or
-  no token exists, it reports sign-in required.
+  shell, and a fixed argument list. They never write, rotate or refresh credential files on disk,
+  never copy CLI tokens into plugin configuration, never log file contents or process output
+  (including `gh auth token` stdout), and never read conversation logs/history. Environment overrides
+  `CODEX_HOME`, `AGY_BIN`, `GH_BIN` and `GH_TOKEN`/`GITHUB_TOKEN` are honoured.
 - There is no browser-session sign-in: Claude web and ChatGPT web adapters were removed, and no adapter
   or helper may ask for, parse or send a browser session cookie. Cursor uses only its official Admin
   API with a Team API key the user enters.
@@ -213,10 +211,9 @@ the current guidelines again.
   updating its fixture, contract tests, matrix row and source note in the same change. Contract fixtures
   come from official docs, provider CLI source or recorded responses without secrets; fixtures alone
   never justify removing the experimental label — only a recorded live result does.
-- Provider adapters never sum buckets, invent totals or convert currency. Gemini CLI and Antigravity
-  report quota buckets as supplied `remaining` percentages (fraction × 100) and never invert them into
-  used percentages; Claude Code reports the supplied usage percentages for the 5-hour, weekly and
-  scoped weekly windows; Codex reports the supplied 5-hour, weekly and extra rate-limit windows;
+- Provider adapters never sum buckets, invent totals or convert currency. Antigravity reports quota
+  buckets as supplied `remaining` percentages (fraction × 100) and never inverts them into used
+  percentages; Codex reports the supplied 5-hour, weekly and extra rate-limit windows;
   GitHub Copilot shows the supplied remaining counts (or `percent_remaining` when no counts exist) for
   pools with `has_quota` not false and skips unlimited pools, never converting `percent_remaining` into
   a used percentage; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
@@ -232,17 +229,17 @@ the current guidelines again.
   organization-scoped key without a legacy team id is refused, and the inverted prepaid USD-cents
   ledger total is negated and divided by 100. Providers whose usage/cost data needs OAuth outside a CLI
   sign-in (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line
-  items (Together, Fireworks) have no API-key adapter; Gemini is covered by the Gemini CLI sign-in and
-  Antigravity CLI adapters, and the generic connector covers any single endpoint field.
+  items (Together, Fireworks) have no API-key adapter; Gemini plan quota is covered by the Antigravity
+  CLI adapter, and the generic connector covers any single endpoint field.
 - Groq reads only documented rate-limit response headers from `GET /openai/v1/models` (requests/day,
   tokens/minute) and never shows spend. Z.AI/BigModel send the raw API key in `Authorization` (no
   `Bearer` prefix, as that endpoint requires). MiniMax pay-as-you-go and OpenAI use the encrypted
   `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
-  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). The local and
-  local CLI adapters of a vendor inherit that vendor's verified feed (Claude Code uses the Anthropic
-  feed; Codex uses the OpenAI feed; GitHub Copilot uses the GitHub feed). Other providers stay Unknown
+  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). Local CLI
+  adapters of a vendor inherit that vendor's verified feed (Codex uses the OpenAI feed; GitHub Copilot
+  uses the GitHub feed). Other providers stay Unknown
   unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write

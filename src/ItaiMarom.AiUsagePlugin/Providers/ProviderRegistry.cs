@@ -52,9 +52,7 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(Generic(), new GenericJsonProvider(httpClientFactory, time)),
 			new ProviderEntry(OpenAi(), new OpenAiProvider(httpClientFactory, time)),
 			new ProviderEntry(Anthropic(), new AnthropicProvider(httpClientFactory, time)),
-			new ProviderEntry(ClaudeCode(), new ClaudeCodeProvider(httpClientFactory, time)),
 			new ProviderEntry(Codex(), new CodexProvider(httpClientFactory, time)),
-			new ProviderEntry(GeminiCli(), new GeminiCliProvider(httpClientFactory, time)),
 			new ProviderEntry(Antigravity(), new AntigravityProvider()),
 			new ProviderEntry(GitHubCopilot(), new GitHubCopilotProvider(httpClientFactory, time)),
 			new ProviderEntry(Cursor(), new CursorProvider(httpClientFactory, time)),
@@ -181,25 +179,6 @@ internal sealed class ProviderRegistry
 		};
 	}
 
-	internal static ProviderDescriptor ClaudeCode()
-	{
-		return new ProviderDescriptor
-		{
-			Id = ClaudeCodeProvider.ProviderId,
-			DisplayName = Strings.Providers.ClaudeCode.Name(),
-			Description = Strings.Providers.ClaudeCode.Description(),
-			SignInLabel = Strings.Providers.ClaudeCode.SignIn(),
-			Experimental = true,
-			Credential = ProviderCredentialKind.LocalSignIn,
-			MinimumRefreshSeconds = 60,
-			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://claude.ai/",
-			UsageDashboardUrl = "https://claude.ai/settings/usage",
-			StatusPageUrl = "https://status.anthropic.com/",
-			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
-		};
-	}
-
 	internal static ProviderDescriptor Codex()
 	{
 		return new ProviderDescriptor
@@ -215,22 +194,6 @@ internal sealed class ProviderRegistry
 			ConsoleUrl = "https://chatgpt.com/",
 			StatusPageUrl = "https://status.openai.com/",
 			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
-		};
-	}
-
-	internal static ProviderDescriptor GeminiCli()
-	{
-		return new ProviderDescriptor
-		{
-			Id = GeminiCliProvider.ProviderId,
-			DisplayName = Strings.Providers.GeminiCli.Name(),
-			Description = Strings.Providers.GeminiCli.Description(),
-			SignInLabel = Strings.Providers.GeminiCli.SignIn(),
-			Experimental = true,
-			Credential = ProviderCredentialKind.LocalSignIn,
-			MinimumRefreshSeconds = 60,
-			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://gemini.google.com/"
 		};
 	}
 

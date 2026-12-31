@@ -66,13 +66,6 @@ internal static class MetricCatalogue
 					new KnownMetric("requests.month", LocalizedTexts.Resolve(Strings.Providers.Anthropic.RequestsThisMonth()), "requests", false)
 				];
 
-			case ClaudeCodeProvider.ProviderId:
-				return
-				[
-					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.FiveHour()), "%", false),
-					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.Weekly()), "%", false)
-				];
-
 			case CodexProvider.ProviderId:
 				return
 				[

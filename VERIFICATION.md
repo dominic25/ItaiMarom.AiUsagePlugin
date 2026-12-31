@@ -29,8 +29,6 @@ live-verified without a real result.
 | Generic HTTP/JSON | automated | Exercised against the test suite's local stub server; no real third-party account needed because the user supplies the endpoint. |
 | Antigravity CLI (`antigravity`) | 2026-12-28 | `agy --print /usage --print-timeout 20s --output-format json` returned `gemini-weekly` = 100 % remaining (reset 2027-04-01) on Windows. `usage --json` was rejected by the installed build. |
 | GitHub Copilot (`github-copilot`) | 2026-12-28 | `gh auth token` + `GET https://api.github.com/copilot_internal/user` returned plan `individual`, `chat` 200/200 and `completions` 2000/2000 remaining (`premium_interactions` omitted because `has_quota: false` under token-based billing). |
-| Gemini CLI (`gemini-cli`) | 2026-12-28 (partial) | OAuth refresh returned 200 and `loadCodeAssist` returned 200, but `retrieveUserQuota` returned 403 "You do not have a valid license of this product" for the publisher's account. The happy path still needs an eligible account. |
-| Claude Code (`claude-code`) | 2026-12-28 (no token) | The local `~/.claude/.credentials.json` has an empty access token and no refresh token, so the adapter correctly reported sign-in required. No live request was made. |
 
 ## Provider matrix
 
@@ -40,9 +38,7 @@ live-verified without a real result.
 | Generic HTTP/JSON (`generic`) | User-configured (none/bearer/header/query/basic/custom; no cookies) | User URL | User request + mapping | `GenericConnectorTests`, `ConfigFlowTests`, harness | **Tested against stub server** |
 | OpenAI (`openai`) | Organization Admin API key | `GET /v1/organization/costs`, `/v1/organization/usage/completions` | OpenAI API docs | `AdditionalProviderTests`, harness | Not live-verified |
 | Anthropic (`anthropic`) | Admin or `read:analytics` key | `GET /v1/organizations/analytics/cost`, `/analytics/usage` | Anthropic API docs (beta) | `AdditionalProviderTests`, harness | Not live-verified |
-| Claude Code sign-in (`claude-code`) | Local Claude Code OAuth credential (file or macOS Keychain); in-memory refresh | `GET https://api.anthropic.com/api/oauth/usage`; refresh `POST https://platform.claude.com/v1/oauth/token` | Claude Code OAuth tooling / observed usage endpoint | `LocalSignInProviderTests`, harness | Not live-verified (no active token) |
 | Codex sign-in (`codex`) | Local `~/.codex/auth.json` token | `GET https://chatgpt.com/backend-api/wham/usage` | Codex CLI usage endpoint | `LocalSignInProviderTests`, harness | Not live-verified (no auth file) |
-| Gemini CLI sign-in (`gemini-cli`) | Local `~/.gemini/oauth_creds.json`; in-memory token refresh | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`, `:retrieveUserQuota` | Gemini CLI source (`code_assist`) | `LocalSignInProviderTests`, harness | Partial (refresh/project OK; account returned 403 not entitled) |
 | Antigravity CLI (`antigravity`) | Local `agy` CLI sign-in | `agy --print /usage --print-timeout 20s --output-format json` (fallback `agy usage --json`) | Provider CLI output (observed) | `LocalSignInProviderTests`, harness | **Live-checked** (one bucket, free/individual plan) |
 | GitHub Copilot (`github-copilot`) | Local `gh auth token` or `GH_TOKEN`/`GITHUB_TOKEN` | `GET https://api.github.com/copilot_internal/user` | Copilot client endpoint (observed) | `SubscriptionProviderTests`, harness | **Live-checked** (`individual` plan, token-based billing) |
 | Cursor (`cursor`) | Team API key (Basic auth) | `POST https://api.cursor.com/teams/spend` | Cursor Admin API docs | `CursorProviderTests`, harness | Not live-verified |
@@ -79,10 +75,9 @@ live-verified without a real result.
    metric ids that returned (never tokens, cookies or account identifiers). Only then can an adapter be
    described as live-verified.
 6. **Local live probe:** the setup flow validates every connection with one read-only call before
-   saving. For local CLI methods, sign in with the provider CLI first (`claude`, `codex login`,
-   `gemini`, `agy login`, `gh auth login`), confirm the consent checkbox and add the connection;
-   API-key adapters are validated with one read-only request. No adapter asks for a browser session
-   cookie.
+   saving. For local CLI methods, sign in with the provider CLI first (`codex login`, `agy login`,
+   `gh auth login`), confirm the consent checkbox and add the connection; API-key adapters are
+   validated with one read-only request. No adapter asks for a browser session cookie.
 
 ## Release checklist
 

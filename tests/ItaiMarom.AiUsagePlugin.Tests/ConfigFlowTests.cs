@@ -44,9 +44,9 @@ public sealed class ConfigFlowTests
 	{
 		var groupId = providerId switch
 		{
-			AnthropicProvider.ProviderId or ClaudeCodeProvider.ProviderId => ProviderGroups.ClaudeId,
+			AnthropicProvider.ProviderId => ProviderGroups.ClaudeId,
 			OpenAiProvider.ProviderId or CodexProvider.ProviderId => ProviderGroups.OpenAiId,
-			GeminiCliProvider.ProviderId or AntigravityProvider.ProviderId => ProviderGroups.GoogleGeminiId,
+			AntigravityProvider.ProviderId => ProviderGroups.GoogleGeminiId,
 			MiniMaxProvider.ProviderId or MiniMaxAdminProvider.ProviderId => ProviderGroups.MiniMaxId,
 			ZaiProvider.GlobalProviderId or ZaiProvider.ChinaProviderId => ProviderGroups.ZaiId,
 			_ => providerId
@@ -85,7 +85,8 @@ public sealed class ConfigFlowTests
 		Assert.That(values, Does.Contain(ProviderGroups.GoogleGeminiId));
 		Assert.That(values, Does.Contain(ProviderGroups.MiniMaxId));
 		Assert.That(values, Does.Contain(ProviderGroups.ZaiId));
-		Assert.That(values, Does.Not.Contain(ClaudeCodeProvider.ProviderId), "sign-in methods are not listed as providers");
+		Assert.That(values, Does.Not.Contain("claude-code"), "removed sign-in adapters are not listed as providers");
+		Assert.That(values, Does.Not.Contain("gemini-cli"));
 		Assert.That(values, Does.Not.Contain(CodexProvider.ProviderId));
 		Assert.That(values, Does.Not.Contain("claude-web"));
 		Assert.That(values, Does.Not.Contain("chatgpt-web"));
@@ -97,10 +98,25 @@ public sealed class ConfigFlowTests
 	{
 		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, Fixtures.GoUsageBody));
 
-		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
-		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
-		var methodField = groupStep.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
-		Assert.That(methodField.Options!.Select(option => option.Value), Is.EqualTo(new[] { AnthropicProvider.ProviderId, ClaudeCodeProvider.ProviderId }));
+		var claude = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
+		Assert.Multiple(() =>
+		{
+			Assert.That(claude.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep), "Claude offers only the Anthropic API key now");
+			Assert.That(claude.NextStep.Fields.Select(field => field.Name), Does.Contain("apiKey"));
+			Assert.That(claude.NextStep.Fields.Select(field => field.Name), Does.Not.Contain("consent"));
+		});
+
+		var google = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.GoogleGeminiId));
+		Assert.Multiple(() =>
+		{
+			Assert.That(google.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep), "Gemini CLI sign-in is removed; Antigravity CLI is the only Google method");
+			Assert.That(google.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new List<string> { "name", "consent" }));
+		});
+
+		var openAi = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
+		Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		var methodField = openAi.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
+		Assert.That(methodField.Options!.Select(option => option.Value), Is.EqualTo(new[] { OpenAiProvider.ProviderId, CodexProvider.ProviderId }));
 		Assert.Multiple(() =>
 		{
 			foreach (var option in methodField.Options!)
@@ -111,39 +127,28 @@ public sealed class ConfigFlowTests
 				Assert.That(label, Does.Not.Contain("experimental) ("), option.Value);
 			}
 
-			Assert.That(LocalizedTexts.Resolve(groupStep.NextStep.Description!), Does.Not.Contain("{provider}"));
-			Assert.That(LocalizedTexts.Resolve(groupStep.NextStep.Description!), Does.Contain("Claude (Anthropic)"));
-			Assert.That(LocalizedTexts.Resolve(methodField.Options![1].Label!), Is.EqualTo("Claude Code sign-in (Claude Pro/Max, no API key) (experimental)"));
+			Assert.That(LocalizedTexts.Resolve(openAi.NextStep.Description!), Does.Not.Contain("{provider}"));
+			Assert.That(LocalizedTexts.Resolve(openAi.NextStep.Description!), Does.Contain("OpenAI"));
 		});
-
-		var wrongMethod = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, CodexProvider.ProviderId));
-		Assert.That(wrongMethod.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
-		Assert.That(wrongMethod.FieldErrors, Does.ContainKey(ConnectionKeys.Provider), "a method from another provider is refused");
-
-		var claudeCode = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, ClaudeCodeProvider.ProviderId));
-		Assert.That(claudeCode.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
-		Assert.That(claudeCode.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new List<string> { "name", "consent" }), "a local CLI sign-in asks for no secret, only consent");
-		var claudeInstructions = claudeCode.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)).ToList();
-		Assert.That(claudeInstructions, Has.Some.Contains("Why:"));
-		Assert.That(claudeInstructions, Has.Some.Contains("Discord"));
-		Assert.That(claudeInstructions, Has.Some.Contains("GitHub issue"));
-		Assert.That(claudeInstructions, Has.Some.Contains("host-YYYYMMDD.log"));
-		Assert.That(claudeInstructions, Has.Some.Contains("%APPDATA%\\MacroDeck\\logs"));
-		var claudeLinks = claudeCode.NextStep.Links!;
-		Assert.That(claudeLinks.Select(link => link.Url), Does.Contain(CommunityLinks.DiscordUrl));
-		Assert.That(claudeLinks.Select(link => link.Url), Does.Contain(CommunityLinks.ExperimentalIssueUrl));
-
-		var openAi = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
-		Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
-		Assert.That(openAi.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider).Options!.Select(option => option.Value),
-			Is.EqualTo(new[] { OpenAiProvider.ProviderId, CodexProvider.ProviderId }));
 		Assert.That(openAi.NextStep.Links!.Select(link => link.Url), Does.Contain(CommunityLinks.DiscordUrl));
 		Assert.That(openAi.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)), Has.Some.Contains("Discord"));
 
-		var google = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.GoogleGeminiId));
-		Assert.That(google.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
-		Assert.That(google.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider).Options!.Select(option => option.Value),
-			Is.EqualTo(new[] { GeminiCliProvider.ProviderId, AntigravityProvider.ProviderId }));
+		var wrongMethod = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, AnthropicProvider.ProviderId));
+		Assert.That(wrongMethod.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(wrongMethod.FieldErrors, Does.ContainKey(ConnectionKeys.Provider), "a method from another provider is refused");
+
+		var codex = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, CodexProvider.ProviderId));
+		Assert.That(codex.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(codex.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new List<string> { "name", "consent" }), "a local CLI sign-in asks for no secret, only consent");
+		var codexInstructions = codex.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)).ToList();
+		Assert.That(codexInstructions, Has.Some.Contains("Why:"));
+		Assert.That(codexInstructions, Has.Some.Contains("Discord"));
+		Assert.That(codexInstructions, Has.Some.Contains("GitHub issue"));
+		Assert.That(codexInstructions, Has.Some.Contains("host-YYYYMMDD.log"));
+		Assert.That(codexInstructions, Has.Some.Contains("%APPDATA%\\MacroDeck\\logs"));
+		var codexLinks = codex.NextStep.Links!;
+		Assert.That(codexLinks.Select(link => link.Url), Does.Contain(CommunityLinks.DiscordUrl));
+		Assert.That(codexLinks.Select(link => link.Url), Does.Contain(CommunityLinks.ExperimentalIssueUrl));
 	}
 
 	[Test]

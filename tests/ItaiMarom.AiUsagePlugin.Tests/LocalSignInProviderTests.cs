@@ -58,21 +58,6 @@ public sealed class LocalSignInProviderTests
 		return Encode("""{"alg":"none"}""") + "." + Encode(JsonSerializer.Serialize(payload)) + ".signature";
 	}
 
-	private static string ClaudeUsageBody => """
-		{
-		  "five_hour": { "utilization": 9, "resets_at": "2026-12-28T15:00:00Z" },
-		  "seven_day": { "utilization": 18, "resets_at": "2027-01-02T18:00:00Z" },
-		  "seven_day_opus": null,
-		  "seven_day_sonnet": { "utilization": 0, "resets_at": null },
-		  "limits": [
-		    { "kind": "session", "group": "session", "percent": 66, "resets_at": "2026-12-28T15:00:00Z" },
-		    { "kind": "weekly_all", "group": "weekly", "percent": 23, "resets_at": "2027-01-02T18:00:00Z" },
-		    { "kind": "weekly_scoped", "group": "weekly", "percent": 29, "resets_at": "2027-01-02T18:00:00Z",
-		      "scope": { "model": { "id": "fable", "display_name": "Fable" }, "surface": null } }
-		  ]
-		}
-		""";
-
 	private static string WhamBody(DateTimeOffset now)
 	{
 		var resetAt = now.AddHours(3).ToUnixTimeSeconds();
@@ -91,219 +76,6 @@ public sealed class LocalSignInProviderTests
 			  ]
 			}
 			""";
-	}
-
-	private static string GeminiQuotaBody => """
-		{
-		  "buckets": [
-		    { "modelId": "gemini-2.5-pro", "tokenType": "REQUESTS", "remainingFraction": 0.76175, "resetTime": "2026-12-28T22:19:52Z" },
-		    { "modelId": "gemini-2.5-flash", "tokenType": "REQUESTS", "remainingFraction": 0, "resetTime": "2026-12-28T22:19:52Z" },
-		    { "modelId": "gemini-2.5-pro_vertex", "remainingFraction": 0.1 },
-		    { "modelId": "gemini-3-unknown", "remainingFraction": 1.5 }
-		  ]
-		}
-		""";
-
-	// ----- Claude Code (local sign-in) -----
-
-	[Test]
-	public void Claude_code_parses_scoped_limits_and_legacy_windows()
-	{
-		using var document = JsonDocument.Parse(ClaudeUsageBody);
-		var result = ClaudeCodeProvider.ParseUsage(document.RootElement);
-
-		Assert.That(result.Succeeded, Is.True);
-		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
-		Assert.Multiple(() =>
-		{
-			Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "five_hour", "weekly", "weekly.fable", "weekly.sonnet" }));
-			Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(66m), "the provider's limits array takes precedence over the legacy five_hour field");
-			Assert.That(metrics["five_hour"].PercentIsSupplied, Is.True);
-			Assert.That(metrics["five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.FiveHour())));
-			Assert.That(metrics["five_hour"].ResetsAt, Is.EqualTo(new DateTimeOffset(2026, 12, 28, 15, 0, 0, TimeSpan.Zero)));
-			Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(23m));
-			Assert.That(metrics["weekly.fable"].PercentUsed, Is.EqualTo(29m));
-			Assert.That(metrics["weekly.fable"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.ClaudeCode.WeeklyModelLimit(LocalizedText.FromLiteral("Fable")))));
-			Assert.That(metrics["weekly.sonnet"].PercentUsed, Is.EqualTo(0m), "a supplied zero is kept");
-			Assert.That(metrics["five_hour"].Direction, Is.EqualTo(MetricDirection.Used));
-		});
-	}
-
-	[Test]
-	public void Claude_code_legacy_windows_work_without_a_limits_array_and_bad_shapes_fail()
-	{
-		using var legacy = JsonDocument.Parse("""
-			{ "five_hour": { "utilization": 100, "resets_at": "2026-12-28T15:00:00Z" }, "seven_day": { "utilization": 42 } }
-			""");
-		var result = ClaudeCodeProvider.ParseUsage(legacy.RootElement);
-		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
-		Assert.That(result.Succeeded, Is.True);
-		Assert.That(metrics["five_hour"].LimitReached, Is.True);
-		Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(42m));
-		Assert.That(metrics["weekly"].ResetsAt, Is.Null);
-
-		using var empty = JsonDocument.Parse("""{ "error": "nope" }""");
-		var failed = ClaudeCodeProvider.ParseUsage(empty.RootElement);
-		Assert.That(failed.Succeeded, Is.False);
-		Assert.That(failed.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
-	}
-
-	[Test]
-	public async Task Claude_code_reads_its_own_credential_file_and_calls_the_oauth_usage_endpoint()
-	{
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "claude-access", "expiresAt": {{_now.AddHours(4).ToUnixTimeMilliseconds()}} } }
-			""");
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
-		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
-		{
-			var result = await provider.FetchUsageAsync(new ProviderConnection
-			{
-				Id = Guid.NewGuid(),
-				Name = "Claude",
-				ProviderId = ClaudeCodeProvider.ProviderId
-			}, CancellationToken.None);
-
-			Assert.That(result.Succeeded, Is.True);
-			Assert.That(result.Metrics, Has.Count.EqualTo(4));
-			var request = handler.Requests.Single();
-			Assert.That(request.RequestUri!.ToString(), Is.EqualTo("https://api.anthropic.com/api/oauth/usage"));
-			Assert.That(request.Headers.Authorization?.ToString(), Is.EqualTo("Bearer claude-access"));
-			Assert.That(request.Headers.GetValues("anthropic-beta").Single(), Is.EqualTo("oauth-2025-04-20"));
-		});
-	}
-
-	[Test]
-	public async Task Claude_code_reports_sign_in_required_for_missing_or_expired_credentials()
-	{
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "claude-access", "expiresAt": {{_now.AddMinutes(-5).ToUnixTimeMilliseconds()}} } }
-			""");
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
-		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
-
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
-		{
-			var expired = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(expired.Succeeded, Is.False);
-			Assert.That(expired.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(expired.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
-		});
-
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", TempDir(), async () =>
-		{
-			var missing = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(missing.Succeeded, Is.False);
-			Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(missing.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
-		});
-
-		Assert.That(handler.CallCount, Is.EqualTo(0));
-	}
-
-	[Test]
-	public async Task Claude_code_refreshes_an_expired_access_token_in_memory_without_rewriting_the_file()
-	{
-		var dir = TempDir();
-		var path = Path.Combine(dir, ".credentials.json");
-		var original = $$"""
-			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "claude-refresh", "expiresAt": 0, "refreshTokenExpiresAt": {{_now.AddDays(20).ToUnixTimeMilliseconds()}} } }
-			""";
-		await File.WriteAllTextAsync(path, original);
-		var handler = new StubHandler(request => request.RequestUri!.Host switch
-		{
-			"platform.claude.com" => StubHandler.Json(HttpStatusCode.OK, """{ "access_token": "fresh-claude", "expires_in": 3600, "refresh_token": "rotated-refresh" }"""),
-			"api.anthropic.com" => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
-
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
-		{
-			var first = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			var second = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(first.Succeeded, Is.True, first.FailureDetail);
-			Assert.That(second.Succeeded, Is.True, second.FailureDetail);
-		});
-
-		Assert.That(handler.Requests.Count(request => request.RequestUri!.Host == "platform.claude.com"), Is.EqualTo(1), "the refreshed token is cached in memory");
-		Assert.That(handler.RequestBodies[0], Does.Contain("grant_type=refresh_token"));
-		Assert.That(handler.RequestBodies[0], Does.Contain("refresh_token=claude-refresh"));
-		Assert.That(handler.RequestBodies[0], Does.Contain("client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e"));
-		Assert.That(handler.Requests.Where(request => request.RequestUri!.Host == "api.anthropic.com").All(request => request.Headers.Authorization?.ToString() == "Bearer fresh-claude"), Is.True);
-		Assert.That(await File.ReadAllTextAsync(path), Is.EqualTo(original), "the credential file is read only");
-	}
-
-	[Test]
-	public async Task Claude_code_reports_sign_in_required_when_refresh_is_rejected_or_expired()
-	{
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "dead-refresh", "refreshTokenExpiresAt": {{_now.AddDays(20).ToUnixTimeMilliseconds()}} } }
-			""");
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.BadRequest, """{ "error": "invalid_grant" }"""));
-		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
-
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
-		{
-			var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(rejected.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
-		});
-		Assert.That(handler.CallCount, Is.EqualTo(1));
-
-		var expiredDir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(expiredDir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "old-refresh", "refreshTokenExpiresAt": {{_now.AddDays(-1).ToUnixTimeMilliseconds()}} } }
-			""");
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", expiredDir, async () =>
-		{
-			var expiredRefresh = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(expiredRefresh.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(expiredRefresh.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
-		});
-		Assert.That(handler.CallCount, Is.EqualTo(1), "an expired refresh token is not sent");
-	}
-
-	[Test]
-	public async Task Claude_code_retries_once_with_a_refresh_when_the_usage_endpoint_rejects_the_token()
-	{
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "stale-access", "refreshToken": "claude-refresh", "expiresAt": {{_now.AddHours(4).ToUnixTimeMilliseconds()}}, "refreshTokenExpiresAt": {{_now.AddDays(20).ToUnixTimeMilliseconds()}} } }
-			""");
-		var usageCalls = 0;
-		var handler = new StubHandler(request =>
-		{
-			if (request.RequestUri!.Host == "platform.claude.com")
-			{
-				return StubHandler.Json(HttpStatusCode.OK, """{ "access_token": "fresh-claude", "expires_in": 3600 }""");
-			}
-
-			usageCalls++;
-			return usageCalls == 1
-				? StubHandler.Json(HttpStatusCode.Unauthorized, "{}")
-				: StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody);
-		});
-		var provider = new ClaudeCodeProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId };
-
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
-		{
-			var result = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(result.Succeeded, Is.True, result.FailureDetail);
-			Assert.That(result.Metrics, Has.Count.EqualTo(4));
-		});
-
-		Assert.That(usageCalls, Is.EqualTo(2));
-		Assert.That(handler.Requests.Single(request => request.RequestUri!.Host == "platform.claude.com").Headers.Authorization, Is.Null);
 	}
 
 	// ----- Codex (local sign-in) -----
@@ -388,114 +160,6 @@ public sealed class LocalSignInProviderTests
 		Assert.That(result.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
 	}
 
-	// ----- Gemini CLI (local sign-in) -----
-
-	[Test]
-	public async Task Gemini_cli_uses_the_stored_token_resolves_the_project_and_maps_remaining_quota()
-	{
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, "oauth_creds.json"), $$"""
-			{ "access_token": "gem-access", "refresh_token": "gem-refresh", "expiry_date": {{_now.AddHours(1).ToUnixTimeMilliseconds()}} }
-			""");
-		var handler = new StubHandler(request => request.RequestUri!.AbsoluteUri switch
-		{
-			"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => StubHandler.Json(HttpStatusCode.OK, """{ "cloudaicompanionProject": "proj-123" }"""),
-			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => StubHandler.Json(HttpStatusCode.OK, GeminiQuotaBody),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new GeminiCliProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId };
-
-		await WithEnvAsync("GEMINI_CONFIG_DIR", dir, async () =>
-		{
-			var result = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(result.Succeeded, Is.True, result.FailureDetail);
-			var metrics = result.Metrics.ToDictionary(metric => metric.Id);
-			Assert.Multiple(() =>
-			{
-				Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "gemini-2-5-pro", "gemini-2-5-flash" }));
-				Assert.That(metrics["gemini-2-5-pro"].Value, Is.EqualTo(76.175m));
-				Assert.That(metrics["gemini-2-5-pro"].Unit, Is.EqualTo("%"));
-				Assert.That(metrics["gemini-2-5-pro"].Direction, Is.EqualTo(MetricDirection.Remaining));
-				Assert.That(metrics["gemini-2-5-pro"].ResetsAt, Is.EqualTo(new DateTimeOffset(2026, 12, 28, 22, 19, 52, TimeSpan.Zero)));
-				Assert.That(metrics["gemini-2-5-pro"].Label, Is.EqualTo(LocalizedTexts.Resolve(
-					Strings.Providers.GeminiCli.ModelRemaining(LocalizedText.FromLiteral("gemini-2.5-pro")))));
-				Assert.That(metrics["gemini-2-5-flash"].Value, Is.EqualTo(0m));
-				Assert.That(metrics["gemini-2-5-flash"].LimitReached, Is.True);
-			});
-
-			Assert.That(handler.Requests, Has.Count.EqualTo(2));
-			Assert.That(handler.Requests.All(request => request.Headers.Authorization?.ToString() == "Bearer gem-access"), Is.True);
-			Assert.That(handler.RequestBodies[0], Does.Contain("\"pluginType\":\"GEMINI\""));
-			Assert.That(handler.RequestBodies[1], Is.EqualTo("""{"project":"proj-123"}"""));
-		});
-	}
-
-	[Test]
-	public async Task Gemini_cli_refreshes_an_expired_token_in_memory_without_rewriting_the_credential_file()
-	{
-		var dir = TempDir();
-		var path = Path.Combine(dir, "oauth_creds.json");
-		var original = $$"""
-			{"access_token":"old-token","refresh_token":"gem-refresh","expiry_date":{{_now.AddMinutes(-10).ToUnixTimeMilliseconds()}}}
-			""";
-		await File.WriteAllTextAsync(path, original);
-		var handler = new StubHandler(request => request.RequestUri!.AbsoluteUri switch
-		{
-			"https://oauth2.googleapis.com/token" => StubHandler.Json(HttpStatusCode.OK, """{ "access_token": "fresh-token", "expires_in": 3600 }"""),
-			"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => StubHandler.Json(HttpStatusCode.OK, """{ "cloudaicompanionProject": "proj-123" }"""),
-			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => StubHandler.Json(HttpStatusCode.OK, GeminiQuotaBody),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new GeminiCliProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId };
-
-		await WithEnvAsync("GEMINI_CONFIG_DIR", dir, async () =>
-		{
-			var first = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			var second = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(first.Succeeded, Is.True, first.FailureDetail);
-			Assert.That(second.Succeeded, Is.True, second.FailureDetail);
-		});
-
-		var tokenRequests = handler.Requests.Where(request => request.RequestUri!.Host == "oauth2.googleapis.com").ToList();
-		Assert.That(tokenRequests, Has.Count.EqualTo(1), "the refreshed token is cached in memory for its lifetime");
-		var tokenBody = handler.RequestBodies[0];
-		Assert.That(tokenBody, Does.Contain("grant_type=refresh_token"));
-		Assert.That(tokenBody, Does.Contain("refresh_token=gem-refresh"));
-		Assert.That(handler.Requests.Where(request => request.RequestUri!.Host == "cloudcode-pa.googleapis.com").ToList(), Has.Count.EqualTo(3), "loadCodeAssist runs once, retrieveUserQuota twice");
-		Assert.That(handler.Requests.Where(request => request.RequestUri!.Host == "cloudcode-pa.googleapis.com").All(request => request.Headers.Authorization?.ToString() == "Bearer fresh-token"), Is.True);
-		Assert.That(await File.ReadAllTextAsync(path), Is.EqualTo(original), "the credential file is read only");
-	}
-
-	[Test]
-	public async Task Gemini_cli_reports_sign_in_required_when_credentials_are_missing_or_refresh_is_rejected()
-	{
-		var handler = new StubHandler(request => request.RequestUri!.Host == "oauth2.googleapis.com"
-			? StubHandler.Json(HttpStatusCode.BadRequest, """{ "error": "invalid_grant" }""")
-			: StubHandler.Json(HttpStatusCode.OK, "{}"));
-		var provider = new GeminiCliProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId };
-
-		await WithEnvAsync("GEMINI_CONFIG_DIR", TempDir(), async () =>
-		{
-			var missing = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(missing.FailureDetail, Is.EqualTo("gemini-cli-sign-in-required"));
-		});
-
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, "oauth_creds.json"), $$"""
-			{"access_token":"old","refresh_token":"bad-refresh","expiry_date":{{_now.AddMinutes(-10).ToUnixTimeMilliseconds()}}}
-			""");
-		await WithEnvAsync("GEMINI_CONFIG_DIR", dir, async () =>
-		{
-			var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(rejected.FailureDetail, Is.EqualTo("gemini-cli-sign-in-required"));
-		});
-	}
-
 	// ----- Antigravity CLI -----
 
 	[Test]
@@ -551,90 +215,6 @@ public sealed class LocalSignInProviderTests
 	}
 
 	[Test]
-	public async Task Claude_code_and_gemini_cli_treat_a_403_from_the_token_endpoint_as_sign_in_required()
-	{
-		var claudeDir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(claudeDir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "", "refreshToken": "refresh", "refreshTokenExpiresAt": {{_now.AddDays(10).ToUnixTimeMilliseconds()}} } }
-			""");
-		var claudeHandler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Forbidden, "{}"));
-		var claude = new ClaudeCodeProvider(new FixedHttpClientFactory(claudeHandler), new ManualTimeProvider(_now));
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", claudeDir, async () =>
-		{
-			var result = await claude.FetchUsageAsync(new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCodeProvider.ProviderId }, CancellationToken.None);
-			Assert.That(result.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(result.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
-		});
-
-		var geminiDir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(geminiDir, "oauth_creds.json"), $$"""
-			{ "access_token": "old", "refresh_token": "refresh", "expiry_date": {{_now.AddMinutes(-10).ToUnixTimeMilliseconds()}} }
-			""");
-		var geminiHandler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Forbidden, "{}"));
-		var gemini = new GeminiCliProvider(new FixedHttpClientFactory(geminiHandler), new ManualTimeProvider(_now));
-		await WithEnvAsync("GEMINI_CONFIG_DIR", geminiDir, async () =>
-		{
-			var result = await gemini.FetchUsageAsync(new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId }, CancellationToken.None);
-			Assert.That(result.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(result.FailureDetail, Is.EqualTo("gemini-cli-sign-in-required"));
-		});
-	}
-
-	[Test]
-	public async Task Gemini_cli_keeps_projects_separate_per_credential_and_keeps_a_transient_project_failure()
-	{
-		var dirA = TempDir();
-		var dirB = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dirA, "oauth_creds.json"), $$"""
-			{ "access_token": "token-a", "refresh_token": "refresh-a", "expiry_date": {{_now.AddHours(1).ToUnixTimeMilliseconds()}} }
-			""");
-		await File.WriteAllTextAsync(Path.Combine(dirB, "oauth_creds.json"), $$"""
-			{ "access_token": "token-b", "refresh_token": "refresh-b", "expiry_date": {{_now.AddHours(1).ToUnixTimeMilliseconds()}} }
-			""");
-		var handler = new StubHandler(request => request.RequestUri!.AbsoluteUri switch
-		{
-			"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => StubHandler.Json(
-				HttpStatusCode.OK,
-				request.Headers.Authorization?.Parameter == "token-a"
-					? """{ "cloudaicompanionProject": "proj-a" }"""
-					: """{ "cloudaicompanionProject": "proj-b" }"""),
-			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => StubHandler.Json(HttpStatusCode.OK, GeminiQuotaBody),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var provider = new GeminiCliProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Gemini", ProviderId = GeminiCliProvider.ProviderId };
-
-		await WithEnvAsync("GEMINI_CONFIG_DIR", dirA, async () =>
-		{
-			var first = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(first.Succeeded, Is.True, first.FailureDetail);
-		});
-		await WithEnvAsync("GEMINI_CONFIG_DIR", dirB, async () =>
-		{
-			var second = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(second.Succeeded, Is.True, second.FailureDetail);
-		});
-
-		Assert.That(handler.RequestBodies.Count(body => body.Contains("\"project\":\"proj-a\"", StringComparison.Ordinal)), Is.EqualTo(1));
-		Assert.That(handler.RequestBodies.Count(body => body.Contains("\"project\":\"proj-b\"", StringComparison.Ordinal)), Is.EqualTo(1));
-
-		// A transient loadCodeAssist failure that leaves quota unusable must surface as the original transient
-		// failure (so the previous snapshot is kept stale) rather than an endpoint-changed error.
-		var failingHandler = new StubHandler(request => request.RequestUri!.AbsoluteUri switch
-		{
-			"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" => StubHandler.Json(HttpStatusCode.ServiceUnavailable, "{}"),
-			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota" => StubHandler.Json(HttpStatusCode.NotFound, "{}"),
-			_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")
-		});
-		var failing = new GeminiCliProvider(new FixedHttpClientFactory(failingHandler), new ManualTimeProvider(_now));
-		await WithEnvAsync("GEMINI_CONFIG_DIR", dirA, async () =>
-		{
-			var result = await failing.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(result.Failure, Is.EqualTo(FailureCategory.ProviderError));
-		});
-	}
-
-	[Test]
 	public async Task Local_sign_in_readers_are_bounded()
 	{
 		var (text, exceeded) = await LocalSignIn.ReadBoundedAsync(new StringReader(new string('a', 80)), 50, CancellationToken.None);
@@ -658,11 +238,8 @@ public sealed class LocalSignInProviderTests
 	{
 		Assert.Multiple(() =>
 		{
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(ClaudeCodeProvider.ProviderId, null)).Select(metric => metric.Id),
-				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(CodexProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(GeminiCliProvider.ProviderId, null)), Is.Empty);
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(AntigravityProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "gemini-weekly" }));
 		});
@@ -691,7 +268,7 @@ public sealed class LocalSignInProviderTests
 
 	private static async Task<ConfigFlowResult> ChooseProviderAsync(UsageConfigFlow flow, string providerId)
 	{
-		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
+		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
 		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
 		return await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, providerId));
 	}
@@ -700,23 +277,23 @@ public sealed class LocalSignInProviderTests
 	public async Task Local_sign_in_provider_needs_no_key_field_and_validates_the_cli_sign_in()
 	{
 		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, ".credentials.json"), $$"""
-			{ "claudeAiOauth": { "accessToken": "claude-access", "expiresAt": {{_now.AddHours(4).ToUnixTimeMilliseconds()}} } }
+		await File.WriteAllTextAsync(Path.Combine(dir, "auth.json"), """
+			{ "tokens": { "access_token": "codex-access", "account_id": "acct-test" } }
 			""");
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)));
 		var flow = CreateFlow(handler);
 
-		var picker = await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
+		var picker = await ChooseProviderAsync(flow, CodexProvider.ProviderId);
 		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
 		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name", "consent" }), "a local sign-in provider asks for no secret, only explicit consent");
 		Assert.That(picker.NextStep.Instructions, Is.Not.Null.And.Not.Empty);
 
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
+		await WithEnvAsync("CODEX_HOME", dir, async () =>
 		{
-			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"), ("consent", true));
+			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex"), ("consent", true));
 			Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
-			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(ClaudeCodeProvider.ProviderId));
-			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.ClaudeId));
+			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(CodexProvider.ProviderId));
+			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.OpenAiId));
 			Assert.That(complete.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
 			Assert.That(complete.Values[ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("300"));
 			Assert.That(handler.CallCount, Is.EqualTo(1));
@@ -727,11 +304,11 @@ public sealed class LocalSignInProviderTests
 	public async Task Local_sign_in_provider_that_is_not_signed_in_shows_an_error_and_saves_nothing()
 	{
 		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}")));
-		await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
+		await ChooseProviderAsync(flow, CodexProvider.ProviderId);
 
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", TempDir(), async () =>
+		await WithEnvAsync("CODEX_HOME", TempDir(), async () =>
 		{
-			var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"), ("consent", true));
+			var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex"), ("consent", true));
 			Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
 			Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Could not read usage with the local sign-in"));
 			Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Sign-in failed"));
@@ -741,16 +318,16 @@ public sealed class LocalSignInProviderTests
 	[Test]
 	public async Task Reusing_a_local_cli_sign_in_requires_explicit_consent_before_reading_anything()
 	{
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, ClaudeUsageBody));
+		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)));
 		var flow = CreateFlow(handler);
-		var picker = await ChooseProviderAsync(flow, ClaudeCodeProvider.ProviderId);
+		var picker = await ChooseProviderAsync(flow, CodexProvider.ProviderId);
 		var consent = picker.NextStep!.Fields.Single(field => field.Name == "consent");
 		Assert.That(LocalizedTexts.Resolve(consent.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.Consent.Label())));
 		Assert.That(LocalizedTexts.Resolve(picker.NextStep.Instructions!.First(instruction => LocalizedTexts.Resolve(instruction.Text).Contains("Why:", StringComparison.Ordinal)).Text), Does.Contain("own endpoint"));
 
-		await WithEnvAsync("CLAUDE_CONFIG_DIR", TempDir(), async () =>
+		await WithEnvAsync("CODEX_HOME", TempDir(), async () =>
 		{
-			var withoutConsent = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude Code"));
+			var withoutConsent = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex"));
 			Assert.That(withoutConsent.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
 			Assert.That(withoutConsent.FieldErrors, Does.ContainKey("consent"));
 			Assert.That(handler.CallCount, Is.EqualTo(0), "nothing is read before the user confirms");

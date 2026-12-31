@@ -247,17 +247,11 @@
   <data name="Providers.Anthropic.SignIn" xml:space="preserve">
     <value>API key (Console Admin or analytics key)</value>
   </data>
-  <data name="Providers.ClaudeCode.SignIn" xml:space="preserve">
-    <value>Claude Code sign-in (Claude Pro/Max, no API key)</value>
-  </data>
   <data name="Providers.OpenAi.SignIn" xml:space="preserve">
     <value>API key (organization Admin API)</value>
   </data>
   <data name="Providers.Codex.SignIn" xml:space="preserve">
     <value>Codex sign-in (ChatGPT Plus/Pro, no API key)</value>
-  </data>
-  <data name="Providers.GeminiCli.SignIn" xml:space="preserve">
-    <value>Gemini CLI sign-in (no API key; needs Code Assist eligibility)</value>
   </data>
   <data name="Providers.Antigravity.SignIn" xml:space="preserve">
     <value>Antigravity CLI (agy) (no API key)</value>
@@ -273,21 +267,6 @@
   </data>
   <data name="Providers.Zhipu.SignIn" xml:space="preserve">
     <value>BigModel China (open.bigmodel.cn) API key</value>
-  </data>
-  <data name="Providers.ClaudeCode.Name" xml:space="preserve">
-    <value>Claude Code sign-in (experimental)</value>
-  </data>
-  <data name="Providers.ClaudeCode.Description" xml:space="preserve">
-    <value>Experimental: reads the OAuth sign-in that Claude Code already stores on this computer (credential file or macOS Keychain, read only) and calls Anthropic's OAuth usage endpoint. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is needed; the plugin never writes the credential file, only refreshes an expired token in memory, and never reads conversation logs. The endpoint is unofficial and may change without notice.</value>
-  </data>
-  <data name="Providers.ClaudeCode.FiveHour" xml:space="preserve">
-    <value>5-hour limit</value>
-  </data>
-  <data name="Providers.ClaudeCode.Weekly" xml:space="preserve">
-    <value>Weekly limit</value>
-  </data>
-  <data name="Providers.ClaudeCode.WeeklyModelLimit" xml:space="preserve">
-    <value>{model} weekly limit</value>
   </data>
   <data name="Providers.Codex.Name" xml:space="preserve">
     <value>Codex sign-in (experimental)</value>
@@ -309,15 +288,6 @@
   </data>
   <data name="Providers.Codex.ExtraLimit" xml:space="preserve">
     <value>{name}: {window}</value>
-  </data>
-  <data name="Providers.GeminiCli.Name" xml:space="preserve">
-    <value>Gemini CLI sign-in (experimental)</value>
-  </data>
-  <data name="Providers.GeminiCli.Description" xml:space="preserve">
-    <value>Experimental: reads the Google sign-in that the Gemini CLI already stores on this computer (read only), refreshes an expired access token in memory only and calls the Cloud Code Assist quota endpoint the Gemini CLI uses. Shows the supplied remaining quota per model. No API key is needed; credential files are never written and conversation logs are never read. The endpoint is internal and may change without notice.</value>
-  </data>
-  <data name="Providers.GeminiCli.ModelRemaining" xml:space="preserve">
-    <value>{model} remaining</value>
   </data>
   <data name="Providers.Antigravity.Name" xml:space="preserve">
     <value>Antigravity CLI (experimental)</value>
@@ -1235,7 +1205,7 @@
     <value>Claude (Anthropic)</value>
   </data>
   <data name="ProviderGroups.Claude.Description" xml:space="preserve">
-    <value>Claude Pro/Max subscription usage without an API key (Claude Code sign-in), or an Anthropic Console API organization with an API key.</value>
+    <value>Anthropic Console API organization usage with an API key.</value>
   </data>
   <data name="ProviderGroups.OpenAi.Name" xml:space="preserve">
     <value>OpenAI / ChatGPT</value>
@@ -1247,7 +1217,7 @@
     <value>Google Gemini</value>
   </data>
   <data name="ProviderGroups.GoogleGemini.Description" xml:space="preserve">
-    <value>Gemini usage without an API key via the Gemini CLI sign-in or the Antigravity CLI (agy). Gemini API keys expose no honest usage endpoint.</value>
+    <value>Gemini plan quota via the Antigravity CLI (agy) already signed in on this computer. Gemini API keys expose no honest usage endpoint.</value>
   </data>
   <data name="ProviderGroups.MiniMax.Name" xml:space="preserve">
     <value>MiniMax</value>

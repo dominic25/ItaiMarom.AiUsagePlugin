@@ -46,8 +46,7 @@ internal static class ProviderGroups
 			ClaudeId,
 			Strings.ProviderGroups.Claude.Name(),
 			Strings.ProviderGroups.Claude.Description(),
-			AnthropicProvider.ProviderId,
-			ClaudeCodeProvider.ProviderId);
+			AnthropicProvider.ProviderId);
 		Multi(
 			OpenAiId,
 			Strings.ProviderGroups.OpenAi.Name(),
@@ -58,7 +57,6 @@ internal static class ProviderGroups
 			GoogleGeminiId,
 			Strings.ProviderGroups.GoogleGemini.Name(),
 			Strings.ProviderGroups.GoogleGemini.Description(),
-			GeminiCliProvider.ProviderId,
 			AntigravityProvider.ProviderId);
 		Single(GitHubCopilotProvider.ProviderId);
 		Single(CursorProvider.ProviderId);
