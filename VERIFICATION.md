@@ -1,11 +1,11 @@
 ﻿# Provider verification
 
-This matrix records how each provider adapter is verified and how confident the publisher can honestly
-be before a release. **Experimental** means the adapter is built from provider documentation, provider
-CLI/API tooling or observed responses and has not been live-verified by the publisher (or only on a
-limited plan). Experimental adapters must stay labelled `(experimental)` in descriptors, picker labels
-and the README, and must not appear under "live-tested" claims in the Store listing until a live check
-for that adapter is recorded here.
+This matrix records how each provider integration is verified and how confident the publisher can
+honestly be before a release. **Experimental** means the integration is built from provider
+documentation, provider CLI/API tooling or observed responses and has not been live-verified by the
+publisher (or only on a limited plan). Experimental providers must stay labelled `(experimental)` in
+descriptors, picker labels and the README, and must not appear under "live-tested" claims in the
+Store listing until a live check for that provider is recorded here.
 
 ## What the automated checks prove — and what they don't
 
@@ -25,13 +25,13 @@ live-verified without a real result.
 
 | Provider | Date | Result |
 | --- | --- | --- |
-| OpenCode Go | publisher live-tested | Usage + models returned real values on the publisher's account (reference adapter). |
+| OpenCode Go | publisher live-tested | Usage + models returned real values on the publisher's account (reference provider). |
 | Generic HTTP/JSON | automated | Exercised against the test suite's local stub server; no real third-party account needed because the user supplies the endpoint. |
 | Antigravity CLI (`antigravity`) | 2026-12-28 | `agy --print /usage --print-timeout 20s --output-format json` returned `gemini-weekly` = 100 % remaining (reset 2027-04-01) on Windows. `usage --json` was rejected by the installed build. |
 
 ## Provider matrix
 
-| Provider (adapter id) | Sign-in method | Endpoint / command | Source of contract | Automated tests | Live status |
+| Provider (id) | Sign-in method | Endpoint / command | Source of contract | Automated tests | Live status |
 | --- | --- | --- | --- | --- | --- |
 | OpenCode Go (`opencode-go`) | API key | `GET https://opencode.ai/inference/go/v1/usage`, `/models` | Provider docs / live account | `OpenCodeGoProviderTests`, harness, conformance | **Live-tested** |
 | Generic HTTP/JSON (`generic`) | User-configured (none/bearer/header/query/basic/custom; no cookies) | User URL | User request + mapping | `GenericConnectorTests`, `ConfigFlowTests`, harness | **Tested against stub server** |
@@ -72,13 +72,13 @@ live-verified without a real result.
    trials). Check the provider's current terms before signing up; never publish keys or account details.
    If a provider has no free path, leave it experimental rather than paying just to verify.
 5. **Community testers:** when a user reports a working account, record the date, plan/region and the
-   metric ids that returned (never tokens, cookies or account identifiers). Only then can an adapter be
-   described as live-verified.
+   metric ids that returned (never tokens, cookies or account identifiers). Only then can a provider
+   be described as live-verified.
 6. **Local live probe:** the setup flow validates every connection with one read-only call before
    saving. For local CLI usage methods, sign in with the provider CLI first (Claude Code, Codex CLI,
    Grok Build CLI 2.x or `agy login`), confirm the consent checkbox and add the connection; API-key
-   adapters are validated with one read-only request. No adapter reads OAuth tokens or asks for a
-   browser session cookie.
+   providers are validated with one read-only request. No provider integration reads OAuth tokens or
+   asks for a browser session cookie.
 
 ## Release checklist
 

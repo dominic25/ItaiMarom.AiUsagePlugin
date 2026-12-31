@@ -893,7 +893,7 @@
     <value>Provider</value>
   </data>
   <data name="Events.Payload.ProviderId.Description" xml:space="preserve">
-    <value>Provider adapter id.</value>
+    <value>Provider id.</value>
   </data>
   <data name="Events.Payload.ResetsAt.Label" xml:space="preserve">
     <value>Resets at</value>

@@ -67,10 +67,10 @@ connection you added:
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
 Requests carry a `User-Agent: AI-Usage-Hub/1.12` header. The plugin never makes inference requests and
-never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
-same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
+never follows HTTP redirects with credentials attached. Every built-in provider key is read from the
+same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go providers expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
-inference key. The Cursor adapter expects a Team API key in that field. For the local CLI usage
+inference key. The Cursor provider expects a Team API key in that field. For the local CLI usage
 providers (Claude Code CLI usage, Codex CLI usage, Grok CLI usage, Antigravity CLI) it is unused. Those providers
 read only the CLI-owned usage cache named above or use the CLI's own read-only usage command or
 interface, and never read OAuth tokens, credential files, conversation logs, prompts, history files
@@ -114,7 +114,7 @@ The plugin writes to Macro Deck's own local host log file
 `~/Library/Application Support/MacroDeck/logs/host-YYYYMMDD.log` on macOS and
 `~/.local/share/MacroDeck/logs/host-YYYYMMDD.log` on Linux). When a usage fetch fails it logs one warning
 per failure episode (and again if the failure category changes) with the connection id, connection
-name, provider id, whether the adapter is experimental, the failure category, the short safe failure
+name, provider id, whether the provider is experimental, the failure category, the short safe failure
 detail already shown in Macro Deck, and the consecutive failure count; a later success logs one
 information line. It does not log credentials, OAuth tokens, CLI command output, request headers, query
 strings, response bodies, usage cache contents or file contents. Nothing is uploaded automatically:

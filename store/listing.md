@@ -8,12 +8,12 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 22 provider adapters on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
+Track quotas, credits and rate limits from 22 providers on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
 
 ## Long description
 
 Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 22 AI
-provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
+providers in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
 page with recorded history.
 
 **Two widgets, five layouts**
@@ -65,19 +65,31 @@ and get no usage line or projection.
   currency, window, scope and direction. Percentages are never added or averaged, and provider buckets
   are never summed into a total the provider did not return.
 
-**Providers**
+**Providers and methods**
 
-- **OpenCode Go** (live-tested) and the **Generic HTTP/JSON** connector (tested against a local mock
-  server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping, preview,
-  optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a local
-  endpoint.
-- **20 experimental adapters**, clearly labelled "(experimental)" in the picker and listing until
-  they are verified: OpenAI, Anthropic, Mistral AI, xAI, Moonshot Kimi, Vercel AI Gateway, MiniMax
-  M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, Z.AI BigModel
-  China, the API-key Cursor Admin adapter, plus no-API-key local CLI usage adapters for Claude Code
-  CLI usage, Codex CLI usage, Grok CLI usage and Antigravity CLI.
+- **OpenCode Go** (live-tested): API key. **Generic HTTP/JSON** connector (tested against a local
+  mock server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping,
+  preview, optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a
+  local endpoint.
+- **20 experimental providers**, clearly labelled "(experimental)" in the picker and listing until
+  verified. Provider matrix (API key and/or local CLI method):
+  - **Claude (Anthropic):** Anthropic API key; Claude Code CLI usage (Claude Pro/Max, no API key)
+  - **OpenAI:** OpenAI Admin API key; Codex CLI usage (ChatGPT Plus/Pro/Business, no API key)
+  - **Google Gemini:** Antigravity CLI (no API key)
+  - **xAI / Grok:** xAI Team Management API key; Grok CLI usage (Grok plan, no API key)
+  - **Mistral AI:** API key
+  - **Moonshot Kimi:** API key
+  - **Vercel AI Gateway:** API key
+  - **MiniMax:** M Plan key; pay-as-you-go Admin API key
+  - **MartLLM:** API key
+  - **OpenRouter:** API key
+  - **DeepSeek:** API key
+  - **Synthetic:** API key
+  - **Groq:** API key
+  - **Z.AI / BigModel:** API key for Z.AI international or BigModel China
+  - **Cursor:** Team Admin API key
 - Setup picks the provider first, then the method: API key or a local CLI usage cache/command already
-  on your computer. Single-method providers skip the second step. Local CLI usage adapters are
+  on your computer. Single-method providers skip the second step. Local CLI usage providers are
   opt-in and require confirming a consent checkbox that states what is read and why; nothing is read
   before you confirm, and no OAuth tokens are read or refreshed. Browser session cookies are never
   requested.
@@ -102,15 +114,15 @@ and get no usage line or projection.
 
 - Macro Deck 3.0 or newer.
 - No third-party runtime, helper process or account login beyond the providers you choose to connect.
-- Local CLI usage adapters need the matching provider CLI installed and signed in on the computer
+- Local CLI usage providers need the matching provider CLI installed and signed in on the computer
   running Macro Deck. Cursor needs a Team API key with usage read access created in the Cursor
   dashboard.
 
 **Network and privacy**
 
-The plugin connects only to the provider hosts you configure and, for local CLI usage adapters, runs
+The plugin connects only to the provider hosts you configure and, for local CLI usage providers, runs
 the provider's own read-only usage command or reads its local usage cache without modifying it.
-API keys are stored in Macro Deck's secret store. Local CLI usage adapters exist because some
+API keys are stored in Macro Deck's secret store. Local CLI usage providers exist because some
 consumer plans expose usage only through the provider's own CLI cache or command; you opt in per
 connection and confirm the consent step. They never read or refresh OAuth tokens, never call private
 endpoints directly with CLI credentials, never write credential files, never log credentials, CLI

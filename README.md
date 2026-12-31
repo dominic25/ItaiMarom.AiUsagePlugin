@@ -62,11 +62,11 @@ the picker:
   the clearly labelled computed sum of selected board rows; and exact unit normalization where a
   provider reports a figure in another documented representation (Anthropic cents → USD, xAI inverted
   prepaid cents → USD, Antigravity remaining fractions 0..1 → remaining percentage, which
-  is never turned into a used percentage), which the adapter documents. Provider buckets are never
+  is never turned into a used percentage), which the provider documents. Provider buckets are never
   summed into a total that the provider did not return.
 - Plan allowances are never inferred from tier names or prices, tokens are never counted locally,
   conversation logs are never read and browser cookie databases are never accessed. Local CLI usage
-  adapters run only when you add a local CLI connection and confirm the consent checkbox: they read
+  providers run only when you add a local CLI connection and confirm the consent checkbox: they read
   the provider CLI's own usage cache or run the CLI's own read-only usage command, and never read,
   copy or refresh OAuth tokens, never write credential files and never log command output. Browser
   session cookies are never requested or read. See
@@ -107,7 +107,7 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 
 | Provider | Endpoints read | Status |
 | --- | --- | --- |
-| **OpenCode Go** | `GET /inference/go/v1/usage`, `GET /inference/go/v1/models` | Reference adapter, live-tested by the publisher against an OpenCode Go account. |
+| **OpenCode Go** | `GET /inference/go/v1/usage`, `GET /inference/go/v1/models` | Reference provider, live-tested by the publisher against an OpenCode Go account. |
 | **Generic HTTP/JSON** | Any provider's own endpoint or dashboard request | Configurable read-only request with a JSON mapping, tested against a local mock HTTP server. |
 | **OpenAI** | `GET https://api.openai.com/v1/organization/costs`, `GET /v1/organization/usage/completions` | **Experimental.** Requires an organization Admin API key. Today's and yesterday's supplied daily cost buckets, plus today's input/output tokens and requests; daily buckets are never summed into a monthly total. Built from published API docs; not yet live-verified. |
 | **Codex CLI usage** | Local `codex app-server` JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`) | **Experimental, no API key.** Requires Codex CLI installed and signed in with a ChatGPT Plus, Pro or Business plan. Shows the supplied 5-hour, weekly, per-model and other rate-limit windows and the plan. The Codex CLI owns its sign-in; the plugin never reads `~/.codex/auth.json` or OAuth tokens, never calls a ChatGPT endpoint itself, never logs CLI output and never reads conversation logs. Built from the documented Codex app-server protocol; not yet live-verified. |
@@ -133,10 +133,10 @@ Setup is organized in two choices: first pick the **provider** (for example Clau
 Google Gemini, Cursor, MiniMax, Z.AI / BigModel or a single-method provider such as OpenCode Go), then
 pick **how to use** that provider (API key or local CLI usage cache/command). Single-method
 providers go straight to their method form. The provider list and method choices are grouped from
-the adapters below; experimental methods are marked experimental.
+the providers below; experimental methods are marked experimental.
 
 Experimental providers are labelled "(experimental)" in the picker, descriptor and README. They are
-provided as best-effort adapters from published documentation; anything they cannot read is reported as
+provided as best-effort integrations from published documentation; anything they cannot read is reported as
 an error or "Not supplied", never guessed. Until a live verification is recorded for one, treat it as
 unsupported by the Store listing's tested scope. The generic connector covers other providers today.
 
@@ -171,7 +171,7 @@ How to write a useful GitHub issue:
    `host-YYYYMMDD.log` into the issue's "Attach files" area (or click "Add files").
 5. Submit the issue. Failed fetches are logged at warning level once per failure episode (and again
    if the failure category changes) with the connection id, connection name, provider id, whether
-   the adapter is experimental, the failure category, the safe failure detail and the consecutive
+   the provider is experimental, the failure category, the safe failure detail and the consecutive
    failure count; a recovery is logged at information level. Credentials, request headers, response
    bodies and file contents are never logged. Logs are only attached when you choose to attach the
    file yourself; the plugin sends no telemetry.
@@ -179,7 +179,7 @@ How to write a useful GitHub issue:
 **Providers that cannot be read honestly with this integration model are not built in.** A Google
 Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
 service account), so Gemini plan quota is covered by the **Antigravity CLI** instead of an API-key
-adapter; the AI Studio web dashboard has no stable public endpoint. Gemini CLI sign-in and Claude
+provider; the AI Studio web dashboard has no stable public endpoint. Gemini CLI sign-in and Claude
 Code OAuth-token sign-in were removed because their providers do not permit third-party software to
 use those sign-ins. Claude Pro/Max plan usage remains available only through Claude Code's own usage
 cache and read-only `/usage` command (the plugin never reads OAuth tokens or calls an Anthropic
@@ -187,7 +187,7 @@ endpoint itself), and Anthropic API usage remains available with an Anthropic AP
 OAuth credentials; Together and Fireworks return paginated line items or daily buckets that would need
 summing. This plugin never sums provider buckets into a total it was not given, so those are left to the
 generic connector when a single endpoint field is available; they are not faked by estimation. OpenAI
-is the one big provider that only returns daily buckets, so its adapter shows today's and yesterday's
+is the one big provider that only returns daily buckets, so its integration shows today's and yesterday's
 supplied buckets and today's token counts rather than inventing a monthly total.
 
 ### OpenCode Go
@@ -200,7 +200,7 @@ supplied buckets and today's token counts rather than inventing a monthly total.
    `https://opencode.ai/inference/go/v1/usage`. A rejected key stays on the form with the provider's
    reason; a temporary network failure still lets you save, and the connection retries later.
 
-The adapter reads the three documented meters (`rolling` 5-hour window, `weekly`, `monthly`), their
+The provider reads the three documented meters (`rolling` 5-hour window, `weekly`, `monthly`), their
 `status` (`ok` or `rate-limited`), supplied `percent` (0-100) and `resetsAt`, and the model list from
 `https://opencode.ai/inference/go/v1/models` including context/output limits, prices per 1M tokens and
 Go/Go Plus/Go Teams monthly usage numbers when supplied.
@@ -351,7 +351,7 @@ For any other endpoint you configure yourself that exposes usage through a singl
 or query API key, basic auth or a custom header, including a pasted cURL import); cookie headers and
 flags are ignored. Browser session cookies are never requested or read.
 
-### Experimental adapters
+### Experimental providers
 
 - **OpenAI (experimental):** reads the organization Costs and Usage Admin APIs with an Admin API key.
   It requests today's UTC cost bucket, today's completions usage bucket (input tokens, output tokens,
@@ -448,7 +448,7 @@ flags are ignored. Browser session cookies are never requested or read.
   exactly from cents to USD) and usage-based premium requests (`fastPremiumRequests`) for the current
   billing cycle become separate metrics labelled with the member's name or email; nothing is summed
   across members and no percentage is invented. It requires a Team API key with usage read access
-  created by a team admin; individual plans without team admin access are not covered by this adapter.
+  created by a team admin; individual plans without team admin access are not covered by this provider.
 
 ## Using the widgets
 
@@ -622,7 +622,7 @@ connections are opt-in, confirmed on the setup step, and explained with their le
 ## Verification before publishing
 
 Every provider is checked before release with unit/contract tests and an all-provider harness that
-runs each adapter through the real plugin pipeline against recorded fixtures — no accounts or network
+runs each provider through the real plugin pipeline against recorded fixtures — no accounts or network
 needed. The per-provider matrix (endpoint, contract source, tests and live-check status) and the policy
 for testing providers without an account live in [VERIFICATION.md](VERIFICATION.md). Only OpenCode Go
 (live-tested) and Generic HTTP/JSON (tested against a local mock server) are presented as tested;
