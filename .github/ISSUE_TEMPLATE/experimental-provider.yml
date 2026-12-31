@@ -44,7 +44,7 @@ body:
     attributes:
       label: AI Usage Hub version
       description: Shown in Macro Deck's plugin or integration details.
-      placeholder: For example 1.12.0
+      placeholder: For example 1.13.0
   - type: textarea
     id: details
     attributes:
