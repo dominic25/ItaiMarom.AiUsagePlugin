@@ -34,58 +34,63 @@ connection you added:
 - **Groq (experimental):** `https://api.groq.com/openai/v1/models`.
 - **Z.AI (experimental):** `https://api.z.ai/api/monitor/usage/quota/limit`.
 - **Z.AI BigModel China (experimental):** `https://open.bigmodel.cn/api/monitor/usage/quota/limit`.
-- **Codex sign-in (experimental, no API key):** `https://chatgpt.com/backend-api/wham/usage`, with the
-  OAuth access token and account id the Codex CLI stores in `~/.codex/auth.json` (or
-  `$CODEX_HOME/auth.json`).
+- **Claude Code CLI usage (experimental, no API key):** the plugin makes no Anthropic network request
+  itself. It reads only the `cachedUsageUtilization` key from Claude Code's own config file
+  (`~/.claude.json`, or `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set) and, when that
+  snapshot is older than 5 minutes, runs Claude Code's own read-only
+  `claude -p /usage --no-session-persistence --output-format json` command to refresh that cache. The
+  Claude Code CLI then contacts Anthropic using the sign-in it already holds. The plugin never reads
+  or refreshes Claude Code's OAuth tokens or credential files.
 - **Antigravity CLI (experimental, no API key):** the plugin makes no network request itself. It runs
   the locally installed `agy --print /usage --print-timeout 20s --output-format json` (or
   `agy usage --json`) command with `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the Antigravity CLI then contacts
-  its own provider using the sign-in it already holds.
-- **GitHub Copilot (experimental, no AI API key):** the plugin runs the locally installed
-  `gh auth token --hostname github.com` command (or uses `GH_TOKEN` / `GITHUB_TOKEN` from the
-  environment when set) and sends `GET https://api.github.com/copilot_internal/user` with that token.
-  The token is held in memory only for the request.
+  its own provider using the sign-in it already holds. The plugin never reads or writes Antigravity
+  credentials.
 - **Cursor (experimental, API key):** `https://api.cursor.com/teams/spend`, with the Cursor Team API
   key you enter in the encrypted secret field (Basic auth).
 - **Status feeds (optional):** the Statuspage-compatible URL you entered for the generic connector, or
   the built-in verified Statuspage JSON feeds for OpenAI (`status.openai.com`), Anthropic
-  (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`), Vercel
-  (`www.vercel-status.com`) and GitHub (`www.githubstatus.com`).
+  (`status.anthropic.com`), Mistral AI (`status.mistral.ai`), Groq (`groqstatus.com`) and Vercel
+  (`www.vercel-status.com`).
 - **Quick links:** opened in your browser only when you press a link or run the quick-link action.
 
 Requests carry a `User-Agent: AI-Usage-Hub/1.12` header. The plugin never makes inference requests and
 never follows HTTP redirects with credentials attached. Every built-in adapter key is read from the
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
-inference key. The Cursor adapter expects a Team API key in that field. For the local CLI sign-in
-providers (Codex, Antigravity, GitHub Copilot) it is unused. The local CLI sign-in providers read only
-the CLI-owned credential/state files named above (or run the CLI's read-only usage/token command) and
-never read conversation logs, prompts, history files or browser cookie databases. Browser session
-cookies are never requested, read or transmitted.
+inference key. The Cursor adapter expects a Team API key in that field. For the local CLI usage
+providers (Claude Code CLI usage, Antigravity CLI) it is unused. Those providers read only the
+CLI-owned usage cache named above or run the CLI's own read-only usage command, and never read OAuth
+tokens, credential files, conversation logs, prompts, history files or browser cookie databases.
+Browser session cookies are never requested, read or transmitted.
 
-## Why existing sign-ins are used (legitimate purpose)
+## Why CLI usage caches/commands are used (legitimate purpose)
 
 Macro Deck's Creator Guidelines (§8) allow credentials, tokens or other sensitive information to be
-collected only for a **legitimate and clearly communicated purpose**, and ask plugins to request only the
-access they actually need. This plugin's stated purpose is to show your own AI usage and quota on your
-Macro Deck. For several consumer subscription plans there is no official public usage API, and the plan
-quota is only visible through the sign-in that the provider's own app already holds:
+collected only for a **legitimate and clearly communicated purpose**, and ask plugins to request only
+the access they actually need. This plugin's stated purpose is to show your own AI usage and quota on
+your Macro Deck. For several consumer subscription plans there is no official public usage API, and
+the plan quota is exposed only by the provider's own CLI (its usage cache or its read-only usage
+command):
 
-- **Local CLI sign-ins** (Codex, Antigravity CLI, GitHub CLI for Copilot): the provider's own CLI is
-  signed in on your computer. The plugin reads only the minimum fields needed to call the provider's
-  own read-only usage endpoint, or runs the CLI's read-only usage/token command. It never writes,
-  modifies, rotates or deletes credential files, never copies tokens into its own configuration, never
-  reads conversation logs, prompts or history files, and never logs credential contents or process
-  output.
-**Opt-in and user control:** no credential is read until you add a specific local CLI connection for
-that provider and confirm the explicit consent checkbox on its setup step, which states what will be
-read and why. Removing the connection stops all use immediately; signing out of the CLI revokes the
-provider-side access as usual. Browser session cookies are never requested or read.
+- **Local CLI usage providers** (Claude Code CLI usage and Antigravity CLI): the provider's own CLI is
+  installed and signed in on your computer. The plugin reads only Claude Code's own usage cache key
+  (`cachedUsageUtilization`) or runs the CLI's own read-only usage command with a fixed argument list.
+  It never reads or refreshes OAuth tokens or credential files, never calls a private provider
+  endpoint directly with CLI credentials, never writes, modifies, rotates or deletes credential
+  files, never copies tokens into its own configuration, never reads conversation logs, prompts or
+  history files, and never logs credential contents or process output.
+
+**Opt-in and user control:** nothing local is read and no CLI is run until you add a specific local
+CLI connection for that provider and confirm the explicit consent checkbox on its setup step, which
+states what will be read and why. Removing the connection stops all use immediately; signing out of
+the CLI revokes the provider-side access as usual. Browser session cookies are never requested or
+read.
 
 **Data minimisation and no onward sharing:** the plugin has no backend, no telemetry and no analytics.
-Credential material is held in memory only for the duration of a read-only request to the provider it
-belongs to; it is never sent to the plugin author or any other party. Setup instructions and provider
-descriptions name the exact source and endpoint, and the plugin's source code is public.
+Usage data read from the local CLI cache or process is used only to display your usage in Macro Deck;
+it is never sent to the plugin author or any other party. Setup instructions and provider descriptions
+name the exact source and command, and the plugin's source code is public.
 
 ## Logs
 
@@ -96,10 +101,11 @@ The plugin writes to Macro Deck's own local host log file
 per failure episode (and again if the failure category changes) with the connection id, connection
 name, provider id, whether the adapter is experimental, the failure category, the short safe failure
 detail already shown in Macro Deck, and the consecutive failure count; a later success logs one
-information line. It does not log credentials, request headers, query strings, response bodies or file
-contents. Nothing is uploaded automatically: the log file stays on your computer and is only shared if
-you choose to attach it to a GitHub issue. The Graph layout's end-of-period projection is computed
-locally from the supplied percentage and documented window length and is never sent anywhere.
+information line. It does not log credentials, OAuth tokens, CLI command output, request headers, query
+strings, response bodies, usage cache contents or file contents. Nothing is uploaded automatically:
+the log file stays on your computer and is only shared if you choose to attach it to a GitHub issue.
+The Graph layout's end-of-period projection is computed locally from the supplied percentage and
+documented window length and is never sent anywhere.
 
 ## Credentials
 
@@ -109,12 +115,13 @@ locally from the supplied percentage and documented window length and is never s
   connector). Cookie headers and flags are never stored or sent.
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
-- Local CLI sign-in credentials (Codex auth file, GitHub CLI token or `GH_TOKEN`/`GITHUB_TOKEN`) are
-  read in memory only for the duration of a fetch. The plugin never copies them into its configuration,
-  never writes, refreshes or rotates the CLI's credential files, and never logs them. The Antigravity
-  provider runs the user's `agy` executable with fixed read-only usage arguments and does not read or
-  write its credentials. The Copilot provider runs `gh auth token --hostname github.com` (or uses the
-  environment token) with a fixed argument list and never logs the command output.
+- Local CLI usage providers store no credential in Macro Deck and do not read OAuth tokens or
+  credential files. The Claude Code CLI usage provider reads only `cachedUsageUtilization` from
+  Claude Code's `.claude.json` and, when stale, runs `claude -p /usage --no-session-persistence
+  --output-format json` with closed standard input, a neutral temporary working directory and a 60 s
+  timeout. The Antigravity CLI provider runs the user's `agy` executable with fixed read-only usage
+  arguments. Both run without a shell and never log command output. Claude Code's own CLI performs any
+  authenticated request using the sign-in it already holds.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
   Cookie headers and cookie flags are ignored; only API-key style credentials are kept, in the
   encrypted generic connector secret fields.
@@ -135,10 +142,10 @@ locally from the supplied percentage and documented window length and is never s
 
 ## What is never stored or shown
 
-- Raw provider responses.
-- Request headers, cookies or credentials in logs, errors or issues.
-- Local CLI credential contents: they are read only from where the CLI keeps them, never copied into
-  Macro Deck configuration, history or variables, and never written back.
+- Raw provider responses, raw usage cache contents and CLI command output.
+- Request headers, cookies, OAuth tokens or credentials in logs, errors or issues.
+- Local CLI credentials: the plugin never reads them from where the CLI keeps them, never copies them
+  into Macro Deck configuration, history or variables, and never writes them back.
 - Inferred, estimated or interpolated values, with one exception: the Graph layout shows a locally
   computed linear end-of-period **projection** ("Projected X% at reset") derived from the supplied used
   percentage and documented window length. It is displayed only as an estimate, is never stored in

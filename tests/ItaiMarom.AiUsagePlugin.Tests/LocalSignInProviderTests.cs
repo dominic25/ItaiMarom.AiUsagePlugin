@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using ItaiMarom.AiUsagePlugin.ConfigFlow;
 using ItaiMarom.AiUsagePlugin.Domain;
@@ -48,116 +47,184 @@ public sealed class LocalSignInProviderTests
 		}
 	}
 
-	private static string Jwt(object payload)
+	private static string ClaudeCacheJson(DateTimeOffset fetchedAt, decimal fiveHour, decimal weekly)
 	{
-		static string Encode(string value)
-		{
-			return Convert.ToBase64String(Encoding.UTF8.GetBytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-		}
-
-		return Encode("""{"alg":"none"}""") + "." + Encode(JsonSerializer.Serialize(payload)) + ".signature";
-	}
-
-	private static string WhamBody(DateTimeOffset now)
-	{
-		var resetAt = now.AddHours(3).ToUnixTimeSeconds();
+		var fiveHourReset = _now.AddHours(3).ToString("O");
+		var weeklyReset = _now.AddDays(4).ToString("O");
 		return $$"""
 			{
-			  "plan_type": "pro",
-			  "rate_limit": {
-			    "primary_window": { "used_percent": 4.0, "limit_window_seconds": 18000, "reset_at": {{resetAt}} },
-			    "secondary_window": { "used_percent": 12.0, "limit_window_seconds": 604800, "reset_after_seconds": 3600 },
-			    "limit_reached": false
-			  },
-			  "additional_rate_limits": [
-			    { "limit_name": "Spark", "rate_limit": {
-			      "primary_window": { "used_percent": 50.0, "limit_window_seconds": 18000, "reset_at": {{resetAt}} }
-			    } }
-			  ]
+			  "cachedUsageUtilization": {
+			    "fetchedAtMs": {{fetchedAt.ToUnixTimeMilliseconds()}},
+			    "utilization": {
+			      "five_hour": { "utilization": {{fiveHour}}, "resets_at": "{{fiveHourReset}}" },
+			      "seven_day": { "utilization": {{weekly}}, "resets_at": "{{weeklyReset}}" },
+			      "limits": [
+			        { "kind": "session", "group": "session", "percent": {{fiveHour}}, "resets_at": "{{fiveHourReset}}" },
+			        { "kind": "weekly_all", "group": "weekly", "percent": {{weekly}}, "resets_at": "{{weeklyReset}}" }
+			      ]
+			    }
+			  }
 			}
 			""";
 	}
 
-	// ----- Codex (local sign-in) -----
+	private static string WriteScript(string directory, string baseName, string windowsContent, string unixContent)
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			var path = Path.Combine(directory, baseName + ".cmd");
+			File.WriteAllText(path, "@echo off\r\n" + windowsContent.Replace("\n", "\r\n") + "\r\n");
+			return path;
+		}
+
+		var unixPath = Path.Combine(directory, baseName);
+		File.WriteAllText(unixPath, "#!/bin/sh\n" + unixContent + "\n");
+		File.SetUnixFileMode(
+			unixPath,
+			UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+			UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+			UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+		return unixPath;
+	}
+
+	// ----- Claude Code CLI cache -----
 
 	[Test]
-	public async Task Codex_reads_auth_file_derives_the_account_id_from_the_token_and_parses_windows()
+	public void Claude_cli_parses_scoped_limits_and_legacy_windows_from_the_utilization_payload()
+	{
+		using var document = JsonDocument.Parse("""
+			{
+			  "five_hour": { "utilization": 9, "resets_at": "2026-12-28T15:00:00Z" },
+			  "seven_day": { "utilization": 18, "resets_at": "2027-01-02T18:00:00Z" },
+			  "seven_day_opus": null,
+			  "seven_day_sonnet": { "utilization": 0, "resets_at": null },
+			  "limits": [
+			    { "kind": "session", "group": "session", "percent": 66, "resets_at": "2026-12-28T15:00:00Z" },
+			    { "kind": "weekly_all", "group": "weekly", "percent": 23, "resets_at": "2027-01-02T18:00:00Z" },
+			    { "kind": "weekly_scoped", "group": "weekly", "percent": 29, "resets_at": "2027-01-02T18:00:00Z",
+			      "scope": { "model": { "id": "fable", "display_name": "Fable" }, "surface": null } }
+			  ]
+			}
+			""");
+		var metrics = ClaudeCliProvider.ParseUtilization(document.RootElement).ToDictionary(metric => metric.Id);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "five_hour", "weekly", "weekly.fable", "weekly.sonnet" }));
+			Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(66m), "the provider's limits array takes precedence over the legacy five_hour field");
+			Assert.That(metrics["five_hour"].PercentIsSupplied, Is.True);
+			Assert.That(metrics["five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.ClaudeCli.FiveHour())));
+			Assert.That(metrics["five_hour"].Period, Is.EqualTo(MetricPeriod.RollingFiveHours));
+			Assert.That(metrics["five_hour"].ResetsAt, Is.EqualTo(new DateTimeOffset(2026, 12, 28, 15, 0, 0, TimeSpan.Zero)));
+			Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(23m));
+			Assert.That(metrics["weekly"].Period, Is.EqualTo(MetricPeriod.Weekly));
+			Assert.That(metrics["weekly.fable"].PercentUsed, Is.EqualTo(29m));
+			Assert.That(metrics["weekly.fable"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.ClaudeCli.WeeklyModelLimit(LocalizedText.FromLiteral("Fable")))));
+			Assert.That(metrics["weekly.sonnet"].PercentUsed, Is.EqualTo(0m), "a supplied zero is kept");
+			Assert.That(metrics["five_hour"].Direction, Is.EqualTo(MetricDirection.Used));
+		});
+	}
+
+	[Test]
+	public void Claude_cli_legacy_windows_work_without_a_limits_array_and_accept_precise_percentages()
+	{
+		using var legacy = JsonDocument.Parse("""
+			{ "five_hour": { "utilization": 100, "resets_at": "2026-12-28T15:00:00Z" }, "seven_day": { "utilization": 42 } }
+			""");
+		var metrics = ClaudeCliProvider.ParseUtilization(legacy.RootElement).ToDictionary(metric => metric.Id);
+		Assert.That(metrics["five_hour"].LimitReached, Is.True);
+		Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(42m));
+		Assert.That(metrics["weekly"].ResetsAt, Is.Null);
+
+		using var precise = JsonDocument.Parse("""
+			{ "limits": [ { "kind": "session", "percent_precise": 12.5, "resets_at": "2026-12-28T15:00:00Z" } ] }
+			""");
+		Assert.That(ClaudeCliProvider.ParseUtilization(precise.RootElement).Single().PercentUsed, Is.EqualTo(12.5m));
+	}
+
+	[Test]
+	public async Task Claude_cli_reads_a_fresh_cache_without_running_the_cli()
 	{
 		var dir = TempDir();
-		var token = Jwt(new Dictionary<string, object>
-		{
-			["https://api.openai.com/auth"] = new Dictionary<string, string> { ["chatgpt_account_id"] = "acct-123" }
-		});
-		await File.WriteAllTextAsync(Path.Combine(dir, "auth.json"), JsonSerializer.Serialize(new Dictionary<string, object>
-		{
-			["tokens"] = new Dictionary<string, string> { ["access_token"] = token }
-		}));
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)));
-		var provider = new CodexProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Codex", ProviderId = CodexProvider.ProviderId };
+		await File.WriteAllTextAsync(Path.Combine(dir, ".claude.json"), ClaudeCacheJson(_now, 25m, 50m));
+		var provider = new ClaudeCliProvider(new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCliProvider.ProviderId };
 
-		await WithEnvAsync("CODEX_HOME", dir, async () =>
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
 		{
 			var result = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(result.Succeeded, Is.True);
+			Assert.That(result.Succeeded, Is.True, result.FailureDetail);
 			var metrics = result.Metrics.ToDictionary(metric => metric.Id);
 			Assert.Multiple(() =>
 			{
-				Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "five_hour", "weekly", "extra.spark.five_hour" }));
-				Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(4m));
-				Assert.That(metrics["five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.Codex.FiveHour())));
-				Assert.That(metrics["five_hour"].ResetsAt, Is.EqualTo(_now.AddHours(3)));
-				Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(12m));
-				Assert.That(metrics["weekly"].ResetsAt, Is.EqualTo(_now.AddSeconds(3600)));
-				Assert.That(metrics["extra.spark.five_hour"].PercentUsed, Is.EqualTo(50m));
-				Assert.That(metrics["extra.spark.five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(
-					Strings.Providers.Codex.ExtraLimit(LocalizedText.FromLiteral("Spark"), Strings.Providers.Codex.FiveHour()))));
-				Assert.That(result.Inventory.Single().Label, Is.EqualTo("pro"));
+				Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(25m));
+				Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(50m));
+				Assert.That(metrics["five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.ClaudeCli.FiveHour())));
+			});
+		});
+	}
+
+	[Test]
+	public async Task Claude_cli_refreshes_a_stale_cache_with_the_provider_cli_command_and_rereads_it()
+	{
+		var dir = TempDir();
+		var cachePath = Path.Combine(dir, ".claude.json");
+		await File.WriteAllTextAsync(cachePath, ClaudeCacheJson(_now.AddMinutes(-10), 10m, 20m));
+		var freshPath = Path.Combine(dir, "fresh.json");
+		await File.WriteAllTextAsync(freshPath, ClaudeCacheJson(_now, 66m, 23m));
+		var argsPath = Path.Combine(dir, "args.txt");
+		var script = WriteScript(
+			dir,
+			"claude",
+			$"echo %* > \"{argsPath}\"\ncopy /Y \"{freshPath}\" \"%CLAUDE_CONFIG_DIR%\\.claude.json\" >nul",
+			$"printf '%s\\n' \"$*\" > '{argsPath}'\ncp '{freshPath}' \"$CLAUDE_CONFIG_DIR/.claude.json\"");
+		var provider = new ClaudeCliProvider(new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCliProvider.ProviderId };
+
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
+		{
+			await WithEnvAsync("CLAUDE_BIN", script, async () =>
+			{
+				var result = await provider.FetchUsageAsync(connection, CancellationToken.None);
+				Assert.That(result.Succeeded, Is.True, result.FailureDetail);
+				var metrics = result.Metrics.ToDictionary(metric => metric.Id);
+				Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(66m));
+				Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(23m));
+			});
+		});
+
+		Assert.That(await File.ReadAllTextAsync(argsPath), Does.Contain("/usage"));
+		Assert.That(await File.ReadAllTextAsync(argsPath), Does.Contain("--no-session-persistence"));
+	}
+
+	[Test]
+	public async Task Claude_cli_reports_missing_cli_and_sign_in_required_without_logging_cli_output()
+	{
+		var dir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(dir, ".claude.json"), ClaudeCacheJson(_now.AddMinutes(-10), 10m, 20m));
+		var provider = new ClaudeCliProvider(new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCliProvider.ProviderId };
+
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
+		{
+			await WithEnvAsync("CLAUDE_BIN", Path.Combine(dir, "missing-claude"), async () =>
+			{
+				var missing = await provider.FetchUsageAsync(connection, CancellationToken.None);
+				Assert.That(missing.Succeeded, Is.False);
+				Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Configuration));
+				Assert.That(missing.FailureDetail, Is.EqualTo("claude-cli-not-found"));
 			});
 
-			var request = handler.Requests.Single();
-			Assert.That(request.RequestUri!.ToString(), Is.EqualTo("https://chatgpt.com/backend-api/wham/usage"));
-			Assert.That(request.Headers.Authorization?.ToString(), Is.EqualTo("Bearer " + token));
-			Assert.That(request.Headers.GetValues("ChatGPT-Account-Id").Single(), Is.EqualTo("acct-123"));
+			var script = WriteScript(dir, "signed-out", "echo not logged in\nexit /b 1", "echo not logged in\nexit 1");
+			await WithEnvAsync("CLAUDE_BIN", script, async () =>
+			{
+				var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
+				Assert.That(rejected.Succeeded, Is.False);
+				Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
+				Assert.That(rejected.FailureDetail, Is.EqualTo("claude-code-sign-in-required"));
+				Assert.That(rejected.FailureDetail, Does.Not.Contain("not logged in"));
+			});
 		});
-	}
-
-	[Test]
-	public async Task Codex_reports_sign_in_required_when_its_auth_file_is_missing_or_rejected()
-	{
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.Unauthorized, "{}"));
-		var provider = new CodexProvider(new FixedHttpClientFactory(handler), new ManualTimeProvider(_now));
-		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Codex", ProviderId = CodexProvider.ProviderId };
-
-		await WithEnvAsync("CODEX_HOME", TempDir(), async () =>
-		{
-			var missing = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(missing.FailureDetail, Is.EqualTo("codex-sign-in-required"));
-		});
-		Assert.That(handler.CallCount, Is.EqualTo(0));
-
-		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, "auth.json"), """{ "tokens": { "access_token": "opaque", "account_id": "acct-stored" } }""");
-		await WithEnvAsync("CODEX_HOME", dir, async () =>
-		{
-			var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
-			Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
-			Assert.That(rejected.FailureDetail, Is.EqualTo("codex-sign-in-required"));
-		});
-		Assert.That(handler.Requests.Single().Headers.GetValues("ChatGPT-Account-Id").Single(), Is.EqualTo("acct-stored"));
-	}
-
-	[Test]
-	public void Codex_account_id_claims_are_validated_and_malformed_responses_fail()
-	{
-		Assert.That(CodexProvider.AccountIdFromAccessToken(Jwt(new { chatgpt_account_id = "direct" })), Is.EqualTo("direct"));
-		Assert.That(CodexProvider.AccountIdFromAccessToken("not-a-jwt"), Is.Null);
-		Assert.That(CodexProvider.AccountIdFromAccessToken("a.b.c"), Is.Null);
-
-		using var malformed = JsonDocument.Parse("""{ "rate_limit": null }""");
-		var result = CodexProvider.ParseUsage(malformed.RootElement, _now);
-		Assert.That(result.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
 	}
 
 	// ----- Antigravity CLI -----
@@ -238,7 +305,7 @@ public sealed class LocalSignInProviderTests
 	{
 		Assert.Multiple(() =>
 		{
-			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(CodexProvider.ProviderId, null)).Select(metric => metric.Id),
+			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(ClaudeCliProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(AntigravityProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "gemini-weekly" }));
@@ -268,69 +335,68 @@ public sealed class LocalSignInProviderTests
 
 	private static async Task<ConfigFlowResult> ChooseProviderAsync(UsageConfigFlow flow, string providerId)
 	{
-		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
+		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
 		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
 		return await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, providerId));
 	}
 
 	[Test]
-	public async Task Local_sign_in_provider_needs_no_key_field_and_validates_the_cli_sign_in()
+	public async Task Local_cli_provider_needs_no_key_field_and_validates_from_the_usage_cache()
 	{
 		var dir = TempDir();
-		await File.WriteAllTextAsync(Path.Combine(dir, "auth.json"), """
-			{ "tokens": { "access_token": "codex-access", "account_id": "acct-test" } }
-			""");
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)));
-		var flow = CreateFlow(handler);
+		await File.WriteAllTextAsync(Path.Combine(dir, ".claude.json"), ClaudeCacheJson(_now, 25m, 50m));
+		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")));
 
-		var picker = await ChooseProviderAsync(flow, CodexProvider.ProviderId);
+		var picker = await ChooseProviderAsync(flow, ClaudeCliProvider.ProviderId);
 		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
-		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name", "consent" }), "a local sign-in provider asks for no secret, only explicit consent");
+		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name", "consent" }), "a local CLI provider asks for no secret, only explicit consent");
 		Assert.That(picker.NextStep.Instructions, Is.Not.Null.And.Not.Empty);
 
-		await WithEnvAsync("CODEX_HOME", dir, async () =>
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
 		{
-			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex"), ("consent", true));
+			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude CLI"), ("consent", true));
 			Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
-			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(CodexProvider.ProviderId));
-			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.OpenAiId));
+			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(ClaudeCliProvider.ProviderId));
+			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.ClaudeId));
 			Assert.That(complete.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
 			Assert.That(complete.Values[ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("300"));
-			Assert.That(handler.CallCount, Is.EqualTo(1));
 		});
 	}
 
 	[Test]
-	public async Task Local_sign_in_provider_that_is_not_signed_in_shows_an_error_and_saves_nothing()
+	public async Task Local_cli_provider_that_cannot_read_usage_shows_an_error_and_saves_nothing()
 	{
-		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}")));
-		await ChooseProviderAsync(flow, CodexProvider.ProviderId);
+		var dir = TempDir();
+		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")));
+		await ChooseProviderAsync(flow, ClaudeCliProvider.ProviderId);
 
-		await WithEnvAsync("CODEX_HOME", TempDir(), async () =>
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
 		{
-			var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex"), ("consent", true));
-			Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
-			Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Could not read usage with the local sign-in"));
-			Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Sign-in failed"));
+			await WithEnvAsync("CLAUDE_BIN", Path.Combine(dir, "missing-claude"), async () =>
+			{
+				var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude CLI"), ("consent", true));
+				Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+				Assert.That(LocalizedTexts.Resolve(result.ErrorMessage), Does.Contain("Could not read usage with the local CLI"));
+			});
 		});
 	}
 
 	[Test]
-	public async Task Reusing_a_local_cli_sign_in_requires_explicit_consent_before_reading_anything()
+	public async Task Reusing_a_local_cli_provider_requires_explicit_consent_before_reading_anything()
 	{
-		var handler = new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, WhamBody(_now)));
-		var flow = CreateFlow(handler);
-		var picker = await ChooseProviderAsync(flow, CodexProvider.ProviderId);
+		var dir = TempDir();
+		await File.WriteAllTextAsync(Path.Combine(dir, ".claude.json"), ClaudeCacheJson(_now, 25m, 50m));
+		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")));
+		var picker = await ChooseProviderAsync(flow, ClaudeCliProvider.ProviderId);
 		var consent = picker.NextStep!.Fields.Single(field => field.Name == "consent");
 		Assert.That(LocalizedTexts.Resolve(consent.Label!), Is.EqualTo(LocalizedTexts.Resolve(Strings.Setup.Consent.Label())));
-		Assert.That(LocalizedTexts.Resolve(picker.NextStep.Instructions!.First(instruction => LocalizedTexts.Resolve(instruction.Text).Contains("Why:", StringComparison.Ordinal)).Text), Does.Contain("own endpoint"));
+		Assert.That(LocalizedTexts.Resolve(picker.NextStep.Instructions!.First(instruction => LocalizedTexts.Resolve(instruction.Text).Contains("Why:", StringComparison.Ordinal)).Text), Does.Contain("read-only usage"));
 
-		await WithEnvAsync("CODEX_HOME", TempDir(), async () =>
+		await WithEnvAsync("CLAUDE_CONFIG_DIR", dir, async () =>
 		{
-			var withoutConsent = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex"));
+			var withoutConsent = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Claude CLI"));
 			Assert.That(withoutConsent.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
 			Assert.That(withoutConsent.FieldErrors, Does.ContainKey("consent"));
-			Assert.That(handler.CallCount, Is.EqualTo(0), "nothing is read before the user confirms");
 		});
 	}
 

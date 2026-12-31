@@ -8,11 +8,11 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 21 provider adapters on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
+Track quotas, credits and rate limits from 20 provider adapters on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
 
 ## Long description
 
-Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 21 AI
+Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 20 AI
 provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
 page with recorded history.
 
@@ -71,15 +71,16 @@ and get no usage line or projection.
   server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping, preview,
   optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a local
   endpoint.
-- **19 experimental adapters**, clearly labelled "(experimental)" in the picker and listing until
+- **18 experimental adapters**, clearly labelled "(experimental)" in the picker and listing until
   they are verified: OpenAI, Anthropic, Mistral AI, xAI, Moonshot Kimi, Vercel AI Gateway, MiniMax
   M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, Z.AI BigModel
-  China, the API-key Cursor Admin adapter, plus no-API-key sign-in adapters for Codex, Antigravity
-  CLI and GitHub Copilot.
-- Setup picks the provider first, then the sign-in method: API key or a local CLI sign-in already on
-  your computer. Single-method providers skip the second step. Local CLI sign-ins are opt-in and
-  require confirming a consent checkbox that states what is read and why; nothing is read before you
-  confirm. Browser session cookies are never requested.
+  China, the API-key Cursor Admin adapter, plus no-API-key local CLI usage adapters for Claude Code
+  CLI usage and Antigravity CLI.
+- Setup picks the provider first, then the method: API key or a local CLI usage cache/command already
+  on your computer. Single-method providers skip the second step. Local CLI usage adapters are
+  opt-in and require confirming a consent checkbox that states what is read and why; nothing is read
+  before you confirm, and no OAuth tokens are read or refreshed. Browser session cookies are never
+  requested.
 - Experimental providers and methods ask you to report results: tell us on the Macro Deck Discord if
   it works, or open a GitHub issue if it does not. Setup explains what to include in the issue and
   where the newest Macro Deck log file lives on Windows, macOS and Linux so you can attach it. Failed
@@ -101,21 +102,21 @@ and get no usage line or projection.
 
 - Macro Deck 3.0 or newer.
 - No third-party runtime, helper process or account login beyond the providers you choose to connect.
-- Local sign-in adapters need the matching provider CLI or app installed and signed in on the
-  computer running Macro Deck. Cursor needs a Team API key with usage read access created in the
-  Cursor dashboard.
+- Local CLI usage adapters need the matching provider CLI installed and signed in on the computer
+  running Macro Deck. Cursor needs a Team API key with usage read access created in the Cursor
+  dashboard.
 
 **Network and privacy**
 
-The plugin connects only to the provider hosts you configure and, for local sign-in adapters, runs
-the provider's own read-only CLI command or reads its local credential file without modifying it.
-API keys are stored in Macro Deck's secret store. Local CLI sign-ins exist because those providers
-expose plan usage only through the sign-in their own CLI already holds; you opt in per connection,
-confirm the consent step, and the plugin uses that sign-in only for read-only requests to the
-provider's own endpoint. It never writes credential files, never logs credentials or response
-bodies, never requests or reads browser session cookies, sends nothing to the publisher or any other
-party, never makes inference requests, never reads conversation logs or browser cookie databases,
-and sends no telemetry.
+The plugin connects only to the provider hosts you configure and, for local CLI usage adapters, runs
+the provider's own read-only usage command or reads its local usage cache without modifying it.
+API keys are stored in Macro Deck's secret store. Local CLI usage adapters exist because some
+consumer plans expose usage only through the provider's own CLI cache or command; you opt in per
+connection and confirm the consent step. They never read or refresh OAuth tokens, never call private
+endpoints directly with CLI credentials, never write credential files, never log credentials, CLI
+output or response bodies, never request or read browser session cookies, send nothing to the
+publisher or any other party, never make inference requests, never read conversation logs or browser
+cookie databases, and send no telemetry.
 
 ## Screenshots
 
@@ -125,7 +126,7 @@ Deck 3.1.2 with version 1.11.0 installed on the publisher's OpenCode Go connecti
 
 ## Tags
 
-ai usage, quota, token usage, api usage, opencode, openai, anthropic, claude, gemini, copilot, cursor,
+ai usage, quota, token usage, api usage, opencode, openai, anthropic, claude, gemini, cursor,
 deepseek, groq, mistral, openrouter, rate limit, credits, dashboard, monitoring, macro deck
 
 ## Links

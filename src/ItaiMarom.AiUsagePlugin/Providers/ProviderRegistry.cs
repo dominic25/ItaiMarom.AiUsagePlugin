@@ -52,9 +52,8 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(Generic(), new GenericJsonProvider(httpClientFactory, time)),
 			new ProviderEntry(OpenAi(), new OpenAiProvider(httpClientFactory, time)),
 			new ProviderEntry(Anthropic(), new AnthropicProvider(httpClientFactory, time)),
-			new ProviderEntry(Codex(), new CodexProvider(httpClientFactory, time)),
+			new ProviderEntry(ClaudeCli(), new ClaudeCliProvider(time)),
 			new ProviderEntry(Antigravity(), new AntigravityProvider()),
-			new ProviderEntry(GitHubCopilot(), new GitHubCopilotProvider(httpClientFactory, time)),
 			new ProviderEntry(Cursor(), new CursorProvider(httpClientFactory, time)),
 			new ProviderEntry(Mistral(), new MistralProvider(httpClientFactory, time)),
 			new ProviderEntry(Xai(), new XaiProvider(httpClientFactory, time)),
@@ -179,21 +178,22 @@ internal sealed class ProviderRegistry
 		};
 	}
 
-	internal static ProviderDescriptor Codex()
+	internal static ProviderDescriptor ClaudeCli()
 	{
 		return new ProviderDescriptor
 		{
-			Id = CodexProvider.ProviderId,
-			DisplayName = Strings.Providers.Codex.Name(),
-			Description = Strings.Providers.Codex.Description(),
-			SignInLabel = Strings.Providers.Codex.SignIn(),
+			Id = ClaudeCliProvider.ProviderId,
+			DisplayName = Strings.Providers.ClaudeCli.Name(),
+			Description = Strings.Providers.ClaudeCli.Description(),
+			SignInLabel = Strings.Providers.ClaudeCli.SignIn(),
 			Experimental = true,
 			Credential = ProviderCredentialKind.LocalSignIn,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://chatgpt.com/",
-			StatusPageUrl = "https://status.openai.com/",
-			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
+			ConsoleUrl = "https://claude.ai/",
+			UsageDashboardUrl = "https://claude.ai/settings/usage",
+			StatusPageUrl = "https://status.anthropic.com/",
+			StatusFeedUrl = "https://status.anthropic.com/api/v2/status.json"
 		};
 	}
 
@@ -210,24 +210,6 @@ internal sealed class ProviderRegistry
 			MinimumRefreshSeconds = 120,
 			DefaultRefreshSeconds = 300,
 			ConsoleUrl = "https://antigravity.google/"
-		};
-	}
-
-	internal static ProviderDescriptor GitHubCopilot()
-	{
-		return new ProviderDescriptor
-		{
-			Id = GitHubCopilotProvider.ProviderId,
-			DisplayName = Strings.Providers.GitHubCopilot.Name(),
-			Description = Strings.Providers.GitHubCopilot.Description(),
-			Experimental = true,
-			Credential = ProviderCredentialKind.LocalSignIn,
-			MinimumRefreshSeconds = 60,
-			DefaultRefreshSeconds = 300,
-			ConsoleUrl = "https://github.com/settings/copilot",
-			UsageDashboardUrl = "https://github.com/settings/copilot",
-			StatusPageUrl = "https://www.githubstatus.com/",
-			StatusFeedUrl = "https://www.githubstatus.com/api/v2/status.json"
 		};
 	}
 

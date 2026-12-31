@@ -21,12 +21,12 @@ src/ItaiMarom.AiUsagePlugin/
   Providers/                 adapter contracts, HTTP, OpenCode Go, generic JSON connector, cURL parser,
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
-                             Groq, Z.AI / BigModel adapters, local CLI sign-in adapters (Codex,
-                             Antigravity CLI, GitHub Copilot), LocalSignIn helper, API-key Cursor
-                             adapter, Statuspage status feed
+                             Groq, Z.AI / BigModel adapters, local CLI usage adapters (Claude Code
+                             CLI cache/command, Antigravity CLI command), LocalSignIn helper,
+                             API-key Cursor adapter, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
-                             local CLI sign-in), generic import/preview flow
+                             local CLI usage cache or command), generic import/preview flow
   Widgets/                   AI Usage Hub Metric (ring/bar) and Overview (rows/rings) views, configuration and session adapter
   Variables/                 eager variables + variable catalog provider
   Events/                    event definitions, dynamic options and transition evaluator
@@ -68,13 +68,14 @@ Report which version of the guidelines was checked (the `X-Creator-Guidelines-Ve
 whether each point holds.
 
 Creator Guidelines §8 allows credentials to be collected only with a legitimate and clearly
-communicated purpose and only the access actually needed. The plugin's local CLI sign-ins rest on that
-basis: they are opt-in per connection, gated by the `consent` checkbox on the setup step before any
-credential is read, limited to read-only calls to the provider's own usage endpoint, and explained in
-`PRIVACY.md` ("Why existing sign-ins are used (legitimate purpose)") plus the `Why:` instructions in
-setup. Browser session cookies are not used at all. Any change touching those flows must keep the
-consent gate, the purpose text and the privacy section in sync; do not weaken them without checking
-the current guidelines again.
+communicated purpose and only the access actually needed. The plugin's local CLI usage adapters rest
+on that basis: they are opt-in per connection, gated by the `consent` checkbox on the setup step
+before any local file or CLI is read, limited to provider CLI usage cache/command patterns (never
+reading, copying or refreshing OAuth tokens, and never calling private endpoints with CLI
+credentials), and explained in `PRIVACY.md` ("Why CLI usage caches/commands are used (legitimate
+purpose)") plus the `Why:` instructions in setup. Browser session cookies are not used at all. Any
+change touching those flows must keep the consent gate, the purpose text and the privacy section in
+sync; do not weaken them without checking the current guidelines again.
 
 ## Versions and dependencies
 
@@ -143,11 +144,14 @@ the current guidelines again.
   snapshot is stale or failed. No other burn rate, pace or runway is estimated.
 - Never infer plan allowances from tier names or pricing, never read conversation logs or browser
   cookie databases, never count tokens, never convert currency, never make inference requests. Local
-  CLI credential/state files may be read only for a local CLI sign-in connection and only read-only;
-  browser session cookies are never requested or read. Local CLI reuse is allowed only under Creator
+  CLI usage adapters may read only a provider CLI's own usage cache or run its own read-only usage
+  command; they never read credential/OAuth files or tokens, never call private endpoints directly
+  with CLI credentials, and never write or refresh CLI credentials. Browser session cookies are never
+  requested or read. Local CLI usage adapters are allowed only under Creator
   Guidelines §8's legitimate-and-clearly-communicated-purpose standard: opt-in per connection, an
   explicit `consent` checkbox on the setup step before anything is read, and purpose, scope and
-  safeguards documented in `PRIVACY.md` ("Why existing sign-ins are used") and the setup instructions.
+  safeguards documented in `PRIVACY.md` ("Why CLI usage caches/commands are used") and the setup
+  instructions.
 - Preserve unit, currency, window, scope and direction (`Used`/`Remaining`).
 - A metric missing from a response is omitted (shown as "Not supplied"), never `0`. On the next
   successful fetch the metrics list is replaced wholesale, so removed metrics disappear.
@@ -161,7 +165,7 @@ the current guidelines again.
 ## Provider rules
 
 - Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
-  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Codex 5-hour/weekly, Copilot/Mistral
+  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code CLI 5-hour/weekly, Mistral
   monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
   Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
   graph then shows no line for that metric and reports "No reset window to graph".
@@ -179,29 +183,34 @@ the current guidelines again.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
-  Groq, Z.AI, Z.AI BigModel China, Codex sign-in, Antigravity CLI, GitHub Copilot and Cursor are
+  Groq, Z.AI, Z.AI BigModel China, Claude Code CLI, Antigravity CLI and Cursor are
   **experimental**: labelled in descriptor names, descriptions and README, built from published API
   docs, provider CLI tooling or observed requests (and, for Z.AI / the local adapters, the usage
   endpoints those tools call), and must not be advertised as live-verified until someone records a
-  live test. Two adapters have a publisher live check with the publisher's real local setup on
-  2026-12-28, recorded in VERIFICATION.md: Antigravity CLI (`agy`, Gemini weekly remaining bucket) and
-  GitHub Copilot (`gh` CLI token, plan `individual`, chat and completions remaining quotas). Both stay
-  labelled experimental until verified across plans. 21 adapters in total: 2 tested and 19 experimental.
-- Claude Code and Gemini CLI sign-ins were removed at Store review because Anthropic and Google do not
-  permit third-party software to use those sign-ins; do not add them back. Anthropic remains available
-  through its API-key adapter.
-- Local CLI sign-in providers (Codex, Antigravity, GitHub Copilot) are
+  live test. Antigravity CLI has a publisher live check with the publisher's real local setup on
+  2026-12-28 (`agy`, Gemini weekly remaining bucket), recorded in VERIFICATION.md, and stays labelled
+  experimental until verified across plans. 20 adapters in total: 2 tested and 18 experimental.
+- Gemini CLI sign-in and Claude Code OAuth-token sign-in were removed at Store review because Google
+  and Anthropic do not permit third-party software to use those sign-ins; do not add them back.
+  Anthropic remains available through its API-key adapter, and Claude Pro/Max plan usage is exposed
+  only through Claude Code's own usage cache and read-only CLI command (no OAuth token read, no
+  private endpoint call). Never add an adapter that reads or refreshes CLI OAuth tokens or calls a
+  private endpoint with them.
+- Local CLI usage providers (Claude Code CLI, Antigravity CLI) are
   `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
-  flow validates by running one read-only fetch. The account step requires the `consent` checkbox
-  (`Setup.Consent.*`) before validating or reading anything, and the setup instructions start with a
-  `Why:` explanation of the legitimate purpose. They read only provider-owned credential/state files
-  (`~/.codex/auth.json`) or run the provider's read-only command (`agy --print /usage
+  flow validates by running one read-only usage fetch. The account step requires the `consent`
+  checkbox (`Setup.Consent.*`) before validating or reading anything, and the setup instructions start
+  with a `Why:` explanation of the legitimate purpose. They read only provider-owned usage cache
+  (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) or run the
+  provider's own read-only usage command (`claude -p /usage --no-session-persistence --output-format
+  json` with closed stdin, neutral working directory and a 60 s timeout; `agy --print /usage
   --print-timeout 20s --output-format json`, alternate `agy usage --json`, with
-  `AGY_CLI_DISABLE_AUTO_UPDATE=true`; `gh auth token --hostname github.com`) with a bounded timeout, no
-  shell, and a fixed argument list. They never write, rotate or refresh credential files on disk,
-  never copy CLI tokens into plugin configuration, never log file contents or process output
-  (including `gh auth token` stdout), and never read conversation logs/history. Environment overrides
-  `CODEX_HOME`, `AGY_BIN`, `GH_BIN` and `GH_TOKEN`/`GITHUB_TOKEN` are honoured.
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`) with a bounded timeout, no shell, and a fixed argument list.
+  They never read credential/OAuth files, never write, rotate or refresh credential files on disk,
+  never copy CLI tokens into plugin configuration, never log file contents or process output, and
+  never read conversation logs/history. Environment overrides `CLAUDE_CONFIG_DIR`, `CLAUDE_BIN` and
+  `AGY_BIN` are honoured; `CLAUDE_BIN`/`AGY_BIN` only accept existing executable paths while lookup
+  also checks PATH and standard install locations for the CLI.
 - There is no browser-session sign-in: Claude web and ChatGPT web adapters were removed, and no adapter
   or helper may ask for, parse or send a browser session cookie. Cursor uses only its official Admin
   API with a Team API key the user enters.
@@ -213,10 +222,9 @@ the current guidelines again.
   never justify removing the experimental label — only a recorded live result does.
 - Provider adapters never sum buckets, invent totals or convert currency. Antigravity reports quota
   buckets as supplied `remaining` percentages (fraction × 100) and never inverts them into used
-  percentages; Codex reports the supplied 5-hour, weekly and extra rate-limit windows;
-  GitHub Copilot shows the supplied remaining counts (or `percent_remaining` when no counts exist) for
-  pools with `has_quota` not false and skips unlimited pools, never converting `percent_remaining` into
-  a used percentage; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
+  percentages; Claude Code CLI reports the supplied 5-hour, weekly and per-model weekly percentages
+  from Claude Code's cache (refreshing by running the CLI's `/usage` command when stale), never
+  deriving its own percentages; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
   user enters (Basic auth) and follows the reported pages up to `MaxPages`; each team member's supplied
   `overallSpendCents` (normalized exactly from cents to USD) and `fastPremiumRequests` are separate
   metrics, never summed across members, with no invented percentage. OpenAI reads single supplied
@@ -228,7 +236,7 @@ the current guidelines again.
   bearer). xAI uses a team-scoped Management API key: validation resolves the team id, an
   organization-scoped key without a legacy team id is refused, and the inverted prepaid USD-cents
   ledger total is negated and divided by 100. Providers whose usage/cost data needs OAuth outside a CLI
-  sign-in (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line
+  usage cache/command (Gemini API via Cloud Monitoring, Azure OpenAI via Cost Management) or summing paginated line
   items (Together, Fireworks) have no API-key adapter; Gemini plan quota is covered by the Antigravity
   CLI adapter, and the generic connector covers any single endpoint field.
 - Groq reads only documented rate-limit response headers from `GET /openai/v1/models` (requests/day,
@@ -237,9 +245,9 @@ the current guidelines again.
   `apiKey` field for their Admin API keys; MiniMax M Plan uses an M Plan key; Anthropic accepts an
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
-  OpenAI, Anthropic, Mistral AI, Groq, Vercel AI Gateway and GitHub (`StatusFeedUrl`). Local CLI
-  adapters of a vendor inherit that vendor's verified feed (Codex uses the OpenAI feed; GitHub Copilot
-  uses the GitHub feed). Other providers stay Unknown
+  OpenAI, Anthropic, Mistral AI, Groq and Vercel AI Gateway (`StatusFeedUrl`). Local CLI adapters of a
+  vendor inherit that vendor's verified feed (Claude Code CLI uses the Anthropic feed). Other
+  providers stay Unknown
   unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write
@@ -252,7 +260,7 @@ the current guidelines again.
   (401 Authentication, 403 Entitlement, 404/410 EndpointChanged, 3xx EndpointChanged, 429 RateLimited
   with `Retry-After`, 408/5xx ProviderError transient, other 4xx Rejected).
 - Setup flow provider selection is two levels: the first step (`provider`, field `providerGroup`)
-  lists provider groups from `ProviderGroups.Build` (Claude, OpenAI / ChatGPT, Google Gemini, MiniMax,
+  lists provider groups from `ProviderGroups.Build` (Claude, OpenAI, Google Gemini, MiniMax,
   Z.AI / BigModel and single-method groups), and the `sign-in` step (field `provider`) lists the
   sign-in methods of the chosen group. Single-method groups skip the `sign-in` step. The stored
   `provider` value stays the adapter id so widgets, variables, history and existing connections keep
@@ -390,7 +398,7 @@ macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimar
 The tests need no network and no real provider account: HTTP is a stub handler and the provider
 fixtures are recorded response shapes. `ProviderContractHarnessTests` must keep passing for every
 descriptor. Do not claim a live provider check was done unless it was done with a real API key or a
-real local CLI sign-in held by the publisher, and record it in [VERIFICATION.md](VERIFICATION.md)
+real local CLI usage cache/command held by the publisher, and record it in [VERIFICATION.md](VERIFICATION.md)
 with the date and the observed result.
 
 ## Workflow

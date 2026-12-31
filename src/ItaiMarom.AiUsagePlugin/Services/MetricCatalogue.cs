@@ -66,19 +66,11 @@ internal static class MetricCatalogue
 					new KnownMetric("requests.month", LocalizedTexts.Resolve(Strings.Providers.Anthropic.RequestsThisMonth()), "requests", false)
 				];
 
-			case CodexProvider.ProviderId:
+			case ClaudeCliProvider.ProviderId:
 				return
 				[
-					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.Codex.FiveHour()), "%", false),
-					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.Codex.Weekly()), "%", false)
-				];
-
-			case GitHubCopilotProvider.ProviderId:
-				return
-				[
-					new KnownMetric("premium_interactions", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.PremiumRequestsRemaining()), "requests", false),
-					new KnownMetric("chat", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.ChatRequestsRemaining()), "requests", false),
-					new KnownMetric("completions", LocalizedTexts.Resolve(Strings.Providers.GitHubCopilot.CompletionsRemaining()), "requests", false)
+					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.ClaudeCli.FiveHour()), "%", false),
+					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.ClaudeCli.Weekly()), "%", false)
 				];
 
 			case AntigravityProvider.ProviderId:

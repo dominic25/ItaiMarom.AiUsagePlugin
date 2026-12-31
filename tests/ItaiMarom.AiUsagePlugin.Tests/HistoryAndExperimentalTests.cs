@@ -79,8 +79,8 @@ public sealed class HistoryStoreTests
 		var snapshot = new ConnectionSnapshot
 		{
 			ConnectionId = _connectionId,
-			ProviderId = "github-copilot",
-			ConnectionName = "Copilot",
+			ProviderId = "anthropic",
+			ConnectionName = "Anthropic Console",
 			Status = ConnectionStatus.Ok,
 			FetchedAt = t0,
 			AttemptedAt = t0,
@@ -108,8 +108,8 @@ public sealed class HistoryStoreTests
 		var snapshot = new ConnectionSnapshot
 		{
 			ConnectionId = _connectionId,
-			ProviderId = "github-copilot",
-			ConnectionName = "Copilot",
+			ProviderId = "anthropic",
+			ConnectionName = "Anthropic Console",
 			Status = ConnectionStatus.Ok,
 			FetchedAt = t0,
 			AttemptedAt = t0,

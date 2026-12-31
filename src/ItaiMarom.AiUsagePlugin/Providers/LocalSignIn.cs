@@ -71,8 +71,15 @@ internal static class LocalSignIn
 	}
 
 	/// <summary>Reads a small JSON credential/state file written by a provider's own CLI.</summary>
-	public static async Task<JsonDocument?> ReadJsonFileAsync(string path, CancellationToken cancellationToken)
+	public static Task<JsonDocument?> ReadJsonFileAsync(string path, CancellationToken cancellationToken)
 	{
+		return ReadJsonFileAsync(path, MaxCredentialFileBytes, cancellationToken);
+	}
+
+	/// <summary>Reads a bounded JSON state file written by a provider's own CLI.</summary>
+	public static async Task<JsonDocument?> ReadJsonFileAsync(string path, long maxBytes, CancellationToken cancellationToken)
+	{
+		var limit = Math.Clamp(maxBytes, 1L, 64L * 1024 * 1024);
 		try
 		{
 			await using var stream = new FileStream(
@@ -82,7 +89,7 @@ internal static class LocalSignIn
 				FileShare.ReadWrite | FileShare.Delete,
 				4096,
 				FileOptions.Asynchronous | FileOptions.SequentialScan);
-			if (!stream.CanSeek || stream.Length <= 0 || stream.Length > MaxCredentialFileBytes)
+			if (!stream.CanSeek || stream.Length <= 0 || stream.Length > limit)
 			{
 				return null;
 			}
@@ -92,7 +99,7 @@ internal static class LocalSignIn
 			int read;
 			while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
 			{
-				if (buffer.Length + read > MaxCredentialFileBytes)
+				if (buffer.Length + read > limit)
 				{
 					return null;
 				}
@@ -115,7 +122,9 @@ internal static class LocalSignIn
 		IReadOnlyList<string> arguments,
 		IReadOnlyDictionary<string, string>? environment,
 		TimeSpan timeout,
-		CancellationToken cancellationToken)
+		CancellationToken cancellationToken,
+		string? workingDirectory = null,
+		bool closeStandardInput = false)
 	{
 		var resolved = ResolveExecutable(fileName);
 		if (resolved is null)
@@ -131,9 +140,15 @@ internal static class LocalSignIn
 				FileName = resolved,
 				RedirectStandardOutput = true,
 				RedirectStandardError = true,
+				RedirectStandardInput = closeStandardInput,
 				UseShellExecute = false,
 				CreateNoWindow = true
 			};
+			if (!string.IsNullOrEmpty(workingDirectory))
+			{
+				startInfo.WorkingDirectory = workingDirectory;
+			}
+
 			foreach (var argument in arguments)
 			{
 				startInfo.ArgumentList.Add(argument);
@@ -151,6 +166,11 @@ internal static class LocalSignIn
 			if (process is null)
 			{
 				return new ProcessOutput(false, false, -1, string.Empty, string.Empty);
+			}
+
+			if (closeStandardInput)
+			{
+				process.StandardInput.Close();
 			}
 		}
 		catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)

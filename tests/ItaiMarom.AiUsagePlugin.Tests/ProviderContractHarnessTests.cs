@@ -18,16 +18,6 @@ namespace ItaiMarom.AiUsagePlugin.Tests;
 [TestFixture]
 public sealed class ProviderContractHarnessTests
 {
-	private const string WhamUsageJson = """
-		{
-		  "plan_type": "pro",
-		  "rate_limit": {
-		    "primary_window": { "used_percent": 4, "limit_window_seconds": 18000, "reset_at": 1893456000 },
-		    "secondary_window": { "used_percent": 12, "limit_window_seconds": 604800, "reset_at": 1893456000 }
-		  }
-		}
-		""";
-
 	private const string AntigravityJson = """
 		{
 		  "status": "SUCCESS",
@@ -37,18 +27,6 @@ public sealed class ProviderContractHarnessTests
 		      { "id": "gemini-weekly", "name": "Weekly limit", "window": "weekly", "remaining_fraction": 0.25 }
 		    ] }
 		  ] } }
-		}
-		""";
-
-	private const string CopilotJson = """
-		{
-		  "copilot_plan": "individual",
-		  "quota_reset_date_utc": "2030-01-01T00:00:00.000Z",
-		  "quota_snapshots": {
-		    "chat": { "percent_remaining": 100.0, "unlimited": false, "has_quota": true, "remaining": 200, "entitlement": 200 },
-		    "completions": { "percent_remaining": 100.0, "unlimited": false, "has_quota": true, "remaining": 2000, "entitlement": 2000 },
-		    "premium_interactions": { "percent_remaining": 0.0, "unlimited": false, "has_quota": false, "remaining": 0, "entitlement": 0 }
-		  }
 		}
 		""";
 
@@ -93,12 +71,13 @@ public sealed class ProviderContractHarnessTests
 	{
 		var root = Path.Combine(Path.GetTempPath(), "ai-usage-contract-harness", Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
+		var now = DateTimeOffset.UnixEpoch;
 		try
 		{
 			var registry = ProviderRegistry.CreateDefault(
 				new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}"))),
-				new ManualTimeProvider());
-			var scenarios = CreateScenarios(root);
+				new ManualTimeProvider(now));
+			var scenarios = CreateScenarios(root, now);
 			Assert.That(
 				scenarios.Select(scenario => scenario.ProviderId).ToList(),
 				Is.EquivalentTo(registry.Descriptors.Select(descriptor => descriptor.Id).ToList()),
@@ -109,7 +88,7 @@ public sealed class ProviderContractHarnessTests
 			{
 				try
 				{
-					await RunScenarioAsync(scenario);
+					await RunScenarioAsync(scenario, now);
 				}
 				catch (AssertionException exception)
 				{
@@ -131,7 +110,7 @@ public sealed class ProviderContractHarnessTests
 		}
 	}
 
-	private static async Task RunScenarioAsync(Scenario scenario)
+	private static async Task RunScenarioAsync(Scenario scenario, DateTimeOffset now)
 	{
 		var previousEnvironment = new Dictionary<string, string?>(StringComparer.Ordinal);
 		if (scenario.Environment is not null)
@@ -155,7 +134,7 @@ public sealed class ProviderContractHarnessTests
 			var entry = harness.Context.Config.AddEntry("Harness " + scenario.ProviderId);
 			var registry = ProviderRegistry.CreateDefault(
 				new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}"))),
-				new ManualTimeProvider());
+				new ManualTimeProvider(now));
 			var groupId = registry.GroupOf(scenario.ProviderId)?.Id ?? scenario.ProviderId;
 			harness.Context.Config.SeedString(entry, ConnectionKeys.ProviderGroup, groupId);
 			harness.Context.Config.SeedString(entry, ConnectionKeys.Provider, scenario.ProviderId);
@@ -210,11 +189,28 @@ public sealed class ProviderContractHarnessTests
 		}
 	}
 
-	private static List<Scenario> CreateScenarios(string root)
+	private static List<Scenario> CreateScenarios(string root, DateTimeOffset now)
 	{
-		var codexDir = Path.Combine(root, "codex");
-		Directory.CreateDirectory(codexDir);
-		File.WriteAllText(Path.Combine(codexDir, "auth.json"), """{ "tokens": { "access_token": "harness-codex", "account_id": "acct-harness" } }""");
+		var claudeDir = Path.Combine(root, "claude");
+		Directory.CreateDirectory(claudeDir);
+		var nowMs = now.ToUnixTimeMilliseconds();
+		var fiveHourReset = now.AddHours(3).ToString("O");
+		var weeklyReset = now.AddDays(4).ToString("O");
+		File.WriteAllText(Path.Combine(claudeDir, ".claude.json"), $$"""
+			{
+			  "cachedUsageUtilization": {
+			    "fetchedAtMs": {{nowMs}},
+			    "utilization": {
+			      "five_hour": { "utilization": 25, "resets_at": "{{fiveHourReset}}" },
+			      "seven_day": { "utilization": 50, "resets_at": "{{weeklyReset}}" },
+			      "limits": [
+			        { "kind": "session", "group": "session", "percent": 25, "resets_at": "{{fiveHourReset}}" },
+			        { "kind": "weekly_all", "group": "weekly", "percent": 50, "resets_at": "{{weeklyReset}}" }
+			      ]
+			    }
+			  }
+			}
+			""");
 
 		var agyDir = Path.Combine(root, "agy");
 		Directory.CreateDirectory(agyDir);
@@ -315,15 +311,20 @@ public sealed class ProviderContractHarnessTests
 				ExpectedMetrics: ["cost.month", "tokens.month", "requests.month"],
 				Verify: metrics => Check(metrics["cost.month"], value: 412.805m, unit: "USD", direction: MetricDirection.Used)),
 			new Scenario(
-				CodexProvider.ProviderId,
-				request => request.RequestUri!.Host == "chatgpt.com" ? Ok(WhamUsageJson) : NotFound(),
+				ClaudeCliProvider.ProviderId,
+				_ => NotFound(),
 				Secret: null,
-				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["CODEX_HOME"] = codexDir },
+				Environment: new Dictionary<string, string?>(StringComparer.Ordinal)
+				{
+					["CLAUDE_CONFIG_DIR"] = claudeDir,
+					["CLAUDE_BIN"] = Path.Combine(root, "no-claude", "claude.exe")
+				},
 				ExpectedMetrics: ["five_hour", "weekly"],
+				ExpectsHttp: false,
 				Verify: metrics =>
 				{
-					CheckPercent(metrics, "five_hour", 4m);
-					CheckPercent(metrics, "weekly", 12m);
+					CheckPercent(metrics, "five_hour", 25m);
+					CheckPercent(metrics, "weekly", 50m);
 				}),
 			new Scenario(
 				AntigravityProvider.ProviderId,
@@ -338,23 +339,6 @@ public sealed class ProviderContractHarnessTests
 					Check(metrics["gemini-weekly"], value: 25m, unit: "%", direction: MetricDirection.Remaining, windowLabel: "weekly");
 					Assert.That(metrics["gemini-5h"].PercentUsed, Is.Null);
 					Assert.That(metrics["gemini-weekly"].PercentUsed, Is.Null);
-				}),
-			new Scenario(
-				GitHubCopilotProvider.ProviderId,
-				request => request.RequestUri!.AbsolutePath == "/copilot_internal/user" ? Ok(CopilotJson) : NotFound(),
-				Secret: null,
-				Environment: new Dictionary<string, string?>(StringComparer.Ordinal)
-				{
-					["GH_TOKEN"] = "harness-gh-token",
-					["GH_BIN"] = Path.Combine(root, "no-gh", "gh.exe")
-				},
-				ExpectedMetrics: ["chat", "completions"],
-				Verify: metrics =>
-				{
-					Check(metrics["chat"], value: 200m, limit: 200m, unit: "requests", direction: MetricDirection.Remaining, limitReached: false);
-					Check(metrics["completions"], value: 2000m, limit: 2000m, unit: "requests", direction: MetricDirection.Remaining);
-					Assert.That(metrics.ContainsKey("premium_interactions"), Is.False, "a pool with has_quota=false is omitted");
-					Assert.That(metrics["chat"].PercentUsed, Is.Null);
 				}),
 			new Scenario(
 				CursorProvider.ProviderId,

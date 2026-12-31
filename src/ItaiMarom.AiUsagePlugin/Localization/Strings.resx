@@ -247,11 +247,26 @@
   <data name="Providers.Anthropic.SignIn" xml:space="preserve">
     <value>API key (Console Admin or analytics key)</value>
   </data>
+  <data name="Providers.ClaudeCli.SignIn" xml:space="preserve">
+    <value>Claude Code CLI usage (Claude Pro/Max, no API key)</value>
+  </data>
+  <data name="Providers.ClaudeCli.Name" xml:space="preserve">
+    <value>Claude Code CLI usage (experimental)</value>
+  </data>
+  <data name="Providers.ClaudeCli.Description" xml:space="preserve">
+    <value>Experimental: reads the usage snapshot Claude Code caches in its own config file (~/.claude.json or $CLAUDE_CONFIG_DIR/.claude.json, key cachedUsageUtilization) and runs Claude Code's own read-only /usage command when that snapshot is stale. Shows the supplied 5-hour, weekly and per-model weekly limits. No API key is stored; the plugin never reads or refreshes Claude credentials, never calls an Anthropic endpoint itself and never reads conversation logs. Requires Claude Code installed and signed in with a Claude Pro/Max plan.</value>
+  </data>
+  <data name="Providers.ClaudeCli.FiveHour" xml:space="preserve">
+    <value>5-hour limit</value>
+  </data>
+  <data name="Providers.ClaudeCli.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.ClaudeCli.WeeklyModelLimit" xml:space="preserve">
+    <value>{model} weekly limit</value>
+  </data>
   <data name="Providers.OpenAi.SignIn" xml:space="preserve">
     <value>API key (organization Admin API)</value>
-  </data>
-  <data name="Providers.Codex.SignIn" xml:space="preserve">
-    <value>Codex sign-in (ChatGPT Plus/Pro, no API key)</value>
   </data>
   <data name="Providers.Antigravity.SignIn" xml:space="preserve">
     <value>Antigravity CLI (agy) (no API key)</value>
@@ -267,27 +282,6 @@
   </data>
   <data name="Providers.Zhipu.SignIn" xml:space="preserve">
     <value>BigModel China (open.bigmodel.cn) API key</value>
-  </data>
-  <data name="Providers.Codex.Name" xml:space="preserve">
-    <value>Codex sign-in (experimental)</value>
-  </data>
-  <data name="Providers.Codex.Description" xml:space="preserve">
-    <value>Experimental: reads the sign-in that the Codex CLI already stores on this computer (read only) and calls the ChatGPT usage endpoint the Codex CLI uses. Shows the supplied 5-hour and weekly windows, any extra rate limits and the plan. No API key is needed; the plugin never writes credentials and never reads conversation logs. The endpoint is unofficial and may change without notice.</value>
-  </data>
-  <data name="Providers.Codex.FiveHour" xml:space="preserve">
-    <value>5-hour limit</value>
-  </data>
-  <data name="Providers.Codex.Weekly" xml:space="preserve">
-    <value>Weekly limit</value>
-  </data>
-  <data name="Providers.Codex.PrimaryWindow" xml:space="preserve">
-    <value>Primary window</value>
-  </data>
-  <data name="Providers.Codex.SecondaryWindow" xml:space="preserve">
-    <value>Secondary window</value>
-  </data>
-  <data name="Providers.Codex.ExtraLimit" xml:space="preserve">
-    <value>{name}: {window}</value>
   </data>
   <data name="Providers.Antigravity.Name" xml:space="preserve">
     <value>Antigravity CLI (experimental)</value>
@@ -309,24 +303,6 @@
   </data>
   <data name="Providers.Antigravity.ThirdPartyWeekly" xml:space="preserve">
     <value>Third-party weekly remaining</value>
-  </data>
-  <data name="Providers.GitHubCopilot.Name" xml:space="preserve">
-    <value>GitHub Copilot (experimental)</value>
-  </data>
-  <data name="Providers.GitHubCopilot.Description" xml:space="preserve">
-    <value>Experimental: reads the GitHub CLI (gh) sign-in on this computer (or GH_TOKEN / GITHUB_TOKEN when set) read only, keeps the token in memory only for the request and calls the GitHub Copilot user endpoint the Copilot clients use. Shows the plan and the supplied remaining premium request, chat and completion quotas. No API key is needed; the token is never stored, copied or logged. Requires GitHub CLI signed in with an account that has Copilot. The endpoint is unofficial and may change without notice.</value>
-  </data>
-  <data name="Providers.GitHubCopilot.PremiumRequestsRemaining" xml:space="preserve">
-    <value>Premium requests remaining</value>
-  </data>
-  <data name="Providers.GitHubCopilot.ChatRequestsRemaining" xml:space="preserve">
-    <value>Chat requests remaining</value>
-  </data>
-  <data name="Providers.GitHubCopilot.CompletionsRemaining" xml:space="preserve">
-    <value>Completions remaining</value>
-  </data>
-  <data name="Providers.GitHubCopilot.WindowMonthly" xml:space="preserve">
-    <value>Monthly quota</value>
   </data>
   <data name="Providers.Cursor.Name" xml:space="preserve">
     <value>Cursor (experimental)</value>
@@ -1187,31 +1163,31 @@
     <value>Enter a name for this connection.</value>
   </data>
   <data name="Setup.LocalSignIn.Failed" xml:space="preserve">
-    <value>Could not read usage with the local sign-in: {reason}</value>
+    <value>Could not read usage with the local CLI: {reason}</value>
   </data>
   <data name="Setup.LocalSignIn.Instructions" xml:space="preserve">
-    <value>Why: this provider shows plan usage only through the sign-in its own CLI already stores on this computer. No API key is stored. Sign in with the provider's CLI first. The plugin reads that existing sign-in read only to fetch your own usage from the provider's own endpoint; it keeps it in memory only, never writes or refreshes credential files on disk, never logs it and never reads conversation logs.</value>
+    <value>Why: this provider exposes plan usage only through the provider's own CLI already installed and signed in on this computer. No API key is stored. The plugin runs that CLI's read-only usage command or reads its own local usage cache to show your own usage; it never reads or copies OAuth tokens or credential files, never calls private provider endpoints with CLI credentials, never writes credential files, never logs command output and never reads conversation logs.</value>
   </data>
   <data name="Setup.Consent.Label" xml:space="preserve">
-    <value>I agree to use my existing sign-in for read-only usage</value>
+    <value>I agree to read usage from the provider's own CLI cache or command</value>
   </data>
   <data name="Setup.Consent.Description" xml:space="preserve">
-    <value>Required. The plugin uses the sign-in this provider's CLI already has on this computer only to read your own usage from the provider's own endpoint. It never sends it anywhere else, never writes or logs it and never changes your provider account.</value>
+    <value>Required. The plugin reads only the provider CLI's own usage cache or runs its read-only usage command on this computer to show your own usage. It never reads OAuth tokens or credential files, never calls private endpoints with CLI credentials, never writes credential files, never logs command output and never changes your provider account.</value>
   </data>
   <data name="Setup.Consent.Required" xml:space="preserve">
-    <value>Confirm that the plugin may use your existing sign-in to read your usage.</value>
+    <value>Confirm that the plugin may read usage from your CLI's own cache or command.</value>
   </data>
   <data name="ProviderGroups.Claude.Name" xml:space="preserve">
     <value>Claude (Anthropic)</value>
   </data>
   <data name="ProviderGroups.Claude.Description" xml:space="preserve">
-    <value>Anthropic Console API organization usage with an API key.</value>
+    <value>Anthropic Console API organization usage with an API key, or Claude Pro/Max usage through the Claude Code CLI cache.</value>
   </data>
   <data name="ProviderGroups.OpenAi.Name" xml:space="preserve">
-    <value>OpenAI / ChatGPT</value>
+    <value>OpenAI</value>
   </data>
   <data name="ProviderGroups.OpenAi.Description" xml:space="preserve">
-    <value>OpenAI organization API usage with an Admin API key, or ChatGPT Plus/Pro usage without a key (Codex sign-in).</value>
+    <value>OpenAI organization API usage with an Admin API key.</value>
   </data>
   <data name="ProviderGroups.GoogleGemini.Name" xml:space="preserve">
     <value>Google Gemini</value>
@@ -1232,10 +1208,10 @@
     <value>Z.AI international (api.z.ai) or BigModel China (open.bigmodel.cn) coding-plan quota, each with its own API key.</value>
   </data>
   <data name="Setup.Provider.Description" xml:space="preserve">
-    <value>Choose the provider first; on the next step choose how to sign in (API key or local CLI sign-in). OpenCode Go is live-tested and the generic HTTP/JSON connector is tested against a local mock server. Every other provider and sign-in method is marked experimental and built from provider documentation, provider CLI output or observed requests.</value>
+    <value>Choose the provider first; on the next step choose how to read usage (API key or local CLI usage cache/command). OpenCode Go is live-tested and the generic HTTP/JSON connector is tested against a local mock server. Every other provider and method is marked experimental and built from provider documentation, provider CLI output or observed requests.</value>
   </data>
   <data name="Setup.SignIn.Description" xml:space="preserve">
-    <value>How should {provider} read your usage? Pick a sign-in method; experimental methods are built from provider documentation or observed requests and not yet live-verified.</value>
+    <value>How should {provider} read your usage? Pick a method; experimental methods are built from provider documentation or observed requests and not yet live-verified.</value>
   </data>
   <data name="Setup.SignIn.ExperimentalSuffix" xml:space="preserve">
     <value>(experimental)</value>

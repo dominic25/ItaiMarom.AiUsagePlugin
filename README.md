@@ -65,12 +65,13 @@ the picker:
   is never turned into a used percentage), which the adapter documents. Provider buckets are never
   summed into a total that the provider did not return.
 - Plan allowances are never inferred from tier names or prices, tokens are never counted locally,
-  conversation logs are never read and browser cookie databases are never accessed. Local CLI
-  credentials are read only when you add a local CLI sign-in connection and confirm the consent
-  checkbox, only for that fetch, and only to call the provider's own read-only usage endpoint; they
-  are never written, logged, refreshed to disk or sent anywhere else. Browser session cookies are
-  never requested or read. See
-  [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose) for the legitimate purpose
+  conversation logs are never read and browser cookie databases are never accessed. Local CLI usage
+  adapters run only when you add a local CLI connection and confirm the consent checkbox: they read
+  the provider CLI's own usage cache or run the CLI's own read-only usage command, and never read,
+  copy or refresh OAuth tokens, never write credential files and never log command output. Browser
+  session cookies are never requested or read. See
+  [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legitimate-purpose) for the legitimate
+  purpose
   under Macro Deck Creator Guidelines §8. No billable inference request is ever made to obtain
   rate-limit data.
 - Provider units, currency, window, scope and direction (`used` vs `remaining`) are preserved as
@@ -110,6 +111,7 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 | **Generic HTTP/JSON** | Any provider's own endpoint or dashboard request | Configurable read-only request with a JSON mapping, tested against a local mock HTTP server. |
 | **OpenAI** | `GET https://api.openai.com/v1/organization/costs`, `GET /v1/organization/usage/completions` | **Experimental.** Requires an organization Admin API key. Today's and yesterday's supplied daily cost buckets, plus today's input/output tokens and requests; daily buckets are never summed into a monthly total. Built from published API docs; not yet live-verified. |
 | **Anthropic** | `GET https://api.anthropic.com/v1/organizations/analytics/cost`, `GET /v1/organizations/analytics/usage` | **Experimental.** Requires an Admin API key or a key with the `read:analytics` scope for a Claude Console or Enterprise organization. Month-to-date cost, tokens and requests from the provider's aggregate row (cost normalized from cents to USD). Built from published API docs; not yet live-verified. |
+| **Claude Code CLI usage** | Claude Code's own usage cache (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) and `claude -p /usage --no-session-persistence --output-format json` | **Experimental, no API key.** Requires Claude Code installed and signed in with a Claude Pro/Max plan. Shows the supplied 5-hour, weekly and per-model weekly limit percentages from Claude Code's own cache, refreshing it through Claude Code's read-only `/usage` command when the cache is stale (older than 5 minutes). It never reads or refreshes Claude OAuth credentials, never calls an Anthropic endpoint itself, never logs command output and never reads conversation logs. Built from the Claude Code cache/CLI pattern used by Store plugins; not yet live-verified. |
 | **Mistral AI** | `GET https://api.mistral.ai/v1/billing/budget` | **Experimental.** Requires a Mistral API key that can see organization inference usage. Provider-supplied monthly API and Vibe budget used percentages and reset times. Built from published API docs; not yet live-verified. |
 | **xAI** | `GET https://management-api.x.ai/auth/management-keys/validation`, `GET /v1/billing/teams/{team_id}/prepaid/balance` | **Experimental.** Requires a team-scoped xAI Management API key (not an inference key). Prepaid credit balance in USD, normalized from the inverted USD-cents ledger. Built from published API docs; not yet live-verified. |
 | **Moonshot Kimi** | `GET https://api.moonshot.ai/v1/users/me/balance` | **Experimental.** Available, voucher and cash balances in USD. Built from published API docs; not yet live-verified by the publisher. |
@@ -123,15 +125,13 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 | **Groq** | `GET https://api.groq.com/openai/v1/models` (response headers and model list) | **Experimental.** Requests-per-day and tokens-per-minute remaining/limit from Groq's documented rate-limit headers; API keys expose no spend or balance. Built from published API docs; not yet live-verified. |
 | **Z.AI** | `GET https://api.z.ai/api/monitor/usage/quota/limit` | **Experimental.** Coding-plan 5-hour and weekly quota percentages and tool-call quota, using the endpoint Z.AI's own coding-plan usage tools call. Built from Z.AI coding-plan usage documentation; not yet live-verified. |
 | **Z.AI BigModel China** | `GET https://open.bigmodel.cn/api/monitor/usage/quota/limit` | **Experimental.** Same coding-plan quota fields on the China region host, using a BigModel API key. Built from published documentation; not yet live-verified. |
-| **Codex sign-in** | `GET https://chatgpt.com/backend-api/wham/usage` (token from `~/.codex/auth.json`) | **Experimental, no API key.** Reads the Codex CLI's stored sign-in (read only) and shows the supplied 5-hour and weekly windows, extra rate limits and plan. Credentials are never refreshed, written, logged or copied; conversation logs are never read. Built from the endpoint the Codex CLI uses; not yet live-verified. |
-| **GitHub Copilot** | `GET https://api.github.com/copilot_internal/user` (token from `gh auth token`, or `GH_TOKEN` / `GITHUB_TOKEN` when set) | **Experimental, no AI API key.** Reads the GitHub CLI (`gh`) sign-in on this computer (read only; token kept in memory only for the request, never stored, copied or logged) and shows the plan plus the supplied remaining premium request, chat and completion quotas. Pools the plan does not include (`has_quota: false`) are omitted rather than shown as zero. Requires GitHub CLI signed in with an account that has Copilot. Live-checked by the publisher on 2026-12-28 with `gh` CLI: plan `individual`, chat 200/200 and completions 2000/2000 remaining. Still labelled experimental until verified across plans. |
 | **Cursor** | `POST https://api.cursor.com/teams/spend` (Team API key, Basic auth) | **Experimental.** Reads the official Cursor Admin API team spending report for the current billing cycle. Shows each team member's supplied total spend in USD (normalized exactly from cents) and usage-based premium requests. Requires a Cursor Team API key with usage read access; built from the published Cursor Admin API; not yet live-verified. |
 
-Setup is organized in two choices: first pick the **provider** (for example Claude (Anthropic),
-OpenAI / ChatGPT, Google Gemini, GitHub Copilot, Cursor, MiniMax, Z.AI / BigModel or a single-method
-provider such as OpenCode Go), then pick **how to sign in** to that provider (API key or local CLI
-sign-in). Single-method providers go straight to their sign-in form. The provider list and sign-in
-choices are grouped from the adapters below; experimental methods are marked experimental.
+Setup is organized in two choices: first pick the **provider** (for example Claude (Anthropic), OpenAI,
+Google Gemini, Cursor, MiniMax, Z.AI / BigModel or a single-method provider such as OpenCode Go), then
+pick **how to use** that provider (API key or local CLI usage cache/command). Single-method
+providers go straight to their method form. The provider list and method choices are grouped from
+the adapters below; experimental methods are marked experimental.
 
 Experimental providers are labelled "(experimental)" in the picker, descriptor and README. They are
 provided as best-effort adapters from published documentation; anything they cannot read is reported as
@@ -152,7 +152,7 @@ integration issues for experimental connections carry the same report link:
 How to write a useful GitHub issue:
 
 1. Keep the template title and fill in the **provider and sign-in method** (for example
-   "Mistral AI · API key" or "Codex sign-in") and the **result**: works, does not work, or
+   "Mistral AI · API key" or "Claude Code CLI usage") and the **result**: works, does not work, or
    partially works.
 2. Add your **plan and region** and the **Macro Deck version**, then the **AI Usage Hub version**
    shown in Macro Deck's plugin or integration details.
@@ -177,9 +177,11 @@ How to write a useful GitHub issue:
 **Providers that cannot be read honestly with this integration model are not built in.** A Google
 Gemini API key has no public aggregate usage or billing endpoint (Cloud Monitoring needs an OAuth
 service account), so Gemini plan quota is covered by the **Antigravity CLI** instead of an API-key
-adapter; the AI Studio web dashboard has no stable public endpoint. Claude Code and Gemini CLI
-sign-ins were removed because their providers do not permit third-party software to use those
-sign-ins; Anthropic usage remains available with an Anthropic API key. Azure OpenAI usage and cost live in Azure Cost Management with
+adapter; the AI Studio web dashboard has no stable public endpoint. Gemini CLI sign-in and Claude
+Code OAuth-token sign-in were removed because their providers do not permit third-party software to
+use those sign-ins. Claude Pro/Max plan usage remains available only through Claude Code's own usage
+cache and read-only `/usage` command (the plugin never reads OAuth tokens or calls an Anthropic
+endpoint itself), and Anthropic API usage remains available with an Anthropic API key. Azure OpenAI usage and cost live in Azure Cost Management with
 OAuth credentials; Together and Fireworks return paginated line items or daily buckets that would need
 summing. This plugin never sums provider buckets into a total it was not given, so those are left to the
 generic connector when a single endpoint field is available; they are not faked by estimation. OpenAI
@@ -286,38 +288,40 @@ not supported and no browser session cookie is requested.
    step with the reason and keeps your draft; a temporary failure lets you save anyway so the
    connection can retry.
 
-### No-API-key providers: local CLI sign-in
+### No-API-key providers: local CLI usage
 
-These providers avoid API keys entirely. All three are **experimental** and labelled so in the picker
+These providers avoid API keys entirely. Both are **experimental** and labelled so in the picker
 and descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox
 on its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
-explained in [PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
+explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legitimate-purpose).
 
-**Local CLI sign-in** (Codex, Antigravity, GitHub Copilot):
+**Local CLI usage** (Claude Code CLI usage, Antigravity CLI):
 
-1. Install and sign in with the provider's own CLI on this computer (Codex CLI, the Antigravity CLI
-   `agy`, or GitHub CLI `gh auth login` for Copilot). Sign in with your normal plan; API-key logins
-   carry no plan limits.
-2. In the AI Usage Hub integration setup choose the matching sign-in provider and a connection name.
-   No secret field is shown; tick the consent checkbox and the setup flow validates by reading usage
+1. Install and sign in with the provider's own CLI on this computer (Claude Code `claude`, or the
+   Antigravity CLI `agy`). Sign in with your normal plan; API-key logins carry no plan limits.
+2. In the AI Usage Hub integration setup choose the matching provider and a connection name. No
+   secret field is shown; tick the consent checkbox and the setup flow validates by reading usage
    once.
-3. Each poll reads only what is needed from the CLI's own state, read only:
-   - **Codex:** `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`), then
-     `GET https://chatgpt.com/backend-api/wham/usage`. The account id comes from the file or the
-     token's own claims.
+3. Each poll uses only the CLI's own usage cache or read-only usage command:
+   - **Claude Code CLI usage:** reads only `cachedUsageUtilization` from `~/.claude.json` (or
+     `$CLAUDE_CONFIG_DIR/.claude.json` when set). When that snapshot is fresh (5 minutes) it is used
+     as-is; when stale, the plugin runs Claude Code's own `claude -p /usage
+     --no-session-persistence --output-format json` (closed stdin, neutral temp working directory,
+     60 s timeout) to refresh the cache and re-reads it. Lookup order for `claude`: `%CLAUDE_BIN%` /
+     `CLAUDE_BIN` (an existing executable), then `claude`/`claude.exe`/`claude.cmd` on `PATH`,
+     `~/.local/bin`, `~/.claude/local`, standard Windows app/npm/Claude install folders, the Claude
+     desktop app and VS Code/Cursor/Windsurf extension folders. The plugin never reads or refreshes
+     Claude OAuth credentials, never calls an Anthropic endpoint itself, never logs CLI output and
+     never reads conversation logs.
    - **Antigravity CLI:** runs the user's `agy` executable with `--print /usage --print-timeout 20s
      --output-format json` (or `usage --json` on builds that support it) with auto-update disabled
      (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
      `PATH` (with `agy.cmd` as a Windows shim fallback), then `~/.gemini/bin/agy(.exe)`. The plugin
      never reads or writes Antigravity credentials; the CLI performs its own authenticated request.
-   - **GitHub Copilot:** runs `gh auth token --hostname github.com` (or uses `GH_TOKEN` /
-     `GITHUB_TOKEN` from the environment when set), keeps the token in memory only for the request and
-     calls `GET https://api.github.com/copilot_internal/user`. Lookup order for `gh`: `%GH_BIN%` (or
-     `GH_BIN`), then `gh` on `PATH`, then the standard GitHub CLI install folders. The token is never
-     stored by the plugin, never logged and never copied into configuration.
-4. The plugin never writes credential files, never copies CLI tokens into its own configuration, never
-   logs them and never reads conversation logs or other CLI history files. Remote endpoints are only
-   read when a local sign-in connection exists and the user confirmed the consent checkbox.
+4. The plugin never reads OAuth tokens or credential files, never writes or refreshes them, never
+   copies CLI output into its own configuration, never logs command output and never reads
+   conversation logs or other CLI history files. Local files and CLIs are used only when a local CLI
+   connection exists and the user confirmed the consent checkbox.
 
 For any other endpoint you configure yourself that exposes usage through a single HTTP request, the
 **Generic HTTP/JSON** connector calls it with API-key style auth you enter yourself (bearer token, header
@@ -337,6 +341,15 @@ flags are ignored. Browser session cookies are never requested or read.
   `anthropic-beta` headers. With no grouping and no time buckets, each endpoint returns one aggregate
   row for month-to-date: cost (reported in cents; normalized exactly to USD by dividing by 100),
   total tokens and requests. Multiple aggregate rows are refused rather than added.
+- **Claude Code CLI usage (experimental, no API key):** reads `cachedUsageUtilization` from Claude
+  Code's own config file (`~/.claude.json`, or `$CLAUDE_CONFIG_DIR/.claude.json`) and maps the supplied
+  `limits` entries (session, weekly all, weekly scoped per-model) plus the legacy `five_hour` and
+  `seven_day` windows to 5-hour, weekly and per-model weekly used percentages and reset times. When the
+  cached snapshot is older than 5 minutes it runs `claude -p /usage --no-session-persistence
+  --output-format json` to let Claude Code refresh its own cache, then re-reads the cache and requires
+  the cache to have been updated. It never reads Claude credential files or OAuth tokens, never calls
+  an Anthropic endpoint itself, never logs CLI output, never reads conversation logs and does not save
+  a session (`--no-session-persistence`).
 - **Mistral AI (experimental):** reads `GET https://api.mistral.ai/v1/billing/budget` with the API key
   in `x-api-key` (and bearer) and maps the supplied monthly `api_budget` and `vibe_budget`
   `usage_percentage` values, reset times and limits. A zero or missing budget is omitted; nothing is
@@ -495,8 +508,7 @@ For a connection named "My Go" the names follow:
 
 - `ai_usage_my_go_rolling` - numeric value in provider units (percent for percent-only meters), with the
   `%` unit and percentage semantic kind when the provider reports a percentage. For remaining-percent
-  metrics (Antigravity, Copilot percent fallback) the number is the supplied remaining percent, never
-  a used percent.
+  metrics (Antigravity) the number is the supplied remaining percent, never a used percent.
 - `ai_usage_my_go_rolling_text` - the formatted value text, for example `30% used`.
 - `ai_usage_my_go_rolling_reset` - time until the provider-supplied reset time, for example `2h 15m`
   (refreshed every minute while connected; unavailable when the provider gave no reset time).
@@ -549,22 +561,23 @@ problem. A transient failure on data that was previously fetched is a warning-le
 
 See [PRIVACY.md](PRIVACY.md). In short: the plugin talks only to the provider endpoints you configure,
 has no backend and no telemetry, keeps API keys only in Macro Deck's encrypted config secret fields,
-reads local CLI sign-in files read-only without copying or rewriting them, never requests or reads
-browser session cookies, never logs secrets or response bodies, never follows redirects, caps response
-size and time, and persists only extracted values and bounded history through Macro Deck's integration
-storage. Local CLI sign-ins are opt-in, confirmed on the setup step, used only for the provider's own
-read-only usage endpoint, and explained with their legitimate purpose under Creator Guidelines §8 in
-[PRIVACY.md](PRIVACY.md#why-existing-sign-ins-are-used-legitimate-purpose).
+reads only the provider CLI's own usage cache (read-only, never credential/OAuth files) or runs the
+provider's own read-only usage command, never requests or reads browser session cookies, never logs
+secrets or response bodies, never follows redirects, caps response size and time, and persists only
+extracted values and bounded history through Macro Deck's integration storage. Local CLI usage
+connections are opt-in, confirmed on the setup step, and explained with their legitimate purpose under Creator Guidelines §8 in
+[PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legitimate-purpose).
 
 ## Requirements
 
 - Macro Deck 3 (3.0.0 or newer).
 - .NET 10 runtime (supplied by Macro Deck).
 - No browser extension is needed. API-key and generic connections need no separate software. The
-  experimental local sign-in providers additionally require the matching CLI (Codex CLI, Antigravity
-  CLI or GitHub CLI `gh`) installed and signed in on the same computer; the Antigravity and Copilot
-  providers run that CLI's read-only token/usage command. Cursor needs a Team API key with usage read
-  access created in the Cursor dashboard.
+  experimental local CLI usage providers additionally require the matching CLI (Claude Code or the
+  Antigravity CLI `agy`) installed and signed in on the same computer; Claude Code CLI usage reads
+  Claude Code's own usage cache and refreshes it through `claude -p /usage`, while Antigravity runs
+  `agy`'s read-only usage command. Cursor needs a Team API key with usage read access created in the
+  Cursor dashboard.
 
 ## Verification before publishing
 

@@ -28,7 +28,6 @@ live-verified without a real result.
 | OpenCode Go | publisher live-tested | Usage + models returned real values on the publisher's account (reference adapter). |
 | Generic HTTP/JSON | automated | Exercised against the test suite's local stub server; no real third-party account needed because the user supplies the endpoint. |
 | Antigravity CLI (`antigravity`) | 2026-12-28 | `agy --print /usage --print-timeout 20s --output-format json` returned `gemini-weekly` = 100 % remaining (reset 2027-04-01) on Windows. `usage --json` was rejected by the installed build. |
-| GitHub Copilot (`github-copilot`) | 2026-12-28 | `gh auth token` + `GET https://api.github.com/copilot_internal/user` returned plan `individual`, `chat` 200/200 and `completions` 2000/2000 remaining (`premium_interactions` omitted because `has_quota: false` under token-based billing). |
 
 ## Provider matrix
 
@@ -38,9 +37,8 @@ live-verified without a real result.
 | Generic HTTP/JSON (`generic`) | User-configured (none/bearer/header/query/basic/custom; no cookies) | User URL | User request + mapping | `GenericConnectorTests`, `ConfigFlowTests`, harness | **Tested against stub server** |
 | OpenAI (`openai`) | Organization Admin API key | `GET /v1/organization/costs`, `/v1/organization/usage/completions` | OpenAI API docs | `AdditionalProviderTests`, harness | Not live-verified |
 | Anthropic (`anthropic`) | Admin or `read:analytics` key | `GET /v1/organizations/analytics/cost`, `/analytics/usage` | Anthropic API docs (beta) | `AdditionalProviderTests`, harness | Not live-verified |
-| Codex sign-in (`codex`) | Local `~/.codex/auth.json` token | `GET https://chatgpt.com/backend-api/wham/usage` | Codex CLI usage endpoint | `LocalSignInProviderTests`, harness | Not live-verified (no auth file) |
+| Claude Code CLI usage (`claude-code-cli`) | Local Claude Code usage cache (`cachedUsageUtilization`) + `claude -p /usage --no-session-persistence --output-format json` refresh | Claude Code's own usage cache/command (no OAuth token read, no Anthropic call by the plugin) | Claude Code cache/CLI pattern used by Store plugins; no token files read | `LocalSignInProviderTests`, harness | Not live-verified |
 | Antigravity CLI (`antigravity`) | Local `agy` CLI sign-in | `agy --print /usage --print-timeout 20s --output-format json` (fallback `agy usage --json`) | Provider CLI output (observed) | `LocalSignInProviderTests`, harness | **Live-checked** (one bucket, free/individual plan) |
-| GitHub Copilot (`github-copilot`) | Local `gh auth token` or `GH_TOKEN`/`GITHUB_TOKEN` | `GET https://api.github.com/copilot_internal/user` | Copilot client endpoint (observed) | `SubscriptionProviderTests`, harness | **Live-checked** (`individual` plan, token-based billing) |
 | Cursor (`cursor`) | Team API key (Basic auth) | `POST https://api.cursor.com/teams/spend` | Cursor Admin API docs | `CursorProviderTests`, harness | Not live-verified |
 | Mistral AI (`mistral`) | API key | `GET https://api.mistral.ai/v1/billing/budget` | Mistral billing docs | `AdditionalProviderTests`, harness | Not live-verified |
 | xAI (`xai`) | Team-scoped Management API key | `GET https://management-api.x.ai/auth/management-keys/validation`, `/v1/billing/teams/{team}/prepaid/balance` | xAI Management API docs | `AdditionalProviderTests`, harness | Not live-verified |
@@ -75,9 +73,9 @@ live-verified without a real result.
    metric ids that returned (never tokens, cookies or account identifiers). Only then can an adapter be
    described as live-verified.
 6. **Local live probe:** the setup flow validates every connection with one read-only call before
-   saving. For local CLI methods, sign in with the provider CLI first (`codex login`, `agy login`,
-   `gh auth login`), confirm the consent checkbox and add the connection; API-key adapters are
-   validated with one read-only request. No adapter asks for a browser session cookie.
+   saving. For local CLI usage methods, sign in with the provider CLI first (Claude Code or `agy login`),
+   confirm the consent checkbox and add the connection; API-key adapters are validated with one
+   read-only request. No adapter reads OAuth tokens or asks for a browser session cookie.
 
 ## Release checklist
 
