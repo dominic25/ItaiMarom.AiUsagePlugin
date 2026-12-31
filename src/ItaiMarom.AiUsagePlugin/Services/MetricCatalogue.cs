@@ -73,6 +73,13 @@ internal static class MetricCatalogue
 					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.ClaudeCli.Weekly()), "%", false)
 				];
 
+			case CodexCliProvider.ProviderId:
+				return
+				[
+					new KnownMetric("five_hour", LocalizedTexts.Resolve(Strings.Providers.CodexCli.FiveHour()), "%", false),
+					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.CodexCli.Weekly()), "%", false)
+				];
+
 			case AntigravityProvider.ProviderId:
 				// Only the bucket id confirmed by the publisher's live agy check is declared statically;
 				// other buckets (5-hour, third-party pools) are discovered from the live snapshot and

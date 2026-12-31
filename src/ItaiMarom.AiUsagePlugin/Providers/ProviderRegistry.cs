@@ -51,6 +51,7 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(OpenCodeGo(), new OpenCodeGoProvider(httpClientFactory, time)),
 			new ProviderEntry(Generic(), new GenericJsonProvider(httpClientFactory, time)),
 			new ProviderEntry(OpenAi(), new OpenAiProvider(httpClientFactory, time)),
+			new ProviderEntry(CodexCli(), new CodexCliProvider(time)),
 			new ProviderEntry(Anthropic(), new AnthropicProvider(httpClientFactory, time)),
 			new ProviderEntry(ClaudeCli(), new ClaudeCliProvider(time)),
 			new ProviderEntry(Antigravity(), new AntigravityProvider()),
@@ -154,6 +155,25 @@ internal sealed class ProviderRegistry
 			ConsoleUrl = "https://platform.openai.com/",
 			UsageDashboardUrl = "https://platform.openai.com/usage",
 			ApiKeysUrl = "https://platform.openai.com/settings/organization/admin-keys",
+			StatusPageUrl = "https://status.openai.com/",
+			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
+		};
+	}
+
+	internal static ProviderDescriptor CodexCli()
+	{
+		return new ProviderDescriptor
+		{
+			Id = CodexCliProvider.ProviderId,
+			DisplayName = Strings.Providers.CodexCli.Name(),
+			Description = Strings.Providers.CodexCli.Description(),
+			SignInLabel = Strings.Providers.CodexCli.SignIn(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://chatgpt.com/",
+			UsageDashboardUrl = "https://chatgpt.com/codex/settings/usage",
 			StatusPageUrl = "https://status.openai.com/",
 			StatusFeedUrl = "https://status.openai.com/api/v2/status.json"
 		};

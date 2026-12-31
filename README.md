@@ -110,6 +110,7 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 | **OpenCode Go** | `GET /inference/go/v1/usage`, `GET /inference/go/v1/models` | Reference adapter, live-tested by the publisher against an OpenCode Go account. |
 | **Generic HTTP/JSON** | Any provider's own endpoint or dashboard request | Configurable read-only request with a JSON mapping, tested against a local mock HTTP server. |
 | **OpenAI** | `GET https://api.openai.com/v1/organization/costs`, `GET /v1/organization/usage/completions` | **Experimental.** Requires an organization Admin API key. Today's and yesterday's supplied daily cost buckets, plus today's input/output tokens and requests; daily buckets are never summed into a monthly total. Built from published API docs; not yet live-verified. |
+| **Codex CLI usage** | Local `codex app-server` JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`) | **Experimental, no API key.** Requires Codex CLI installed and signed in with a ChatGPT Plus, Pro or Business plan. Shows the supplied 5-hour, weekly, per-model and other rate-limit windows and the plan. The Codex CLI owns its sign-in; the plugin never reads `~/.codex/auth.json` or OAuth tokens, never calls a ChatGPT endpoint itself, never logs CLI output and never reads conversation logs. Built from the documented Codex app-server protocol; not yet live-verified. |
 | **Anthropic** | `GET https://api.anthropic.com/v1/organizations/analytics/cost`, `GET /v1/organizations/analytics/usage` | **Experimental.** Requires an Admin API key or a key with the `read:analytics` scope for a Claude Console or Enterprise organization. Month-to-date cost, tokens and requests from the provider's aggregate row (cost normalized from cents to USD). Built from published API docs; not yet live-verified. |
 | **Claude Code CLI usage** | Claude Code's own usage cache (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) and `claude -p /usage --no-session-persistence --output-format json` | **Experimental, no API key.** Requires Claude Code installed and signed in with a Claude Pro/Max plan. Shows the supplied 5-hour, weekly and per-model weekly limit percentages from Claude Code's own cache, refreshing it through Claude Code's read-only `/usage` command when the cache is stale (older than 5 minutes). It never reads or refreshes Claude OAuth credentials, never calls an Anthropic endpoint itself, never logs command output and never reads conversation logs. Built from the Claude Code cache/CLI pattern used by Store plugins; not yet live-verified. |
 | **Mistral AI** | `GET https://api.mistral.ai/v1/billing/budget` | **Experimental.** Requires a Mistral API key that can see organization inference usage. Provider-supplied monthly API and Vibe budget used percentages and reset times. Built from published API docs; not yet live-verified. |
@@ -290,15 +291,16 @@ not supported and no browser session cookie is requested.
 
 ### No-API-key providers: local CLI usage
 
-These providers avoid API keys entirely. Both are **experimental** and labelled so in the picker
+These providers avoid API keys entirely. All three are **experimental** and labelled so in the picker
 and descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox
 on its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
 explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legitimate-purpose).
 
-**Local CLI usage** (Claude Code CLI usage, Antigravity CLI):
+**Local CLI usage** (Claude Code CLI usage, Codex CLI usage, Antigravity CLI):
 
-1. Install and sign in with the provider's own CLI on this computer (Claude Code `claude`, or the
-   Antigravity CLI `agy`). Sign in with your normal plan; API-key logins carry no plan limits.
+1. Install and sign in with the provider's own CLI on this computer (Claude Code `claude`, Codex CLI
+   `codex`, or the Antigravity CLI `agy`). Sign in with your normal plan; API-key logins carry no
+   plan limits.
 2. In the AI Usage Hub integration setup choose the matching provider and a connection name. No
    secret field is shown; tick the consent checkbox and the setup flow validates by reading usage
    once.
@@ -313,6 +315,15 @@ explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legit
      desktop app and VS Code/Cursor/Windsurf extension folders. The plugin never reads or refreshes
      Claude OAuth credentials, never calls an Anthropic endpoint itself, never logs CLI output and
      never reads conversation logs.
+   - **Codex CLI usage:** starts `codex app-server` (stdio JSONL, neutral temp working directory,
+     30 s timeout) and sends the documented read-only handshake `initialize`, `initialized` and
+     `account/rateLimits/read`. It maps the supplied primary, secondary and per-limit windows to
+     5-hour, weekly and extra rate-limit percentages with reset times and plan, then closes the
+     process. Lookup order for `codex`: `%CODEX_BIN%` / `CODEX_BIN` (an existing executable), then
+     `CODEX_INSTALL_DIR`, `codex`/`codex.exe`/`codex.cmd` on `PATH`, `~/.local/bin`, `~/.codex/bin`,
+     `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin` on Windows, or Homebrew paths on
+     macOS/Linux. The plugin never reads `~/.codex/auth.json` or OAuth tokens, never calls a ChatGPT
+     endpoint itself, never logs app-server output and never reads conversation logs.
    - **Antigravity CLI:** runs the user's `agy` executable with `--print /usage --print-timeout 20s
      --output-format json` (or `usage --json` on builds that support it) with auto-update disabled
      (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
@@ -341,6 +352,14 @@ flags are ignored. Browser session cookies are never requested or read.
   `anthropic-beta` headers. With no grouping and no time buckets, each endpoint returns one aggregate
   row for month-to-date: cost (reported in cents; normalized exactly to USD by dividing by 100),
   total tokens and requests. Multiple aggregate rows are refused rather than added.
+- **Codex CLI usage (experimental, no API key):** asks the Codex CLI's own app-server over stdio
+  JSON-RPC for the ChatGPT plan rate limits (`account/rateLimits/read`). It maps the primary and
+  secondary windows (`usedPercent`, `windowDurationMins`, `resetsAt`) plus any per-limit buckets in
+  `rateLimitsByLimitId` to supplied used percentages, documented `MetricPeriod` values for 5-hour
+  (300 minutes) and weekly (10080 minutes) windows, reset times and the plan; weekly-only Pro plans
+  map their primary window to the weekly metric. Extra buckets get stable `extra.<limit>` ids and
+  labels. It never reads `auth.json` or OAuth tokens, never calls a ChatGPT endpoint itself, never
+  logs CLI output and never reads conversation logs.
 - **Claude Code CLI usage (experimental, no API key):** reads `cachedUsageUtilization` from Claude
   Code's own config file (`~/.claude.json`, or `$CLAUDE_CONFIG_DIR/.claude.json`) and maps the supplied
   `limits` entries (session, weekly all, weekly scoped per-model) plus the legacy `five_hour` and
@@ -573,11 +592,11 @@ connections are opt-in, confirmed on the setup step, and explained with their le
 - Macro Deck 3 (3.0.0 or newer).
 - .NET 10 runtime (supplied by Macro Deck).
 - No browser extension is needed. API-key and generic connections need no separate software. The
-  experimental local CLI usage providers additionally require the matching CLI (Claude Code or the
-  Antigravity CLI `agy`) installed and signed in on the same computer; Claude Code CLI usage reads
-  Claude Code's own usage cache and refreshes it through `claude -p /usage`, while Antigravity runs
-  `agy`'s read-only usage command. Cursor needs a Team API key with usage read access created in the
-  Cursor dashboard.
+  experimental local CLI usage providers additionally require the matching CLI (Claude Code, Codex
+  CLI or the Antigravity CLI `agy`) installed and signed in on the same computer; Claude Code CLI
+  usage reads Claude Code's own usage cache and refreshes it through `claude -p /usage`, Codex CLI
+  usage reads rate limits through `codex app-server`, and Antigravity runs `agy`'s read-only usage
+  command. Cursor needs a Team API key with usage read access created in the Cursor dashboard.
 
 ## Verification before publishing
 

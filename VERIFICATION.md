@@ -36,6 +36,7 @@ live-verified without a real result.
 | OpenCode Go (`opencode-go`) | API key | `GET https://opencode.ai/inference/go/v1/usage`, `/models` | Provider docs / live account | `OpenCodeGoProviderTests`, harness, conformance | **Live-tested** |
 | Generic HTTP/JSON (`generic`) | User-configured (none/bearer/header/query/basic/custom; no cookies) | User URL | User request + mapping | `GenericConnectorTests`, `ConfigFlowTests`, harness | **Tested against stub server** |
 | OpenAI (`openai`) | Organization Admin API key | `GET /v1/organization/costs`, `/v1/organization/usage/completions` | OpenAI API docs | `AdditionalProviderTests`, harness | Not live-verified |
+| Codex CLI usage (`codex`) | Local Codex CLI app-server (ChatGPT Plus/Pro/Business sign-in, no token read) | `codex app-server` stdio JSON-RPC: `initialize`, `initialized`, `account/rateLimits/read` | OpenAI Codex app-server docs (account rate limits) | `LocalSignInProviderTests`, harness | Not live-verified |
 | Anthropic (`anthropic`) | Admin or `read:analytics` key | `GET /v1/organizations/analytics/cost`, `/analytics/usage` | Anthropic API docs (beta) | `AdditionalProviderTests`, harness | Not live-verified |
 | Claude Code CLI usage (`claude-code-cli`) | Local Claude Code usage cache (`cachedUsageUtilization`) + `claude -p /usage --no-session-persistence --output-format json` refresh | Claude Code's own usage cache/command (no OAuth token read, no Anthropic call by the plugin) | Claude Code cache/CLI pattern used by Store plugins; no token files read | `LocalSignInProviderTests`, harness | Not live-verified |
 | Antigravity CLI (`antigravity`) | Local `agy` CLI sign-in | `agy --print /usage --print-timeout 20s --output-format json` (fallback `agy usage --json`) | Provider CLI output (observed) | `LocalSignInProviderTests`, harness | **Live-checked** (one bucket, free/individual plan) |
@@ -73,9 +74,10 @@ live-verified without a real result.
    metric ids that returned (never tokens, cookies or account identifiers). Only then can an adapter be
    described as live-verified.
 6. **Local live probe:** the setup flow validates every connection with one read-only call before
-   saving. For local CLI usage methods, sign in with the provider CLI first (Claude Code or `agy login`),
-   confirm the consent checkbox and add the connection; API-key adapters are validated with one
-   read-only request. No adapter reads OAuth tokens or asks for a browser session cookie.
+   saving. For local CLI usage methods, sign in with the provider CLI first (Claude Code, Codex CLI
+   or `agy login`), confirm the consent checkbox and add the connection; API-key adapters are
+   validated with one read-only request. No adapter reads OAuth tokens or asks for a browser session
+   cookie.
 
 ## Release checklist
 

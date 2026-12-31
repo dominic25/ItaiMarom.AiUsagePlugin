@@ -272,7 +272,7 @@ internal static class LocalSignIn
 		}
 	}
 
-	private static void Kill(Process process)
+	internal static void Kill(Process process)
 	{
 		try
 		{

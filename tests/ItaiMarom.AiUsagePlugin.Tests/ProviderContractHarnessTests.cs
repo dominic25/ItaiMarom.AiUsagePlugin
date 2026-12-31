@@ -189,6 +189,25 @@ public sealed class ProviderContractHarnessTests
 		}
 	}
 
+	private static string WriteScript(string directory, string baseName, string windowsContent, string unixContent)
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			var path = Path.Combine(directory, baseName + ".cmd");
+			File.WriteAllText(path, "@echo off\r\n" + windowsContent.Replace("\n", "\r\n") + "\r\n");
+			return path;
+		}
+
+		var unixPath = Path.Combine(directory, baseName);
+		File.WriteAllText(unixPath, "#!/bin/sh\n" + unixContent + "\n");
+		File.SetUnixFileMode(
+			unixPath,
+			UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+			UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+			UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+		return unixPath;
+	}
+
 	private static List<Scenario> CreateScenarios(string root, DateTimeOffset now)
 	{
 		var claudeDir = Path.Combine(root, "claude");
@@ -210,6 +229,28 @@ public sealed class ProviderContractHarnessTests
 			    }
 			  }
 			}
+			""");
+
+		var codexDir = Path.Combine(root, "codex");
+		Directory.CreateDirectory(codexDir);
+		var codexInitialize = """{"jsonrpc":"2.0","id":1,"result":{"userAgent":"harness-codex"}}""";
+		var codexLimits = """
+			{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"limitId":"codex","planType":"plus","primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1893456000},"secondary":{"usedPercent":50,"windowDurationMins":10080,"resetsAt":1893456000}}}}
+			""".Trim();
+		var codexPath = WriteScript(
+			codexDir,
+			"codex",
+			$$"""
+			set /p first=
+			echo {{codexInitialize}}
+			ping -n 2 127.0.0.1 >nul
+			echo {{codexLimits}}
+			""",
+			$$"""
+			IFS= read -r first
+			printf '%s\n' '{{codexInitialize}}'
+			sleep 0.3
+			printf '%s\n' '{{codexLimits}}'
 			""");
 
 		var agyDir = Path.Combine(root, "agy");
@@ -310,6 +351,18 @@ public sealed class ProviderContractHarnessTests
 				},
 				ExpectedMetrics: ["cost.month", "tokens.month", "requests.month"],
 				Verify: metrics => Check(metrics["cost.month"], value: 412.805m, unit: "USD", direction: MetricDirection.Used)),
+			new Scenario(
+				CodexCliProvider.ProviderId,
+				_ => NotFound(),
+				Secret: null,
+				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["CODEX_BIN"] = codexPath },
+				ExpectedMetrics: ["five_hour", "weekly"],
+				ExpectsHttp: false,
+				Verify: metrics =>
+				{
+					CheckPercent(metrics, "five_hour", 25m);
+					CheckPercent(metrics, "weekly", 50m);
+				}),
 			new Scenario(
 				ClaudeCliProvider.ProviderId,
 				_ => NotFound(),

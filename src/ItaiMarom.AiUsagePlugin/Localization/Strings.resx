@@ -265,6 +265,33 @@
   <data name="Providers.ClaudeCli.WeeklyModelLimit" xml:space="preserve">
     <value>{model} weekly limit</value>
   </data>
+  <data name="Providers.CodexCli.SignIn" xml:space="preserve">
+    <value>Codex CLI usage (ChatGPT Plus/Pro/Business, no API key)</value>
+  </data>
+  <data name="Providers.CodexCli.Name" xml:space="preserve">
+    <value>Codex CLI usage (experimental)</value>
+  </data>
+  <data name="Providers.CodexCli.Description" xml:space="preserve">
+    <value>Experimental: asks the installed Codex CLI's own app-server, through its documented read-only account/rateLimits/read JSON-RPC method, for the ChatGPT plan's supplied usage windows. Shows the supplied 5-hour, weekly, per-model and other rate limits plus the plan. No API key is stored; the plugin never reads ~/.codex/auth.json or OAuth tokens, never calls a ChatGPT endpoint itself, never logs CLI output and never reads conversation logs. Requires Codex CLI installed and signed in with a ChatGPT Plus, Pro or Business plan.</value>
+  </data>
+  <data name="Providers.CodexCli.FiveHour" xml:space="preserve">
+    <value>5-hour limit</value>
+  </data>
+  <data name="Providers.CodexCli.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.CodexCli.PrimaryWindow" xml:space="preserve">
+    <value>Primary window</value>
+  </data>
+  <data name="Providers.CodexCli.SecondaryWindow" xml:space="preserve">
+    <value>Secondary window</value>
+  </data>
+  <data name="Providers.CodexCli.WindowMinutes" xml:space="preserve">
+    <value>{minutes}-minute limit</value>
+  </data>
+  <data name="Providers.CodexCli.ExtraLimit" xml:space="preserve">
+    <value>{name}: {window}</value>
+  </data>
   <data name="Providers.OpenAi.SignIn" xml:space="preserve">
     <value>API key (organization Admin API)</value>
   </data>
@@ -1166,13 +1193,13 @@
     <value>Could not read usage with the local CLI: {reason}</value>
   </data>
   <data name="Setup.LocalSignIn.Instructions" xml:space="preserve">
-    <value>Why: this provider exposes plan usage only through the provider's own CLI already installed and signed in on this computer. No API key is stored. The plugin runs that CLI's read-only usage command or reads its own local usage cache to show your own usage; it never reads or copies OAuth tokens or credential files, never calls private provider endpoints with CLI credentials, never writes credential files, never logs command output and never reads conversation logs.</value>
+    <value>Why: this provider exposes plan usage only through the provider's own CLI already installed and signed in on this computer. No API key is stored. The plugin runs that CLI's read-only usage command or local usage interface, or reads its own local usage cache, to show your own usage; it never reads or copies OAuth tokens or credential files, never calls private provider endpoints with CLI credentials, never writes credential files, never logs command output and never reads conversation logs.</value>
   </data>
   <data name="Setup.Consent.Label" xml:space="preserve">
     <value>I agree to read usage from the provider's own CLI cache or command</value>
   </data>
   <data name="Setup.Consent.Description" xml:space="preserve">
-    <value>Required. The plugin reads only the provider CLI's own usage cache or runs its read-only usage command on this computer to show your own usage. It never reads OAuth tokens or credential files, never calls private endpoints with CLI credentials, never writes credential files, never logs command output and never changes your provider account.</value>
+    <value>Required. The plugin reads only the provider CLI's own usage cache or runs its read-only usage command or local usage interface on this computer to show your own usage. It never reads OAuth tokens or credential files, never calls private endpoints with CLI credentials, never writes credential files, never logs command output and never changes your provider account.</value>
   </data>
   <data name="Setup.Consent.Required" xml:space="preserve">
     <value>Confirm that the plugin may read usage from your CLI's own cache or command.</value>
@@ -1187,7 +1214,7 @@
     <value>OpenAI</value>
   </data>
   <data name="ProviderGroups.OpenAi.Description" xml:space="preserve">
-    <value>OpenAI organization API usage with an Admin API key.</value>
+    <value>OpenAI organization API usage with an Admin API key, or ChatGPT Plus/Pro/Business usage through the Codex CLI.</value>
   </data>
   <data name="ProviderGroups.GoogleGemini.Name" xml:space="preserve">
     <value>Google Gemini</value>

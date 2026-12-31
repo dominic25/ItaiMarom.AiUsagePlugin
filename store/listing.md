@@ -8,11 +8,11 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 20 provider adapters on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
+Track quotas, credits and rate limits from 21 provider adapters on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
 
 ## Long description
 
-Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 20 AI
+Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 21 AI
 provider adapters in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
 page with recorded history.
 
@@ -71,11 +71,11 @@ and get no usage line or projection.
   server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping, preview,
   optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a local
   endpoint.
-- **18 experimental adapters**, clearly labelled "(experimental)" in the picker and listing until
+- **19 experimental adapters**, clearly labelled "(experimental)" in the picker and listing until
   they are verified: OpenAI, Anthropic, Mistral AI, xAI, Moonshot Kimi, Vercel AI Gateway, MiniMax
   M Plan, MiniMax pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic, Groq, Z.AI, Z.AI BigModel
   China, the API-key Cursor Admin adapter, plus no-API-key local CLI usage adapters for Claude Code
-  CLI usage and Antigravity CLI.
+  CLI usage, Codex CLI usage and Antigravity CLI.
 - Setup picks the provider first, then the method: API key or a local CLI usage cache/command already
   on your computer. Single-method providers skip the second step. Local CLI usage adapters are
   opt-in and require confirming a consent checkbox that states what is read and why; nothing is read

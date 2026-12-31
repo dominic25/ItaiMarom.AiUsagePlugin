@@ -678,6 +678,7 @@ public sealed class AdditionalProviderTests
 			ProviderRegistry.MiniMaxAdmin(),
 			ProviderRegistry.MartLlm(),
 			ProviderRegistry.ClaudeCli(),
+			ProviderRegistry.CodexCli(),
 			ProviderRegistry.Antigravity(),
 			ProviderRegistry.Cursor()
 		};
@@ -695,12 +696,13 @@ public sealed class AdditionalProviderTests
 
 		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), new ManualTimeProvider(_now));
 		Assert.That(registry.Descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(registry.Descriptors.Count));
-		Assert.That(registry.Descriptors.Count, Is.EqualTo(20));
+		Assert.That(registry.Descriptors.Count, Is.EqualTo(21));
 		Assert.That(registry.FindDescriptor(ClaudeCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.FindDescriptor(CodexCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(AntigravityProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(CursorProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));
 		Assert.That(registry.FindDescriptor(OpenCodeGoProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));
-		foreach (var removed in new[] { "claude-code", "gemini-cli", "codex", "github-copilot", "claude-web", "chatgpt-web" })
+		foreach (var removed in new[] { "claude-code", "gemini-cli", "github-copilot", "claude-web", "chatgpt-web" })
 		{
 			Assert.That(registry.FindDescriptor(removed), Is.Null, removed);
 			Assert.That(registry.FindProvider(removed), Is.Null, removed);

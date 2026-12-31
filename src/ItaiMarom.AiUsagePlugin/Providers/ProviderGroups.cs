@@ -52,7 +52,8 @@ internal static class ProviderGroups
 			OpenAiId,
 			Strings.ProviderGroups.OpenAi.Name(),
 			Strings.ProviderGroups.OpenAi.Description(),
-			OpenAiProvider.ProviderId);
+			OpenAiProvider.ProviderId,
+			CodexCliProvider.ProviderId);
 		Multi(
 			GoogleGeminiId,
 			Strings.ProviderGroups.GoogleGemini.Name(),

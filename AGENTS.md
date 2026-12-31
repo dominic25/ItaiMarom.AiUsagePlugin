@@ -22,8 +22,8 @@ src/ItaiMarom.AiUsagePlugin/
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
                              Groq, Z.AI / BigModel adapters, local CLI usage adapters (Claude Code
-                             CLI cache/command, Antigravity CLI command), LocalSignIn helper,
-                             API-key Cursor adapter, Statuspage status feed
+                             CLI cache/command, Codex CLI app-server, Antigravity CLI command),
+                             LocalSignIn helper, API-key Cursor adapter, Statuspage status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
                              local CLI usage cache or command), generic import/preview flow
@@ -165,9 +165,9 @@ sync; do not weaken them without checking the current guidelines again.
 ## Provider rules
 
 - Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
-  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code CLI 5-hour/weekly, Mistral
-  monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic hourly/daily/weekly/monthly,
-  Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
+  `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code CLI and Codex CLI 5-hour/weekly,
+  Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic
+  hourly/daily/weekly/monthly, Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
   graph then shows no line for that metric and reports "No reset window to graph".
 - Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
   `Strings.Setup.Experimental.*` instructions covering what to include in a GitHub issue and the log
@@ -183,33 +183,37 @@ sync; do not weaken them without checking the current guidelines again.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
-  Groq, Z.AI, Z.AI BigModel China, Claude Code CLI, Antigravity CLI and Cursor are
+  Groq, Z.AI, Z.AI BigModel China, Claude Code CLI, Codex CLI, Antigravity CLI and Cursor are
   **experimental**: labelled in descriptor names, descriptions and README, built from published API
   docs, provider CLI tooling or observed requests (and, for Z.AI / the local adapters, the usage
   endpoints those tools call), and must not be advertised as live-verified until someone records a
   live test. Antigravity CLI has a publisher live check with the publisher's real local setup on
   2026-12-28 (`agy`, Gemini weekly remaining bucket), recorded in VERIFICATION.md, and stays labelled
-  experimental until verified across plans. 20 adapters in total: 2 tested and 18 experimental.
+  experimental until verified across plans. 21 adapters in total: 2 tested and 19 experimental.
 - Gemini CLI sign-in and Claude Code OAuth-token sign-in were removed at Store review because Google
   and Anthropic do not permit third-party software to use those sign-ins; do not add them back.
   Anthropic remains available through its API-key adapter, and Claude Pro/Max plan usage is exposed
   only through Claude Code's own usage cache and read-only CLI command (no OAuth token read, no
-  private endpoint call). Never add an adapter that reads or refreshes CLI OAuth tokens or calls a
+  private endpoint call). OpenAI/ChatGPT plan usage is exposed only through Codex CLI's documented
+  read-only app-server method `account/rateLimits/read` (no `auth.json`/OAuth token read, no private
+  ChatGPT endpoint call). Never add an adapter that reads or refreshes CLI OAuth tokens or calls a
   private endpoint with them.
-- Local CLI usage providers (Claude Code CLI, Antigravity CLI) are
+- Local CLI usage providers (Claude Code CLI, Codex CLI, Antigravity CLI) are
   `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
   flow validates by running one read-only usage fetch. The account step requires the `consent`
   checkbox (`Setup.Consent.*`) before validating or reading anything, and the setup instructions start
   with a `Why:` explanation of the legitimate purpose. They read only provider-owned usage cache
-  (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) or run the
-  provider's own read-only usage command (`claude -p /usage --no-session-persistence --output-format
-  json` with closed stdin, neutral working directory and a 60 s timeout; `agy --print /usage
-  --print-timeout 20s --output-format json`, alternate `agy usage --json`, with
-  `AGY_CLI_DISABLE_AUTO_UPDATE=true`) with a bounded timeout, no shell, and a fixed argument list.
-  They never read credential/OAuth files, never write, rotate or refresh credential files on disk,
-  never copy CLI tokens into plugin configuration, never log file contents or process output, and
-  never read conversation logs/history. Environment overrides `CLAUDE_CONFIG_DIR`, `CLAUDE_BIN` and
-  `AGY_BIN` are honoured; `CLAUDE_BIN`/`AGY_BIN` only accept existing executable paths while lookup
+  (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) or use the
+  provider's own read-only usage interface/command (`claude -p /usage --no-session-persistence
+  --output-format json` with closed stdin, neutral working directory and a 60 s timeout; `codex
+  app-server` over stdio JSONL exchanging only `initialize`, `initialized` and
+  `account/rateLimits/read` with a 30 s timeout; `agy --print /usage --print-timeout 20s
+  --output-format json`, alternate `agy usage --json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`) with
+  bounded timeouts, no shell, and fixed argument lists. They never read credential/OAuth files, never
+  write, rotate or refresh credential files on disk, never copy CLI tokens into plugin configuration,
+  never log file contents or process output, and never read conversation logs/history. Environment
+  overrides `CLAUDE_CONFIG_DIR`, `CLAUDE_BIN`, `CODEX_BIN`, `CODEX_INSTALL_DIR` and `AGY_BIN` are
+  honoured; `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN` only accept existing executable paths while lookup
   also checks PATH and standard install locations for the CLI.
 - There is no browser-session sign-in: Claude web and ChatGPT web adapters were removed, and no adapter
   or helper may ask for, parse or send a browser session cookie. Cursor uses only its official Admin
@@ -224,7 +228,9 @@ sync; do not weaken them without checking the current guidelines again.
   buckets as supplied `remaining` percentages (fraction × 100) and never inverts them into used
   percentages; Claude Code CLI reports the supplied 5-hour, weekly and per-model weekly percentages
   from Claude Code's cache (refreshing by running the CLI's `/usage` command when stale), never
-  deriving its own percentages; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
+  deriving its own percentages; Codex CLI reports the supplied rate-limit windows from Codex
+  app-server's `account/rateLimits/read` (primary/secondary and per-limit buckets), never deriving
+  its own percentages; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
   user enters (Basic auth) and follows the reported pages up to `MaxPages`; each team member's supplied
   `overallSpendCents` (normalized exactly from cents to USD) and `fastPremiumRequests` are separate
   metrics, never summed across members, with no invented percentage. OpenAI reads single supplied
@@ -246,8 +252,8 @@ sync; do not weaken them without checking the current guidelines again.
   Admin API key or a `read:analytics` key. Vercel AI Gateway and Groq also read models.
 - Built-in provider status feeds are only the verified Statuspage JSON feeds declared in descriptors:
   OpenAI, Anthropic, Mistral AI, Groq and Vercel AI Gateway (`StatusFeedUrl`). Local CLI adapters of a
-  vendor inherit that vendor's verified feed (Claude Code CLI uses the Anthropic feed). Other
-  providers stay Unknown
+  vendor inherit that vendor's verified feed (Claude Code CLI uses the Anthropic feed; Codex CLI
+  uses the OpenAI feed). Other providers stay Unknown
   unless the generic connector's explicit `statusFeedUrl` is set; never probe unverified status hosts.
 - Never invent management APIs. No key deletion, reveal or secret-display features. The hub shows
   read-only credential inventory (whatever the usage response exposes) and states that no write

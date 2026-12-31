@@ -45,7 +45,7 @@ public sealed class ConfigFlowTests
 		var groupId = providerId switch
 		{
 			AnthropicProvider.ProviderId or ClaudeCliProvider.ProviderId => ProviderGroups.ClaudeId,
-			OpenAiProvider.ProviderId => ProviderGroups.OpenAiId,
+			OpenAiProvider.ProviderId or CodexCliProvider.ProviderId => ProviderGroups.OpenAiId,
 			AntigravityProvider.ProviderId => ProviderGroups.GoogleGeminiId,
 			MiniMaxProvider.ProviderId or MiniMaxAdminProvider.ProviderId => ProviderGroups.MiniMaxId,
 			ZaiProvider.GlobalProviderId or ZaiProvider.ChinaProviderId => ProviderGroups.ZaiId,
@@ -87,7 +87,6 @@ public sealed class ConfigFlowTests
 		Assert.That(values, Does.Contain(ProviderGroups.ZaiId));
 		Assert.That(values, Does.Not.Contain("claude-code"), "removed sign-in adapters are not listed as providers");
 		Assert.That(values, Does.Not.Contain("gemini-cli"));
-		Assert.That(values, Does.Not.Contain("codex"));
 		Assert.That(values, Does.Not.Contain("github-copilot"));
 		Assert.That(values, Does.Not.Contain("claude-web"));
 		Assert.That(values, Does.Not.Contain("chatgpt-web"));
@@ -136,12 +135,36 @@ public sealed class ConfigFlowTests
 		Assert.That(claudeLinks.Select(link => link.Url), Does.Contain(CommunityLinks.ExperimentalIssueUrl));
 
 		var openAi = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
+		Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		var openAiMethodField = openAi.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
+		Assert.That(openAiMethodField.Options!.Select(option => option.Value),
+			Is.EqualTo(new[] { OpenAiProvider.ProviderId, CodexCliProvider.ProviderId }));
 		Assert.Multiple(() =>
 		{
-			Assert.That(openAi.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep), "OpenAI now offers only its API key");
-			Assert.That(openAi.NextStep.Fields.Select(field => field.Name), Does.Contain("apiKey"));
-			Assert.That(openAi.NextStep.Fields.Select(field => field.Name), Does.Not.Contain("consent"));
+			foreach (var option in openAiMethodField.Options!)
+			{
+				var label = LocalizedTexts.Resolve(option.Label!);
+				Assert.That(label, Does.Not.Contain("{label}"), option.Value);
+				Assert.That(label, Does.EndWith("(experimental)"), option.Value);
+				Assert.That(label, Does.Not.Contain("experimental) ("), option.Value);
+			}
 		});
+
+		var codex = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, CodexCliProvider.ProviderId));
+		Assert.That(codex.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(codex.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new List<string> { "name", "consent" }), "Codex CLI usage asks for no secret, only consent");
+		var codexInstructions = codex.NextStep.Instructions!.Select(instruction => LocalizedTexts.Resolve(instruction.Text)).ToList();
+		Assert.That(codexInstructions, Has.Some.Contains("Why:"));
+		Assert.That(codexInstructions, Has.Some.Contains("Discord"));
+		Assert.That(codexInstructions, Has.Some.Contains("GitHub issue"));
+		Assert.That(codexInstructions, Has.Some.Contains("host-YYYYMMDD.log"));
+		Assert.That(codexInstructions, Has.Some.Contains("%APPDATA%\\MacroDeck\\logs"));
+		Assert.That(codex.NextStep.Links!.Select(link => link.Url), Does.Contain(CommunityLinks.DiscordUrl));
+		Assert.That(codex.NextStep.Links!.Select(link => link.Url), Does.Contain(CommunityLinks.ExperimentalIssueUrl));
+
+		var wrongOpenAiMethod = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, AnthropicProvider.ProviderId));
+		Assert.That(wrongOpenAiMethod.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(wrongOpenAiMethod.FieldErrors, Does.ContainKey(ConnectionKeys.Provider));
 
 		var google = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.GoogleGeminiId));
 		Assert.Multiple(() =>
@@ -301,7 +324,9 @@ public sealed class ConfigFlowTests
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
 		var group = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.OpenAiId));
-		Assert.That(group.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep), "OpenAI now has only its API key method");
+		Assert.That(group.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		var method = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, OpenAiProvider.ProviderId));
+		Assert.That(method.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
 
 		var result = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "OpenAI"), (ConnectionKeys.ApiKey, "bad key with spaces"));
 

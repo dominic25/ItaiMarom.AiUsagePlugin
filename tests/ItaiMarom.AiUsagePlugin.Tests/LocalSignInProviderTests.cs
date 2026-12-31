@@ -227,6 +227,213 @@ public sealed class LocalSignInProviderTests
 		});
 	}
 
+	// ----- Codex CLI app-server -----
+
+	private static string CodexResultJson(int fiveHour, int weekly)
+	{
+		var fiveHourReset = _now.AddHours(3).ToUnixTimeSeconds();
+		var weeklyReset = _now.AddDays(4).ToUnixTimeSeconds();
+		return $$"""{"rateLimits":{"limitId":"codex","planType":"plus","primary":{"usedPercent":{{fiveHour}},"windowDurationMins":300,"resetsAt":{{fiveHourReset}} },"secondary":{"usedPercent":{{weekly}},"windowDurationMins":10080,"resetsAt":{{weeklyReset}} } } }""";
+	}
+
+	private static string WriteCodexScript(string directory, string resultJson)
+	{
+		var initialize = """{"jsonrpc":"2.0","id":1,"result":{"userAgent":"codex-test"}}""";
+		var limits = $$"""{"jsonrpc":"2.0","id":2,"result": {{resultJson}} }""";
+		var windows = $$"""
+			set /p first=
+			echo {{initialize}}
+			ping -n 2 127.0.0.1 >nul
+			echo {{limits}}
+			""";
+		var unix = $$"""
+			IFS= read -r first
+			printf '%s\n' '{{initialize}}'
+			sleep 0.3
+			printf '%s\n' '{{limits}}'
+			""";
+		return WriteScript(directory, "codex", windows, unix);
+	}
+
+	[Test]
+	public void Codex_cli_parses_primary_secondary_extra_buckets_plan_and_limit_state()
+	{
+		var fiveHourReset = _now.AddHours(3).ToUnixTimeSeconds();
+		var weeklyReset = _now.AddDays(4).ToUnixTimeSeconds();
+		using var document = JsonDocument.Parse($$"""
+			{
+			  "rateLimits": {
+			    "limitId": "codex",
+			    "limitName": null,
+			    "planType": "plus",
+			    "primary": { "usedPercent": 25, "windowDurationMins": 300, "resetsAt": {{fiveHourReset}} },
+			    "secondary": { "usedPercent": 50, "windowDurationMins": 10080, "resetsAt": {{weeklyReset}} },
+			    "rateLimitReachedType": null
+			  },
+			  "rateLimitsByLimitId": {
+			    "codex": {
+			      "limitId": "codex",
+			      "primary": { "usedPercent": 25, "windowDurationMins": 300, "resetsAt": {{fiveHourReset}} },
+			      "secondary": { "usedPercent": 50, "windowDurationMins": 10080, "resetsAt": {{weeklyReset}} }
+			    },
+			    "codex_other": {
+			      "limitId": "codex_other",
+			      "limitName": "Codex Spark",
+			      "primary": { "usedPercent": 100, "windowDurationMins": 300, "resetsAt": {{fiveHourReset}} },
+			      "secondary": null,
+			      "rateLimitReachedType": "rate_limit_reached"
+			    }
+			  }
+			}
+			""");
+		var result = CodexCliProvider.ParseRateLimits(document.RootElement, _now);
+		Assert.That(result.Succeeded, Is.True, result.FailureDetail);
+		var metrics = result.Metrics.ToDictionary(metric => metric.Id);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "five_hour", "weekly", "extra.codex-spark.five_hour" }));
+			Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(25m));
+			Assert.That(metrics["five_hour"].PercentIsSupplied, Is.True);
+			Assert.That(metrics["five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.CodexCli.FiveHour())));
+			Assert.That(metrics["five_hour"].Period, Is.EqualTo(MetricPeriod.RollingFiveHours));
+			Assert.That(metrics["five_hour"].ResetsAt, Is.EqualTo(_now.AddHours(3)));
+			Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(50m));
+			Assert.That(metrics["weekly"].Period, Is.EqualTo(MetricPeriod.Weekly));
+			Assert.That(metrics["weekly"].ResetsAt, Is.EqualTo(_now.AddDays(4)));
+			Assert.That(metrics["extra.codex-spark.five_hour"].PercentUsed, Is.EqualTo(100m));
+			Assert.That(metrics["extra.codex-spark.five_hour"].LimitReached, Is.True);
+			Assert.That(metrics["extra.codex-spark.five_hour"].Label, Is.EqualTo(LocalizedTexts.Resolve(
+				Strings.Providers.CodexCli.ExtraLimit(
+					LocalizedText.FromLiteral("Codex Spark"),
+					LocalizedText.FromLiteral(LocalizedTexts.Resolve(Strings.Providers.CodexCli.FiveHour()))))));
+			Assert.That(result.Inventory.Single(item => item.Kind == LocalizedTexts.Resolve(Strings.Inventory.Plan())).Label, Is.EqualTo("plus"));
+		});
+	}
+
+	[Test]
+	public void Codex_cli_handles_weekly_only_windows_and_unknown_window_lengths()
+	{
+		using var pro = JsonDocument.Parse("""
+			{
+			  "rateLimits": {
+			    "limitId": "codex",
+			    "primary": { "usedPercent": 42, "windowDurationMins": 10080, "resetsAt": 1893456000 },
+			    "secondary": null
+			  }
+			}
+			""");
+		var proResult = CodexCliProvider.ParseRateLimits(pro.RootElement, _now);
+		Assert.That(proResult.Succeeded, Is.True);
+		var proMetric = proResult.Metrics.Single();
+		Assert.That(proMetric.Id, Is.EqualTo("weekly"), "a weekly-only Pro plan maps its primary window to the weekly metric");
+		Assert.That(proMetric.Period, Is.EqualTo(MetricPeriod.Weekly));
+
+		using var unknown = JsonDocument.Parse("""
+			{
+			  "rateLimits": {
+			    "primary": { "usedPercent": 12.5, "windowDurationMins": 15 },
+			    "secondary": { "usedPercent": 5 }
+			  }
+			}
+			""");
+		var unknownResult = CodexCliProvider.ParseRateLimits(unknown.RootElement, _now);
+		Assert.That(unknownResult.Succeeded, Is.True);
+		var metrics = unknownResult.Metrics.ToDictionary(metric => metric.Id);
+		Assert.That(metrics.Keys, Is.EquivalentTo(new List<string> { "primary", "secondary" }));
+		Assert.That(metrics["primary"].Label, Is.EqualTo(LocalizedTexts.Resolve(
+			Strings.Providers.CodexCli.WindowMinutes(LocalizedText.FromLiteral("15")))));
+		Assert.That(metrics["primary"].Period, Is.EqualTo(MetricPeriod.None));
+		Assert.That(metrics["primary"].ResetsAt, Is.Null);
+		Assert.That(metrics["secondary"].Label, Is.EqualTo(LocalizedTexts.Resolve(Strings.Providers.CodexCli.SecondaryWindow())));
+
+		using var missing = JsonDocument.Parse("""{ "rateLimitsByLimitId": {} }""");
+		var missingResult = CodexCliProvider.ParseRateLimits(missing.RootElement, _now);
+		Assert.That(missingResult.Succeeded, Is.False);
+		Assert.That(missingResult.Failure, Is.EqualTo(FailureCategory.InvalidResponse));
+	}
+
+	[Test]
+	public async Task Codex_cli_sends_the_documented_app_server_handshake_and_reads_rate_limits()
+	{
+		var dir = TempDir();
+		var script = WriteCodexScript(dir, CodexResultJson(25, 50));
+		var provider = new CodexCliProvider(new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Codex", ProviderId = CodexCliProvider.ProviderId };
+
+		await WithEnvAsync("CODEX_BIN", script, async () =>
+		{
+			var result = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(result.Succeeded, Is.True, result.FailureDetail);
+			var metrics = result.Metrics.ToDictionary(metric => metric.Id);
+			Assert.Multiple(() =>
+			{
+				Assert.That(metrics["five_hour"].PercentUsed, Is.EqualTo(25m));
+				Assert.That(metrics["weekly"].PercentUsed, Is.EqualTo(50m));
+				Assert.That(metrics["five_hour"].ResetsAt, Is.EqualTo(_now.AddHours(3)));
+			});
+		});
+
+		var initialize = CodexCliProvider.InitializeRequest();
+		Assert.Multiple(() =>
+		{
+			Assert.That(initialize, Does.Contain("\"method\":\"initialize\""));
+			Assert.That(initialize, Does.Contain("\"clientInfo\""));
+			Assert.That(CodexCliProvider.InitializedNotification, Does.Contain("\"method\":\"initialized\""));
+			Assert.That(CodexCliProvider.RateLimitsRequest, Does.Contain("\"method\":\"account/rateLimits/read\""));
+			Assert.That(CodexCliProvider.RateLimitsRequest, Does.Not.Contain("auth.json"));
+		});
+	}
+
+	[Test]
+	public async Task Codex_cli_reports_missing_cli_and_sign_in_required_without_logging_cli_output()
+	{
+		var provider = new CodexCliProvider(new ManualTimeProvider(_now));
+		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Codex", ProviderId = CodexCliProvider.ProviderId };
+		var dir = TempDir();
+
+		await WithEnvAsync("CODEX_BIN", Path.Combine(dir, "missing-codex"), async () =>
+		{
+			var missing = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(missing.Succeeded, Is.False);
+			Assert.That(missing.Failure, Is.EqualTo(FailureCategory.Configuration));
+			Assert.That(missing.FailureDetail, Is.EqualTo("codex-cli-not-found"));
+		});
+
+		var initialize = """{"jsonrpc":"2.0","id":1,"result":{"userAgent":"codex-test"}}""";
+		var authError = """{"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"authentication required"}}""";
+		var windows = $$"""
+			set /p first=
+			echo {{initialize}}
+			ping -n 2 127.0.0.1 >nul
+			echo {{authError}}
+			""";
+		var unix = $$"""
+			IFS= read -r first
+			printf '%s\n' '{{initialize}}'
+			sleep 0.3
+			printf '%s\n' '{{authError}}'
+			""";
+		var script = WriteScript(dir, "codex-signed-out", windows, unix);
+		await WithEnvAsync("CODEX_BIN", script, async () =>
+		{
+			var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(rejected.Succeeded, Is.False);
+			Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
+			Assert.That(rejected.FailureDetail, Is.EqualTo("codex-sign-in-required"));
+		});
+
+		var stderrScript = WriteScript(dir, "codex-stderr", "echo not logged in 1>&2\nexit /b 1", "echo not logged in >&2\nexit 1");
+		await WithEnvAsync("CODEX_BIN", stderrScript, async () =>
+		{
+			var rejected = await provider.FetchUsageAsync(connection, CancellationToken.None);
+			Assert.That(rejected.Succeeded, Is.False);
+			Assert.That(rejected.Failure, Is.EqualTo(FailureCategory.Authentication));
+			Assert.That(rejected.FailureDetail, Is.EqualTo("codex-sign-in-required"));
+			Assert.That(rejected.FailureDetail, Does.Not.Contain("not logged in"));
+		});
+	}
+
 	// ----- Antigravity CLI -----
 
 	[Test]
@@ -307,6 +514,8 @@ public sealed class LocalSignInProviderTests
 		{
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(ClaudeCliProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
+			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(CodexCliProvider.ProviderId, null)).Select(metric => metric.Id),
+				Is.EqualTo(new List<string> { "five_hour", "weekly" }));
 			Assert.That(MetricCatalogue.Static(Fixtures.Keyed(AntigravityProvider.ProviderId, null)).Select(metric => metric.Id),
 				Is.EqualTo(new List<string> { "gemini-weekly" }));
 		});
@@ -335,7 +544,8 @@ public sealed class LocalSignInProviderTests
 
 	private static async Task<ConfigFlowResult> ChooseProviderAsync(UsageConfigFlow flow, string providerId)
 	{
-		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.ClaudeId));
+		var groupId = providerId == CodexCliProvider.ProviderId ? ProviderGroups.OpenAiId : ProviderGroups.ClaudeId;
+		var groupStep = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, groupId));
 		Assert.That(groupStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
 		return await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, providerId));
 	}
@@ -358,6 +568,29 @@ public sealed class LocalSignInProviderTests
 			Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
 			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(ClaudeCliProvider.ProviderId));
 			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.ClaudeId));
+			Assert.That(complete.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
+			Assert.That(complete.Values[ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("300"));
+		});
+	}
+
+	[Test]
+	public async Task Codex_cli_setup_validates_through_app_server_and_saves_no_key()
+	{
+		var dir = TempDir();
+		var script = WriteCodexScript(dir, CodexResultJson(25, 50));
+		var flow = CreateFlow(new StubHandler(_ => StubHandler.Json(HttpStatusCode.NotFound, "{}")));
+
+		var picker = await ChooseProviderAsync(flow, CodexCliProvider.ProviderId);
+		Assert.That(picker.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(picker.NextStep.Fields.Select(field => field.Name), Is.EqualTo(new List<string> { "name", "consent" }), "a local CLI provider asks for no secret, only explicit consent");
+		Assert.That(picker.NextStep.Instructions, Is.Not.Null.And.Not.Empty);
+
+		await WithEnvAsync("CODEX_BIN", script, async () =>
+		{
+			var complete = await SubmitAsync(flow, UsageConfigFlow.AccountStep, ("name", "Codex CLI"), ("consent", true));
+			Assert.That(complete.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+			Assert.That(complete.Values![ConnectionKeys.Provider].Value, Is.EqualTo(CodexCliProvider.ProviderId));
+			Assert.That(complete.Values[ConnectionKeys.ProviderGroup].Value, Is.EqualTo(ProviderGroups.OpenAiId));
 			Assert.That(complete.Values, Does.Not.ContainKey(ConnectionKeys.ApiKey));
 			Assert.That(complete.Values[ConnectionKeys.RefreshSeconds].Value, Is.EqualTo("300"));
 		});
