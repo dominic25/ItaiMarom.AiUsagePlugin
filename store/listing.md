@@ -8,13 +8,13 @@ AI Usage Hub
 
 ## Short description
 
-Track quotas, credits and rate limits from 22 providers on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
+Track quotas, credits and rate limits from 17 providers on your Macro Deck with two widgets and five layouts: ring, bar, rows, rings and a usage graph with projection.
 
 ## Long description
 
-Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 22 AI
-providers in one Macro Deck 3 plugin, as deck widgets, variables, automation events and a hub
-page with recorded history.
+Put your AI limits on your deck. AI Usage Hub tracks quota, credit and rate-limit usage from 17 AI
+providers (22 API-key and CLI methods) in one Macro Deck 3 plugin, as deck widgets, variables,
+automation events and a hub page with recorded history.
 
 **Two widgets, five layouts**
 
@@ -71,8 +71,8 @@ and get no usage line or projection.
   mock server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping,
   preview, optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a
   local endpoint.
-- **20 experimental providers**, clearly labelled "(experimental)" in the picker and listing until
-  verified. Provider matrix (API key and/or local CLI method):
+- **15 experimental providers with 20 methods**, clearly labelled "(experimental)" in the picker
+  and listing until verified. Provider matrix (API key and/or local CLI method):
   - **Claude (Anthropic):** Anthropic API key; Claude Code CLI usage (Claude Pro/Max, no API key)
   - **OpenAI:** OpenAI Admin API key; Codex CLI usage (ChatGPT Plus/Pro/Business, no API key)
   - **Google Gemini:** Antigravity CLI (no API key)

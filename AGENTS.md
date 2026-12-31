@@ -191,7 +191,8 @@ sync; do not weaken them without checking the current guidelines again.
   endpoints those tools call), and must not be advertised as live-verified until someone records a
   live test. Antigravity CLI has a publisher live check with the publisher's real local setup on
   2026-12-28 (`agy`, Gemini weekly remaining bucket), recorded in VERIFICATION.md, and stays labelled
-  experimental until verified across plans. 22 adapters in total: 2 tested and 20 experimental.
+  experimental until verified across plans. The plugin ships 17 providers with 22 adapters/methods:
+  2 tested providers and 15 experimental providers (20 experimental methods).
 - Gemini CLI sign-in and Claude Code OAuth-token sign-in were removed at Store review because Google
   and Anthropic do not permit third-party software to use those sign-ins; do not add them back.
   Anthropic remains available through its API-key adapter, and Claude Pro/Max plan usage is exposed

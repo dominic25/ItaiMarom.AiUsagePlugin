@@ -105,7 +105,10 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 
 ## Providers
 
-| Provider | Endpoints read | Status |
+The plugin ships **17 providers** with **22 API-key and CLI methods** (2 tested providers and 15
+experimental providers; 20 of the 22 methods are experimental). The table lists each method.
+
+| Provider / method | Endpoints read | Status |
 | --- | --- | --- |
 | **OpenCode Go** | `GET /inference/go/v1/usage`, `GET /inference/go/v1/models` | Reference provider, live-tested by the publisher against an OpenCode Go account. |
 | **Generic HTTP/JSON** | Any provider's own endpoint or dashboard request | Configurable read-only request with a JSON mapping, tested against a local mock HTTP server. |

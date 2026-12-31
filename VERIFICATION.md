@@ -7,6 +7,9 @@ publisher (or only on a limited plan). Experimental providers must stay labelled
 descriptors, picker labels and the README, and must not appear under "live-tested" claims in the
 Store listing until a live check for that provider is recorded here.
 
+The matrix lists **22 provider methods across 17 providers**: 2 tested providers (OpenCode Go and
+Generic HTTP/JSON) and 15 experimental providers with 20 methods.
+
 ## What the automated checks prove — and what they don't
 
 | Check | Command | Proves | Cannot prove |
