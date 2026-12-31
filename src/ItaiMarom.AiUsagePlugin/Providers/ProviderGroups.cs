@@ -15,6 +15,7 @@ internal static class ProviderGroups
 	public const string ClaudeId = "claude";
 	public const string OpenAiId = "openai-chatgpt";
 	public const string GoogleGeminiId = "google-gemini";
+	public const string XaiId = "xai";
 	public const string MiniMaxId = "minimax";
 	public const string ZaiId = "zai";
 
@@ -60,7 +61,12 @@ internal static class ProviderGroups
 			Strings.ProviderGroups.GoogleGemini.Description(),
 			AntigravityProvider.ProviderId);
 		Single(CursorProvider.ProviderId);
-		Single(XaiProvider.ProviderId);
+		Multi(
+			XaiId,
+			Strings.ProviderGroups.Xai.Name(),
+			Strings.ProviderGroups.Xai.Description(),
+			XaiProvider.ProviderId,
+			GrokCliProvider.ProviderId);
 		Single(MistralProvider.ProviderId);
 		Multi(
 			MiniMaxId,

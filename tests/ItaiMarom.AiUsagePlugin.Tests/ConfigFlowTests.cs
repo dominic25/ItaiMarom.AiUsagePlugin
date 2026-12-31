@@ -46,6 +46,7 @@ public sealed class ConfigFlowTests
 		{
 			AnthropicProvider.ProviderId or ClaudeCliProvider.ProviderId => ProviderGroups.ClaudeId,
 			OpenAiProvider.ProviderId or CodexCliProvider.ProviderId => ProviderGroups.OpenAiId,
+			XaiProvider.ProviderId or GrokCliProvider.ProviderId => ProviderGroups.XaiId,
 			AntigravityProvider.ProviderId => ProviderGroups.GoogleGeminiId,
 			MiniMaxProvider.ProviderId or MiniMaxAdminProvider.ProviderId => ProviderGroups.MiniMaxId,
 			ZaiProvider.GlobalProviderId or ZaiProvider.ChinaProviderId => ProviderGroups.ZaiId,
@@ -83,6 +84,7 @@ public sealed class ConfigFlowTests
 		Assert.That(values, Does.Contain(ProviderGroups.ClaudeId));
 		Assert.That(values, Does.Contain(ProviderGroups.OpenAiId));
 		Assert.That(values, Does.Contain(ProviderGroups.GoogleGeminiId));
+		Assert.That(values, Does.Contain(ProviderGroups.XaiId));
 		Assert.That(values, Does.Contain(ProviderGroups.MiniMaxId));
 		Assert.That(values, Does.Contain(ProviderGroups.ZaiId));
 		Assert.That(values, Does.Not.Contain("claude-code"), "removed sign-in adapters are not listed as providers");
@@ -165,6 +167,15 @@ public sealed class ConfigFlowTests
 		var wrongOpenAiMethod = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, AnthropicProvider.ProviderId));
 		Assert.That(wrongOpenAiMethod.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
 		Assert.That(wrongOpenAiMethod.FieldErrors, Does.ContainKey(ConnectionKeys.Provider));
+
+		var xai = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.XaiId));
+		Assert.That(xai.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.SignInStep));
+		var xaiMethodField = xai.NextStep.Fields.Single(field => field.Name == ConnectionKeys.Provider);
+		Assert.That(xaiMethodField.Options!.Select(option => option.Value),
+			Is.EqualTo(new[] { XaiProvider.ProviderId, GrokCliProvider.ProviderId }));
+		var grok = await SubmitAsync(flow, UsageConfigFlow.SignInStep, (ConnectionKeys.Provider, GrokCliProvider.ProviderId));
+		Assert.That(grok.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.AccountStep));
+		Assert.That(grok.NextStep.Fields.Select(field => field.Name), Is.EquivalentTo(new List<string> { "name", "consent" }));
 
 		var google = await SubmitAsync(flow, UsageConfigFlow.ProviderStep, (ConnectionKeys.ProviderGroup, ProviderGroups.GoogleGeminiId));
 		Assert.Multiple(() =>

@@ -292,6 +292,24 @@
   <data name="Providers.CodexCli.ExtraLimit" xml:space="preserve">
     <value>{name}: {window}</value>
   </data>
+  <data name="Providers.GrokCli.SignIn" xml:space="preserve">
+    <value>Grok CLI usage (Grok plan, no API key)</value>
+  </data>
+  <data name="Providers.GrokCli.Name" xml:space="preserve">
+    <value>Grok CLI usage (experimental)</value>
+  </data>
+  <data name="Providers.GrokCli.Description" xml:space="preserve">
+    <value>Experimental: runs the installed Grok Build CLI 2.x read-only grok usage --json command and shows the supplied plan usage percentage, period, reset time and plan. No API key is stored; the plugin never reads Grok tokens or credential files, never calls a Grok or xAI endpoint itself, never logs CLI output and never reads conversation logs. Requires Grok Build CLI 2.x (unified) installed and signed in with an eligible Grok plan; statuses without a plan percentage are reported as unavailable, never shown as zero.</value>
+  </data>
+  <data name="Providers.GrokCli.Weekly" xml:space="preserve">
+    <value>Weekly limit</value>
+  </data>
+  <data name="Providers.GrokCli.Monthly" xml:space="preserve">
+    <value>Monthly limit</value>
+  </data>
+  <data name="Providers.GrokCli.UsageLimit" xml:space="preserve">
+    <value>Usage limit</value>
+  </data>
   <data name="Providers.OpenAi.SignIn" xml:space="preserve">
     <value>API key (organization Admin API)</value>
   </data>
@@ -360,6 +378,9 @@
   </data>
   <data name="Providers.Xai.Name" xml:space="preserve">
     <value>xAI (experimental)</value>
+  </data>
+  <data name="Providers.Xai.SignIn" xml:space="preserve">
+    <value>Team Management API key (prepaid API balance)</value>
   </data>
   <data name="Providers.Xai.Description" xml:space="preserve">
     <value>Experimental: reads the xAI Management API prepaid credit balance with a team-scoped management key (not an inference API key). Shows the prepaid credit balance in USD. Built from published API docs and not yet live-verified by the publisher.</value>
@@ -1221,6 +1242,12 @@
   </data>
   <data name="ProviderGroups.GoogleGemini.Description" xml:space="preserve">
     <value>Gemini plan quota via the Antigravity CLI (agy) already signed in on this computer. Gemini API keys expose no honest usage endpoint.</value>
+  </data>
+  <data name="ProviderGroups.Xai.Name" xml:space="preserve">
+    <value>xAI / Grok</value>
+  </data>
+  <data name="ProviderGroups.Xai.Description" xml:space="preserve">
+    <value>xAI API prepaid balance with a team Management API key, or Grok plan usage through the Grok Build CLI.</value>
   </data>
   <data name="ProviderGroups.MiniMax.Name" xml:space="preserve">
     <value>MiniMax</value>

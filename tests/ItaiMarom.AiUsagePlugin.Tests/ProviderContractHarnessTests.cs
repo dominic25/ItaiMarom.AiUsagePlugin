@@ -253,6 +253,31 @@ public sealed class ProviderContractHarnessTests
 			printf '%s\n' '{{codexLimits}}'
 			""");
 
+		var grokDir = Path.Combine(root, "grok");
+		Directory.CreateDirectory(grokDir);
+		var grokUsage = """{"status":"ok","plan":"Premium","period":"weekly","usedPercent":42.5,"resetsAt":"2027-06-08T00:00:00Z"}""";
+		var grokPath = WriteScript(
+			grokDir,
+			"grok",
+			$$"""
+			if "%1"=="--version" goto version
+			if "%1"=="usage" goto usage
+			exit /b 2
+			:version
+			echo grok 2.0.25 (harness) [unified]
+			exit /b 0
+			:usage
+			echo {{grokUsage}}
+			exit /b 0
+			""",
+			$$"""
+			case "$1" in
+			  --version) printf '%s\n' 'grok 2.0.25 (harness) [unified]'; exit 0;;
+			  usage) printf '%s\n' '{{grokUsage}}'; exit 0;;
+			  *) exit 2;;
+			esac
+			""");
+
 		var agyDir = Path.Combine(root, "agy");
 		Directory.CreateDirectory(agyDir);
 		File.WriteAllText(Path.Combine(agyDir, "agy-fixture.json"), AntigravityJson);
@@ -363,6 +388,14 @@ public sealed class ProviderContractHarnessTests
 					CheckPercent(metrics, "five_hour", 25m);
 					CheckPercent(metrics, "weekly", 50m);
 				}),
+			new Scenario(
+				GrokCliProvider.ProviderId,
+				_ => NotFound(),
+				Secret: null,
+				Environment: new Dictionary<string, string?>(StringComparer.Ordinal) { ["GROK_BIN"] = grokPath },
+				ExpectedMetrics: ["weekly"],
+				ExpectsHttp: false,
+				Verify: metrics => CheckPercent(metrics, "weekly", 42.5m)),
 			new Scenario(
 				ClaudeCliProvider.ProviderId,
 				_ => NotFound(),

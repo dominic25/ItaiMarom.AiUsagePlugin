@@ -679,6 +679,7 @@ public sealed class AdditionalProviderTests
 			ProviderRegistry.MartLlm(),
 			ProviderRegistry.ClaudeCli(),
 			ProviderRegistry.CodexCli(),
+			ProviderRegistry.GrokCli(),
 			ProviderRegistry.Antigravity(),
 			ProviderRegistry.Cursor()
 		};
@@ -696,9 +697,10 @@ public sealed class AdditionalProviderTests
 
 		var registry = ProviderRegistry.CreateDefault(new FixedHttpClientFactory(new StubHandler(_ => StubHandler.Json(HttpStatusCode.OK, "{}"))), new ManualTimeProvider(_now));
 		Assert.That(registry.Descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(registry.Descriptors.Count));
-		Assert.That(registry.Descriptors.Count, Is.EqualTo(21));
+		Assert.That(registry.Descriptors.Count, Is.EqualTo(22));
 		Assert.That(registry.FindDescriptor(ClaudeCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(CodexCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
+		Assert.That(registry.FindDescriptor(GrokCliProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(AntigravityProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.LocalSignIn));
 		Assert.That(registry.FindDescriptor(CursorProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));
 		Assert.That(registry.FindDescriptor(OpenCodeGoProvider.ProviderId)!.Credential, Is.EqualTo(ProviderCredentialKind.ApiKey));

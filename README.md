@@ -115,6 +115,7 @@ OpenCode Go connection (7% rolling, 13% weekly and 47% monthly at capture time).
 | **Claude Code CLI usage** | Claude Code's own usage cache (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) and `claude -p /usage --no-session-persistence --output-format json` | **Experimental, no API key.** Requires Claude Code installed and signed in with a Claude Pro/Max plan. Shows the supplied 5-hour, weekly and per-model weekly limit percentages from Claude Code's own cache, refreshing it through Claude Code's read-only `/usage` command when the cache is stale (older than 5 minutes). It never reads or refreshes Claude OAuth credentials, never calls an Anthropic endpoint itself, never logs command output and never reads conversation logs. Built from the Claude Code cache/CLI pattern used by Store plugins; not yet live-verified. |
 | **Mistral AI** | `GET https://api.mistral.ai/v1/billing/budget` | **Experimental.** Requires a Mistral API key that can see organization inference usage. Provider-supplied monthly API and Vibe budget used percentages and reset times. Built from published API docs; not yet live-verified. |
 | **xAI** | `GET https://management-api.x.ai/auth/management-keys/validation`, `GET /v1/billing/teams/{team_id}/prepaid/balance` | **Experimental.** Requires a team-scoped xAI Management API key (not an inference key). Prepaid credit balance in USD, normalized from the inverted USD-cents ledger. Built from published API docs; not yet live-verified. |
+| **Grok CLI usage** | `grok usage --json` (Grok Build CLI 2.x, after `grok --version`) | **Experimental, no API key.** Requires Grok Build CLI 2.x (unified) installed and signed in with an eligible Grok plan. Shows the supplied used percentage, weekly or monthly period, reset time and plan; accounts where Grok reports no plan percentage (API key, team-managed, model endpoint) are reported unavailable and never shown as zero. The Grok CLI owns its sign-in; the plugin never reads Grok tokens or credential files, never calls a Grok/xAI endpoint itself, never logs CLI output and never reads conversation logs. Built from the documented `grok usage --json` command; not yet live-verified. |
 | **Moonshot Kimi** | `GET https://api.moonshot.ai/v1/users/me/balance` | **Experimental.** Available, voucher and cash balances in USD. Built from published API docs; not yet live-verified by the publisher. |
 | **Vercel AI Gateway** | `GET https://ai-gateway.vercel.sh/v1/credits`, `GET /v1/models` | **Experimental.** Credit balance, total credits used, Token Pass credit and 5-hour window, and the model catalogue. Built from published API docs; not yet live-verified. |
 | **MiniMax M Plan** | `GET https://api.minimax.io/backend/account/token_plan/remains_percent` | **Experimental.** 5-hour and weekly used percentages and reset times from an M Plan key. Built from published API docs; not yet live-verified. |
@@ -291,16 +292,16 @@ not supported and no browser session cookie is requested.
 
 ### No-API-key providers: local CLI usage
 
-These providers avoid API keys entirely. All three are **experimental** and labelled so in the picker
+These providers avoid API keys entirely. All four are **experimental** and labelled so in the picker
 and descriptions. You opt in by adding a connection for one of them and confirming the consent checkbox
 on its setup step; nothing is read until you do. The legitimate purpose under Creator Guidelines §8 is
 explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legitimate-purpose).
 
-**Local CLI usage** (Claude Code CLI usage, Codex CLI usage, Antigravity CLI):
+**Local CLI usage** (Claude Code CLI usage, Codex CLI usage, Grok CLI usage, Antigravity CLI):
 
 1. Install and sign in with the provider's own CLI on this computer (Claude Code `claude`, Codex CLI
-   `codex`, or the Antigravity CLI `agy`). Sign in with your normal plan; API-key logins carry no
-   plan limits.
+   `codex`, Grok Build CLI 2.x `grok`, or the Antigravity CLI `agy`). Sign in with your normal plan;
+   API-key logins carry no plan limits.
 2. In the AI Usage Hub integration setup choose the matching provider and a connection name. No
    secret field is shown; tick the consent checkbox and the setup flow validates by reading usage
    once.
@@ -324,6 +325,17 @@ explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legit
      `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin` on Windows, or Homebrew paths on
      macOS/Linux. The plugin never reads `~/.codex/auth.json` or OAuth tokens, never calls a ChatGPT
      endpoint itself, never logs app-server output and never reads conversation logs.
+   - **Grok CLI usage:** checks `grok --version` and requires Grok Build CLI 2.x (major version 2 or
+     newer; older 1.x builds are refused because their `usage` command cannot read plan usage), then
+     runs `grok usage --json` with fixed arguments, closed stdin, a neutral temporary working
+     directory and a 30 s timeout. It maps `status: ok` used percentages, weekly/monthly/other period
+     and reset time plus the plan; non-ok statuses (`apiKey`, `managedByTeam`, `modelEndpoint`,
+     `selfMetered`, `noBillingData`) are reported as unavailable, never as 0%. `payAsYouGo` is
+     ignored because it is not a verified included-pool figure. Lookup order for `grok`: `%GROK_BIN%`
+     / `GROK_BIN` (an existing executable), `GROK_BIN_DIR`, `$GROK_HOME/bin` or `~/.grok/bin`,
+     `~/.local/bin`, `grok`/`grok.exe`/`grok.cmd` on `PATH`, `%APPDATA%\npm` on Windows, or Homebrew
+     paths on macOS/Linux. The plugin never reads Grok tokens or credential files, never calls a
+     Grok/xAI endpoint itself, never logs CLI output and never reads conversation logs.
    - **Antigravity CLI:** runs the user's `agy` executable with `--print /usage --print-timeout 20s
      --output-format json` (or `usage --json` on builds that support it) with auto-update disabled
      (`AGY_CLI_DISABLE_AUTO_UPDATE=true`). Lookup order: `%AGY_BIN%` (or `AGY_BIN`), then `agy` on
@@ -380,6 +392,14 @@ flags are ignored. Browser session cookies are never requested or read.
   reported in USD cents in xAI's inverted ledger (credit additions are negative), so the displayed
   prepaid balance is the negated amount divided by 100. An organization-scoped key without a legacy
   team id is refused with a configuration guidance error instead of calling an unrelated route.
+- **Grok CLI usage (experimental, no API key):** runs `grok --version` first and requires major
+  version 2 or newer (the unified Grok Build CLI), then runs `grok usage --json` and maps `status:
+  ok` plus `usedPercent` to one used-percentage metric: `weekly` for `period: weekly` (weekly
+  `MetricPeriod`), `monthly` for `period: monthly` (monthly `MetricPeriod`), or `usage` for an
+  unnamed/other period. It keeps the supplied reset time and plan inventory, and reports non-ok
+  statuses (`apiKey`, `managedByTeam`, `modelEndpoint`, `selfMetered`, `noBillingData`) as
+  configuration failures rather than zero usage. It does not read `payAsYouGo`, tokens or credential
+  files, does not call an xAI endpoint itself and never logs CLI output.
 - **Moonshot Kimi (experimental):** reads `GET https://api.moonshot.ai/v1/users/me/balance` (global
   host, USD) and maps `available_balance`, `voucher_balance` and `cash_balance` as remaining values; an
   available balance of zero or less marks the limit reached. Keys are region-specific: a Kimi platform
@@ -593,10 +613,11 @@ connections are opt-in, confirmed on the setup step, and explained with their le
 - .NET 10 runtime (supplied by Macro Deck).
 - No browser extension is needed. API-key and generic connections need no separate software. The
   experimental local CLI usage providers additionally require the matching CLI (Claude Code, Codex
-  CLI or the Antigravity CLI `agy`) installed and signed in on the same computer; Claude Code CLI
-  usage reads Claude Code's own usage cache and refreshes it through `claude -p /usage`, Codex CLI
-  usage reads rate limits through `codex app-server`, and Antigravity runs `agy`'s read-only usage
-  command. Cursor needs a Team API key with usage read access created in the Cursor dashboard.
+  CLI, Grok Build CLI 2.x or the Antigravity CLI `agy`) installed and signed in on the same computer;
+  Claude Code CLI usage reads Claude Code's own usage cache and refreshes it through `claude -p
+  /usage`, Codex CLI usage reads rate limits through `codex app-server`, Grok CLI usage runs `grok
+  usage --json`, and Antigravity runs `agy`'s read-only usage command. Cursor needs a Team API key
+  with usage read access created in the Cursor dashboard.
 
 ## Verification before publishing
 

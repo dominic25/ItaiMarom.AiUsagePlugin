@@ -43,6 +43,7 @@ live-verified without a real result.
 | Cursor (`cursor`) | Team API key (Basic auth) | `POST https://api.cursor.com/teams/spend` | Cursor Admin API docs | `CursorProviderTests`, harness | Not live-verified |
 | Mistral AI (`mistral`) | API key | `GET https://api.mistral.ai/v1/billing/budget` | Mistral billing docs | `AdditionalProviderTests`, harness | Not live-verified |
 | xAI (`xai`) | Team-scoped Management API key | `GET https://management-api.x.ai/auth/management-keys/validation`, `/v1/billing/teams/{team}/prepaid/balance` | xAI Management API docs | `AdditionalProviderTests`, harness | Not live-verified |
+| Grok CLI usage (`grok`) | Local Grok Build CLI 2.x sign-in | `grok --version` (requires major 2+) then `grok usage --json` | Grok Build CLI docs and observed command output | `GrokCliProviderTests`, harness | Not live-verified |
 | Moonshot Kimi (`kimi`) | API key | `GET https://api.moonshot.ai/v1/users/me/balance` | Moonshot API docs | `AdditionalProviderTests`, harness | Not live-verified |
 | Vercel AI Gateway (`vercel-ai-gateway`) | API key | `GET https://ai-gateway.vercel.sh/v1/credits`, `/v1/models` | Vercel AI Gateway docs | `AdditionalProviderTests`, harness | Not live-verified |
 | MiniMax M Plan (`minimax`) | M Plan key | `GET https://api.minimax.io/backend/account/token_plan/remains_percent` | MiniMax coding-plan tooling / observed | `AdditionalProviderTests`, harness | Not live-verified |
@@ -74,10 +75,10 @@ live-verified without a real result.
    metric ids that returned (never tokens, cookies or account identifiers). Only then can an adapter be
    described as live-verified.
 6. **Local live probe:** the setup flow validates every connection with one read-only call before
-   saving. For local CLI usage methods, sign in with the provider CLI first (Claude Code, Codex CLI
-   or `agy login`), confirm the consent checkbox and add the connection; API-key adapters are
-   validated with one read-only request. No adapter reads OAuth tokens or asks for a browser session
-   cookie.
+   saving. For local CLI usage methods, sign in with the provider CLI first (Claude Code, Codex CLI,
+   Grok Build CLI 2.x or `agy login`), confirm the consent checkbox and add the connection; API-key
+   adapters are validated with one read-only request. No adapter reads OAuth tokens or asks for a
+   browser session cookie.
 
 ## Release checklist
 

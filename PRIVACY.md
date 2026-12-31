@@ -47,6 +47,12 @@ connection you added:
   `account/rateLimits/read` JSON-RPC messages. The Codex CLI then contacts OpenAI using the sign-in
   it already holds. The plugin never reads `~/.codex/auth.json`, OAuth tokens or other Codex
   credential files and never logs app-server output.
+- **Grok CLI usage (experimental, no API key):** the plugin makes no Grok/xAI network request itself.
+  It checks `grok --version` and requires Grok Build CLI 2.x, then runs the CLI's documented
+  read-only `grok usage --json` command (closed stdin, neutral temporary working directory, 30 s
+  timeout). The Grok CLI then contacts its own service using the sign-in it already holds. The
+  plugin never reads Grok tokens or credential files, never calls a Grok/xAI endpoint itself and
+  never logs CLI output.
 - **Antigravity CLI (experimental, no API key):** the plugin makes no network request itself. It runs
   the locally installed `agy --print /usage --print-timeout 20s --output-format json` (or
   `agy usage --json`) command with `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the Antigravity CLI then contacts
@@ -65,7 +71,7 @@ never follows HTTP redirects with credentials attached. Every built-in adapter k
 same encrypted `apiKey` secret field; the OpenAI, Anthropic and MiniMax pay-as-you-go adapters expect
 their Admin API keys in that field, and xAI expects a team-scoped Management API key rather than an
 inference key. The Cursor adapter expects a Team API key in that field. For the local CLI usage
-providers (Claude Code CLI usage, Codex CLI usage, Antigravity CLI) it is unused. Those providers
+providers (Claude Code CLI usage, Codex CLI usage, Grok CLI usage, Antigravity CLI) it is unused. Those providers
 read only the CLI-owned usage cache named above or use the CLI's own read-only usage command or
 interface, and never read OAuth tokens, credential files, conversation logs, prompts, history files
 or browser cookie databases.
@@ -80,14 +86,15 @@ your Macro Deck. For several consumer subscription plans there is no official pu
 the plan quota is exposed only by the provider's own CLI (its usage cache or its read-only usage
 command):
 
-- **Local CLI usage providers** (Claude Code CLI usage, Codex CLI usage and Antigravity CLI): the
-  provider's own CLI is installed and signed in on your computer. The plugin reads only Claude Code's
-  own usage cache key (`cachedUsageUtilization`), uses Codex CLI's own documented read-only
-  `account/rateLimits/read` app-server interface, or runs the CLI's own read-only usage command with
-  fixed arguments. It never reads or refreshes OAuth tokens or credential files, never calls a
-  private provider endpoint directly with CLI credentials, never writes, modifies, rotates or deletes
-  credential files, never copies tokens into its own configuration, never reads conversation logs,
-  prompts or history files, and never logs credential contents or process output.
+- **Local CLI usage providers** (Claude Code CLI usage, Codex CLI usage, Grok CLI usage and
+  Antigravity CLI): the provider's own CLI is installed and signed in on your computer. The plugin
+  reads only Claude Code's own usage cache key (`cachedUsageUtilization`), uses Codex CLI's own
+  documented read-only `account/rateLimits/read` app-server interface, or runs the CLI's own
+  read-only usage command (`grok usage --json`; `agy ...`) with fixed arguments. It never reads or
+  refreshes OAuth tokens or credential files, never calls a private provider endpoint directly with
+  CLI credentials, never writes, modifies, rotates or deletes credential files, never copies tokens
+  into its own configuration, never reads conversation logs, prompts or history files, and never
+  logs credential contents or process output.
 
 **Opt-in and user control:** nothing local is read and no CLI is run until you add a specific local
 CLI connection for that provider and confirm the explicit consent checkbox on its setup step, which
@@ -128,10 +135,11 @@ documented window length and is never sent anywhere.
   Claude Code's `.claude.json` and, when stale, runs `claude -p /usage --no-session-persistence
   --output-format json` with closed standard input, a neutral temporary working directory and a 60 s
   timeout. The Codex CLI usage provider runs `codex app-server` and exchanges only `initialize`,
-  `initialized` and `account/rateLimits/read` over stdio with a 30 s timeout. The Antigravity CLI
-  provider runs the user's `agy` executable with fixed read-only usage arguments. All run without a
-  shell and never log command output. Each provider CLI performs any authenticated request using the
-  sign-in it already holds.
+  `initialized` and `account/rateLimits/read` over stdio with a 30 s timeout. The Grok CLI usage
+  provider checks `grok --version` and runs `grok usage --json` with closed standard input, a neutral
+  temporary working directory and a 30 s timeout. The Antigravity CLI provider runs the user's `agy`
+  executable with fixed read-only usage arguments. All run without a shell and never log command
+  output. Each provider CLI performs any authenticated request using the sign-in it already holds.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
   Cookie headers and cookie flags are ignored; only API-key style credentials are kept, in the
   encrypted generic connector secret fields.

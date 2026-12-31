@@ -58,6 +58,7 @@ internal sealed class ProviderRegistry
 			new ProviderEntry(Cursor(), new CursorProvider(httpClientFactory, time)),
 			new ProviderEntry(Mistral(), new MistralProvider(httpClientFactory, time)),
 			new ProviderEntry(Xai(), new XaiProvider(httpClientFactory, time)),
+			new ProviderEntry(GrokCli(), new GrokCliProvider(time)),
 			new ProviderEntry(Kimi(), new KimiProvider(httpClientFactory, time)),
 			new ProviderEntry(VercelAiGateway(), new VercelAiGatewayProvider(httpClientFactory, time)),
 			new ProviderEntry(MiniMax(), new MiniMaxProvider(httpClientFactory, time)),
@@ -271,11 +272,29 @@ internal sealed class ProviderRegistry
 			Id = XaiProvider.ProviderId,
 			DisplayName = Strings.Providers.Xai.Name(),
 			Description = Strings.Providers.Xai.Description(),
+			SignInLabel = Strings.Providers.Xai.SignIn(),
 			Experimental = true,
 			MinimumRefreshSeconds = 60,
 			DefaultRefreshSeconds = 300,
 			ConsoleUrl = "https://console.x.ai/",
 			UsageDashboardUrl = "https://console.x.ai/team/default/billing"
+		};
+	}
+
+	internal static ProviderDescriptor GrokCli()
+	{
+		return new ProviderDescriptor
+		{
+			Id = GrokCliProvider.ProviderId,
+			DisplayName = Strings.Providers.GrokCli.Name(),
+			Description = Strings.Providers.GrokCli.Description(),
+			SignInLabel = Strings.Providers.GrokCli.SignIn(),
+			Experimental = true,
+			Credential = ProviderCredentialKind.LocalSignIn,
+			MinimumRefreshSeconds = 60,
+			DefaultRefreshSeconds = 300,
+			ConsoleUrl = "https://grok.com/",
+			UsageDashboardUrl = "https://grok.com/dashboard/usage"
 		};
 	}
 

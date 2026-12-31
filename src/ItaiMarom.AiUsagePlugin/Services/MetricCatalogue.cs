@@ -80,6 +80,13 @@ internal static class MetricCatalogue
 					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.CodexCli.Weekly()), "%", false)
 				];
 
+			case GrokCliProvider.ProviderId:
+				return
+				[
+					new KnownMetric("weekly", LocalizedTexts.Resolve(Strings.Providers.GrokCli.Weekly()), "%", false),
+					new KnownMetric("monthly", LocalizedTexts.Resolve(Strings.Providers.GrokCli.Monthly()), "%", false)
+				];
+
 			case AntigravityProvider.ProviderId:
 				// Only the bucket id confirmed by the publisher's live agy check is declared statically;
 				// other buckets (5-hour, third-party pools) are discovered from the live snapshot and

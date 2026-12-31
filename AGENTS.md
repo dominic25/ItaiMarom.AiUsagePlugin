@@ -22,8 +22,9 @@ src/ItaiMarom.AiUsagePlugin/
                              experimental OpenAI, Anthropic, Mistral, xAI, Kimi, Vercel AI Gateway,
                              MiniMax M Plan / pay-as-you-go, MartLLM, OpenRouter, DeepSeek, Synthetic,
                              Groq, Z.AI / BigModel adapters, local CLI usage adapters (Claude Code
-                             CLI cache/command, Codex CLI app-server, Antigravity CLI command),
-                             LocalSignIn helper, API-key Cursor adapter, Statuspage status feed
+                             CLI cache/command, Codex CLI app-server, Grok CLI command, Antigravity
+                             CLI command), LocalSignIn helper, API-key Cursor adapter, Statuspage
+                             status feed
   Services/                  snapshot stores, UsageService scheduler, history, status polls, formatting
   ConfigFlow/                provider group picker, sign-in method picker, account flow (API key /
                              local CLI usage cache or command), generic import/preview flow
@@ -166,8 +167,9 @@ sync; do not weaken them without checking the current guidelines again.
 
 - Adapters that expose reset-based usage percentages set `MetricSnapshot.Period` to the documented
   `MetricPeriod` (OpenCode Go rolling/weekly/monthly, Claude Code CLI and Codex CLI 5-hour/weekly,
-  Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly, Synthetic
-  hourly/daily/weekly/monthly, Z.AI and Vercel Token Pass windows). Leave `MetricPeriod.None` when the window is not documented; the
+  Grok CLI weekly/monthly, Mistral monthly where a reset is supplied, MiniMax 5-hour/weekly,
+  Synthetic hourly/daily/weekly/monthly, Z.AI and Vercel Token Pass windows). Leave
+  `MetricPeriod.None` when the window is not documented; the
   graph then shows no line for that metric and reports "No reset window to graph".
 - Experimental providers and methods must invite feedback in the setup flow (`UsageConfigFlow` adds
   `Strings.Setup.Experimental.*` instructions covering what to include in a GitHub issue and the log
@@ -183,22 +185,23 @@ sync; do not weaken them without checking the current guidelines again.
 - Only **OpenCode Go** (live-tested by the publisher) and the **Generic HTTP/JSON** connector (tested
   against a local mock server) are presented as tested. OpenAI, Anthropic, Mistral, xAI, OpenRouter,
   DeepSeek, Moonshot Kimi, Vercel AI Gateway, MiniMax M Plan, MiniMax pay-as-you-go, MartLLM, Synthetic,
-  Groq, Z.AI, Z.AI BigModel China, Claude Code CLI, Codex CLI, Antigravity CLI and Cursor are
-  **experimental**: labelled in descriptor names, descriptions and README, built from published API
-  docs, provider CLI tooling or observed requests (and, for Z.AI / the local adapters, the usage
+  Groq, Z.AI, Z.AI BigModel China, Claude Code CLI, Codex CLI, Grok CLI, Antigravity CLI and Cursor
+  are **experimental**: labelled in descriptor names, descriptions and README, built from published
+  API docs, provider CLI tooling or observed requests (and, for Z.AI / the local adapters, the usage
   endpoints those tools call), and must not be advertised as live-verified until someone records a
   live test. Antigravity CLI has a publisher live check with the publisher's real local setup on
   2026-12-28 (`agy`, Gemini weekly remaining bucket), recorded in VERIFICATION.md, and stays labelled
-  experimental until verified across plans. 21 adapters in total: 2 tested and 19 experimental.
+  experimental until verified across plans. 22 adapters in total: 2 tested and 20 experimental.
 - Gemini CLI sign-in and Claude Code OAuth-token sign-in were removed at Store review because Google
   and Anthropic do not permit third-party software to use those sign-ins; do not add them back.
   Anthropic remains available through its API-key adapter, and Claude Pro/Max plan usage is exposed
   only through Claude Code's own usage cache and read-only CLI command (no OAuth token read, no
   private endpoint call). OpenAI/ChatGPT plan usage is exposed only through Codex CLI's documented
   read-only app-server method `account/rateLimits/read` (no `auth.json`/OAuth token read, no private
-  ChatGPT endpoint call). Never add an adapter that reads or refreshes CLI OAuth tokens or calls a
-  private endpoint with them.
-- Local CLI usage providers (Claude Code CLI, Codex CLI, Antigravity CLI) are
+  ChatGPT endpoint call). Grok/SuperGrok plan usage is exposed only through Grok Build CLI 2.x's
+  documented `grok usage --json` command (no token/credential read, no xAI endpoint call). Never add
+  an adapter that reads or refreshes CLI OAuth tokens or calls a private endpoint with them.
+- Local CLI usage providers (Claude Code CLI, Codex CLI, Grok CLI, Antigravity CLI) are
   `ProviderCredentialKind.LocalSignIn`: no secret field, no key stored by the plugin, and the setup
   flow validates by running one read-only usage fetch. The account step requires the `consent`
   checkbox (`Setup.Consent.*`) before validating or reading anything, and the setup instructions start
@@ -207,14 +210,17 @@ sync; do not weaken them without checking the current guidelines again.
   provider's own read-only usage interface/command (`claude -p /usage --no-session-persistence
   --output-format json` with closed stdin, neutral working directory and a 60 s timeout; `codex
   app-server` over stdio JSONL exchanging only `initialize`, `initialized` and
-  `account/rateLimits/read` with a 30 s timeout; `agy --print /usage --print-timeout 20s
+  `account/rateLimits/read` with a 30 s timeout; `grok --version` requiring major 2+ then the fixed
+  `grok usage --json` command with a 30 s timeout; `agy --print /usage --print-timeout 20s
   --output-format json`, alternate `agy usage --json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`) with
-  bounded timeouts, no shell, and fixed argument lists. They never read credential/OAuth files, never
-  write, rotate or refresh credential files on disk, never copy CLI tokens into plugin configuration,
-  never log file contents or process output, and never read conversation logs/history. Environment
-  overrides `CLAUDE_CONFIG_DIR`, `CLAUDE_BIN`, `CODEX_BIN`, `CODEX_INSTALL_DIR` and `AGY_BIN` are
-  honoured; `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN` only accept existing executable paths while lookup
-  also checks PATH and standard install locations for the CLI.
+  bounded timeouts, no shell, and fixed argument lists. Grok non-ok statuses (`apiKey`,
+  `managedByTeam`, `modelEndpoint`, `selfMetered`, `noBillingData`) are configuration failures, never
+  zero, and `payAsYouGo` is ignored. They never read credential/OAuth files, never write, rotate or
+  refresh credential files on disk, never copy CLI tokens into plugin configuration, never log file
+  contents or process output, and never read conversation logs/history. Environment overrides
+  `CLAUDE_CONFIG_DIR`, `CLAUDE_BIN`, `CODEX_BIN`, `CODEX_INSTALL_DIR`, `GROK_BIN`, `GROK_BIN_DIR`,
+  `GROK_HOME` and `AGY_BIN` are honoured; `CLAUDE_BIN`/`CODEX_BIN`/`GROK_BIN`/`AGY_BIN` only accept
+  existing executable paths while lookup also checks PATH and standard install locations for the CLI.
 - There is no browser-session sign-in: Claude web and ChatGPT web adapters were removed, and no adapter
   or helper may ask for, parse or send a browser session cookie. Cursor uses only its official Admin
   API with a Team API key the user enters.
@@ -230,7 +236,9 @@ sync; do not weaken them without checking the current guidelines again.
   from Claude Code's cache (refreshing by running the CLI's `/usage` command when stale), never
   deriving its own percentages; Codex CLI reports the supplied rate-limit windows from Codex
   app-server's `account/rateLimits/read` (primary/secondary and per-limit buckets), never deriving
-  its own percentages; Cursor calls `POST https://api.cursor.com/teams/spend` with the Team API key the
+  its own percentages; Grok CLI reports the supplied `usedPercent`, period and reset time from
+  `grok usage --json` (ignoring `payAsYouGo` and never turning non-ok statuses into zero); Cursor
+  calls `POST https://api.cursor.com/teams/spend` with the Team API key the
   user enters (Basic auth) and follows the reported pages up to `MaxPages`; each team member's supplied
   `overallSpendCents` (normalized exactly from cents to USD) and `fastPremiumRequests` are separate
   metrics, never summed across members, with no invented percentage. OpenAI reads single supplied
@@ -266,8 +274,8 @@ sync; do not weaken them without checking the current guidelines again.
   (401 Authentication, 403 Entitlement, 404/410 EndpointChanged, 3xx EndpointChanged, 429 RateLimited
   with `Retry-After`, 408/5xx ProviderError transient, other 4xx Rejected).
 - Setup flow provider selection is two levels: the first step (`provider`, field `providerGroup`)
-  lists provider groups from `ProviderGroups.Build` (Claude, OpenAI, Google Gemini, MiniMax,
-  Z.AI / BigModel and single-method groups), and the `sign-in` step (field `provider`) lists the
+  lists provider groups from `ProviderGroups.Build` (Claude, OpenAI, Google Gemini, xAI / Grok,
+  MiniMax, Z.AI / BigModel and single-method groups), and the `sign-in` step (field `provider`) lists the
   sign-in methods of the chosen group. Single-method groups skip the `sign-in` step. The stored
   `provider` value stays the adapter id so widgets, variables, history and existing connections keep
   working; `providerGroup` is stored as a plain setting only so the host can prefill the first step
