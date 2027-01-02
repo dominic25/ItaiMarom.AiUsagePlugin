@@ -33,6 +33,16 @@ public sealed class LocalSignInProviderTests
 		return path;
 	}
 
+	private static void AssertPrivateWorkingDirectoryWasUsedAndRemoved(string path)
+	{
+		var sharedTemp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		Assert.That(
+			Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+			Is.Not.EqualTo(sharedTemp),
+			"CLI runs in its own private subdirectory, never the shared temp folder");
+		Assert.That(Directory.Exists(path), Is.False, "the private working directory is removed after the CLI exits");
+	}
+
 	private static async Task WithEnvAsync(string name, string? value, Func<Task> body)
 	{
 		var previous = Environment.GetEnvironmentVariable(name);
@@ -173,11 +183,12 @@ public sealed class LocalSignInProviderTests
 		var freshPath = Path.Combine(dir, "fresh.json");
 		await File.WriteAllTextAsync(freshPath, ClaudeCacheJson(_now, 66m, 23m));
 		var argsPath = Path.Combine(dir, "args.txt");
+		var cwdPath = Path.Combine(dir, "cwd.txt");
 		var script = WriteScript(
 			dir,
 			"claude",
-			$"echo %* > \"{argsPath}\"\ncopy /Y \"{freshPath}\" \"%CLAUDE_CONFIG_DIR%\\.claude.json\" >nul",
-			$"printf '%s\\n' \"$*\" > '{argsPath}'\ncp '{freshPath}' \"$CLAUDE_CONFIG_DIR/.claude.json\"");
+			$"echo %CD% > \"{cwdPath}\"\necho %* > \"{argsPath}\"\ncopy /Y \"{freshPath}\" \"%CLAUDE_CONFIG_DIR%\\.claude.json\" >nul",
+			$"pwd > '{cwdPath}'\nprintf '%s\\n' \"$*\" > '{argsPath}'\ncp '{freshPath}' \"$CLAUDE_CONFIG_DIR/.claude.json\"");
 		var provider = new ClaudeCliProvider(new ManualTimeProvider(_now));
 		var connection = new ProviderConnection { Id = Guid.NewGuid(), Name = "Claude", ProviderId = ClaudeCliProvider.ProviderId };
 
@@ -195,6 +206,7 @@ public sealed class LocalSignInProviderTests
 
 		Assert.That(await File.ReadAllTextAsync(argsPath), Does.Contain("/usage"));
 		Assert.That(await File.ReadAllTextAsync(argsPath), Does.Contain("--no-session-persistence"));
+		AssertPrivateWorkingDirectoryWasUsedAndRemoved((await File.ReadAllTextAsync(cwdPath)).Trim());
 	}
 
 	[Test]
@@ -241,12 +253,16 @@ public sealed class LocalSignInProviderTests
 		var initialize = """{"jsonrpc":"2.0","id":1,"result":{"userAgent":"codex-test"}}""";
 		var limits = $$"""{"jsonrpc":"2.0","id":2,"result": {{resultJson}} }""";
 		var windows = $$"""
+			if not "%1"=="app-server" exit /b 3
+			echo %CD% > "%~dp0cwd.txt"
 			set /p first=
 			echo {{initialize}}
 			ping -n 2 127.0.0.1 >nul
 			echo {{limits}}
 			""";
 		var unix = $$"""
+			[ "$1" = "app-server" ] || exit 3
+			pwd > "$(dirname "$0")/cwd.txt"
 			IFS= read -r first
 			printf '%s\n' '{{initialize}}'
 			sleep 0.3
@@ -375,6 +391,7 @@ public sealed class LocalSignInProviderTests
 		});
 
 		var initialize = CodexCliProvider.InitializeRequest();
+		var recordedDirectory = (await File.ReadAllTextAsync(Path.Combine(dir, "cwd.txt"))).Trim();
 		Assert.Multiple(() =>
 		{
 			Assert.That(initialize, Does.Contain("\"method\":\"initialize\""));
@@ -383,6 +400,7 @@ public sealed class LocalSignInProviderTests
 			Assert.That(CodexCliProvider.RateLimitsRequest, Does.Contain("\"method\":\"account/rateLimits/read\""));
 			Assert.That(CodexCliProvider.RateLimitsRequest, Does.Not.Contain("auth.json"));
 		});
+		AssertPrivateWorkingDirectoryWasUsedAndRemoved(recordedDirectory);
 	}
 
 	[Test]
@@ -403,12 +421,14 @@ public sealed class LocalSignInProviderTests
 		var initialize = """{"jsonrpc":"2.0","id":1,"result":{"userAgent":"codex-test"}}""";
 		var authError = """{"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"authentication required"}}""";
 		var windows = $$"""
+			if not "%1"=="app-server" exit /b 3
 			set /p first=
 			echo {{initialize}}
 			ping -n 2 127.0.0.1 >nul
 			echo {{authError}}
 			""";
 		var unix = $$"""
+			[ "$1" = "app-server" ] || exit 3
 			IFS= read -r first
 			printf '%s\n' '{{initialize}}'
 			sleep 0.3
@@ -503,6 +523,40 @@ public sealed class LocalSignInProviderTests
 		var big = Path.Combine(dir, "big.json");
 		await File.WriteAllTextAsync(big, "{\"a\":\"" + new string('x', 512 * 1024) + "\"}");
 		Assert.That(await LocalSignIn.ReadJsonFileAsync(big, CancellationToken.None), Is.Null);
+	}
+
+	[Test]
+	public void Private_working_directories_are_unique_empty_private_and_removed()
+	{
+		var sharedTemp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		var first = LocalSignIn.CreatePrivateWorkingDirectory();
+		var second = LocalSignIn.CreatePrivateWorkingDirectory();
+		Assert.That(first, Is.Not.Null);
+		Assert.That(second, Is.Not.Null);
+		try
+		{
+			Assert.Multiple(() =>
+			{
+				Assert.That(Path.GetFullPath(first!).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Is.Not.EqualTo(sharedTemp));
+				Assert.That(first, Is.Not.EqualTo(second));
+				Assert.That(Directory.Exists(first!), Is.True);
+				Assert.That(Directory.Exists(second!), Is.True);
+				Assert.That(Directory.EnumerateFileSystemEntries(first!), Is.Empty);
+				Assert.That(Directory.EnumerateFileSystemEntries(second!), Is.Empty);
+				if (!OperatingSystem.IsWindows())
+				{
+					Assert.That(File.GetUnixFileMode(first!), Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+				}
+			});
+		}
+		finally
+		{
+			LocalSignIn.DeletePrivateWorkingDirectory(first);
+			LocalSignIn.DeletePrivateWorkingDirectory(second);
+		}
+
+		Assert.That(Directory.Exists(first!), Is.False);
+		Assert.That(Directory.Exists(second!), Is.False);
 	}
 
 	// ----- Static metric catalogue -----

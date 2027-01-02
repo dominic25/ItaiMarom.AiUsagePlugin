@@ -152,7 +152,7 @@ internal static class GenericRequest
 					return false;
 				}
 
-				if (!IsHeaderName(headerName))
+				if (!IsHeaderName(headerName) || !IsAllowedAuthHeaderName(headerName))
 				{
 					error = "header-invalid";
 					return false;
@@ -168,7 +168,7 @@ internal static class GenericRequest
 					return false;
 				}
 
-				if (!IsHeaderName(headerName))
+				if (!IsHeaderName(headerName) || !IsAllowedAuthHeaderName(headerName))
 				{
 					error = "header-invalid";
 					return false;
@@ -459,6 +459,11 @@ internal static class GenericRequest
 		}
 
 		return false;
+	}
+
+	private static bool IsAllowedAuthHeaderName(string name)
+	{
+		return !string.Equals(name.Trim(), "Cookie", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private static bool IsHeaderName(string name)

@@ -1330,9 +1330,6 @@
   <data name="Setup.Generic.Auth.Bearer" xml:space="preserve">
     <value>Bearer token</value>
   </data>
-  <data name="Setup.Generic.Auth.Cookie" xml:space="preserve">
-    <value>Cookie header</value>
-  </data>
   <data name="Setup.Generic.Auth.Custom" xml:space="preserve">
     <value>Custom header</value>
   </data>

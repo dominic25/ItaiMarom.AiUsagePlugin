@@ -73,90 +73,104 @@ internal sealed class CodexCliProvider : IUsageProvider, IDisposable
 		DateTimeOffset now,
 		CancellationToken cancellationToken)
 	{
-		Process? process;
+		var workingDirectory = LocalSignIn.CreatePrivateWorkingDirectory();
+		if (workingDirectory is null)
+		{
+			return ProviderUsageResult.Failed(FailureCategory.Configuration, "working-directory-failed");
+		}
+
 		try
 		{
-			var startInfo = new ProcessStartInfo
+			Process? process;
+			try
 			{
-				FileName = cli,
-				WorkingDirectory = Path.GetTempPath(),
-				RedirectStandardInput = true,
-				RedirectStandardOutput = true,
-				RedirectStandardError = true,
-				UseShellExecute = false,
-				CreateNoWindow = true
-			};
-			process = Process.Start(startInfo);
-			if (process is null)
+				var startInfo = new ProcessStartInfo
+				{
+					FileName = cli,
+					WorkingDirectory = workingDirectory,
+					RedirectStandardInput = true,
+					RedirectStandardOutput = true,
+					RedirectStandardError = true,
+					UseShellExecute = false,
+					CreateNoWindow = true
+				};
+				startInfo.ArgumentList.Add("app-server");
+				process = Process.Start(startInfo);
+				if (process is null)
+				{
+					return ProviderUsageResult.Failed(FailureCategory.Configuration, "codex-cli-not-found");
+				}
+			}
+			catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
 			{
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "codex-cli-not-found");
 			}
-		}
-		catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
-		{
-			return ProviderUsageResult.Failed(FailureCategory.Configuration, "codex-cli-not-found");
-		}
 
-		using (process)
-		{
-			using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-			timeoutSource.CancelAfter(ProcessTimeout);
-			var token = timeoutSource.Token;
-			var stderrTask = LocalSignIn.ReadBoundedAsync(process.StandardError, MaxStderrChars, token);
-			try
+			using (process)
 			{
-				await SendAsync(process.StandardInput, InitializeRequest(), token).ConfigureAwait(false);
-				using var initialize = await ReadResponseAsync(process.StandardOutput, 1, token).ConfigureAwait(false);
-				if (initialize is null)
+				using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+				timeoutSource.CancelAfter(ProcessTimeout);
+				var token = timeoutSource.Token;
+				var stderrTask = LocalSignIn.ReadBoundedAsync(process.StandardError, MaxStderrChars, token);
+				try
 				{
-					return await NoResponseAsync(process, stderrTask).ConfigureAwait(false);
-				}
+					await SendAsync(process.StandardInput, InitializeRequest(), token).ConfigureAwait(false);
+					using var initialize = await ReadResponseAsync(process.StandardOutput, 1, token).ConfigureAwait(false);
+					if (initialize is null)
+					{
+						return await NoResponseAsync(process, stderrTask).ConfigureAwait(false);
+					}
 
-				if (ReadError(initialize.RootElement) is { } initializeError)
+					if (ReadError(initialize.RootElement) is { } initializeError)
+					{
+						return initializeError;
+					}
+
+					await SendAsync(process.StandardInput, InitializedNotification, token).ConfigureAwait(false);
+					await SendAsync(process.StandardInput, RateLimitsRequest, token).ConfigureAwait(false);
+					using var limits = await ReadResponseAsync(process.StandardOutput, 2, token).ConfigureAwait(false);
+					if (limits is null)
+					{
+						return await NoResponseAsync(process, stderrTask).ConfigureAwait(false);
+					}
+
+					if (ReadError(limits.RootElement) is { } limitsError)
+					{
+						return limitsError;
+					}
+
+					if (!limits.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object)
+					{
+						return ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "codex-usage-missing");
+					}
+
+					return ParseRateLimits(result, now);
+				}
+				catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
 				{
-					return initializeError;
+					return ProviderUsageResult.Failed(FailureCategory.Network, "codex-cli-timeout");
 				}
-
-				await SendAsync(process.StandardInput, InitializedNotification, token).ConfigureAwait(false);
-				await SendAsync(process.StandardInput, RateLimitsRequest, token).ConfigureAwait(false);
-				using var limits = await ReadResponseAsync(process.StandardOutput, 2, token).ConfigureAwait(false);
-				if (limits is null)
+				catch (OperationCanceledException)
 				{
-					return await NoResponseAsync(process, stderrTask).ConfigureAwait(false);
+					throw;
 				}
-
-				if (ReadError(limits.RootElement) is { } limitsError)
-				{
-					return limitsError;
-				}
-
-				if (!limits.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object)
+				catch (InvalidDataException)
 				{
 					return ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "codex-usage-missing");
 				}
-
-				return ParseRateLimits(result, now);
+				catch (IOException)
+				{
+					return await NoResponseAsync(process, stderrTask).ConfigureAwait(false);
+				}
+				finally
+				{
+					LocalSignIn.Kill(process);
+				}
 			}
-			catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-			{
-				return ProviderUsageResult.Failed(FailureCategory.Network, "codex-cli-timeout");
-			}
-			catch (OperationCanceledException)
-			{
-				throw;
-			}
-			catch (InvalidDataException)
-			{
-				return ProviderUsageResult.Failed(FailureCategory.InvalidResponse, "codex-usage-missing");
-			}
-			catch (IOException)
-			{
-				return await NoResponseAsync(process, stderrTask).ConfigureAwait(false);
-			}
-			finally
-			{
-				LocalSignIn.Kill(process);
-			}
+		}
+		finally
+		{
+			LocalSignIn.DeletePrivateWorkingDirectory(workingDirectory);
 		}
 	}
 

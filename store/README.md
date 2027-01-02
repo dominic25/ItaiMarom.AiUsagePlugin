@@ -14,20 +14,23 @@ powershell -ExecutionPolicy Bypass -File store/validate.ps1
 | `01-hero.png` | The 5 x 4 demo deck at a glance: Metric Bar, Metric Ring, Overview Rows and Overview Rings on the publisher's real OpenCode Go connection. |
 | `02-widgets.png` | The Metric widget in Ring and Bar styles, with the ring-or-bar-only-when-a-percentage rule. |
 | `03-board-gauges.png` | The Overview widget in Rows and Rings layouts, with the guarded total and state colours. |
-| `04-graph.png` | The Overview Graph layout: one combined chart with a 0–100% scale, gridlines and 5-hour, weekly and monthly series, each in its own colour, with dashed projections to reset. |
+| `04-graph.png` | The Overview Graph layout: one combined chart with a 0-100% scale, gridlines, a real local date/time axis spanning each metric's current reset window (window start to reset) and 5-hour, weekly and monthly series, each in its own colour, with dashed projections to reset. |
 | `05-names.png` | The AI Usage Hub integration page listing both widgets with their descriptions and sample previews. |
 
 ## Captures in `src/img/`
 
-All images are real captures from Macro Deck 3.1.2 on Windows with AI Usage Hub **1.11.0** installed,
-the **AI Usage Hub Demo** profile open on its **AI Usage** folder (5 x 4 cells) and its **Usage Graph**
-folder, reading the publisher's live OpenCode Go connection (7% rolling, 13% weekly, 47% monthly at
-capture time). `deck.png` is the full AI Usage folder grid; `meter.png` (Metric, Bar style), `tile.png`
-(Metric, Ring style), `board.png` (Overview, Rows layout) and `gauges.png` (Overview, Rings layout) are
-the four widget tiles cut from the same capture. `graph.png` is the 5 x 4 Overview Graph widget from
-the Usage Graph folder, showing recorded history and dashed projections of 7.2%, 53.8% and 161.2% at reset.
-`plugin-widgets.png` is the Widgets tab of the plugin's integration page in the same session, showing
-the two widget cards.
+Most images are real captures from Macro Deck 3.1.2 on Windows with AI Usage Hub **1.11.0** installed,
+the **AI Usage Hub Demo** profile open on its **AI Usage** folder (5 x 4 cells), reading the publisher's
+live OpenCode Go connection (7% rolling, 13% weekly, 47% monthly at capture time). `deck.png` is the
+full AI Usage folder grid; `meter.png` (Metric, Bar style), `tile.png` (Metric, Ring style), `board.png`
+(Overview, Rows layout) and `gauges.png` (Overview, Rings layout) are the four widget tiles cut from
+the same capture. `plugin-widgets.png` is the Widgets tab of the plugin's integration page in the same
+session, showing the two widget cards.
+
+`graph.png` was recaptured on 2027-01-02 with AI Usage Hub **1.13.1** in the **AI Usage Hub Demo**
+profile's **Usage Graph** folder: the 5 x 4 Overview Graph widget showing recorded history on a real
+local date/time axis (window start to reset) and dashed projections of 1.5%, 50% and 147.6% at reset
+for the OpenCode Go rolling, weekly and monthly limits (1%, 36% and 59% used at capture time).
 
 The page background, headline, pills and panel frames are presentation, not plugin UI. The icon
 (`src/ItaiMarom.AiUsagePlugin/Assets/icon.svg`) and slide layouts were created with AI assistance;

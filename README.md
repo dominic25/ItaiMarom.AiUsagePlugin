@@ -217,7 +217,7 @@ should say "Unknown" (OpenCode publishes no status feed this plugin reads).
 
 Use it for any provider that exposes usage, balance or quota through an HTTP request you configure
 yourself, including dashboard requests that accept a bearer token or API key. Cookie authentication is
-not supported and no browser session cookie is requested.
+not supported, `Cookie` is rejected as an auth header name, and no browser session cookie is requested.
 
 1. **Import from cURL (optional).** In the provider's own dashboard open the developer tools, copy the
    request that loads usage (for example "Copy as cURL"), and paste it into the setup flow. The paste is
@@ -233,8 +233,9 @@ not supported and no browser session cookie is requested.
      HTTP" is explicitly enabled for a self-hosted provider on a trusted network. Credentials in the
      URL (`user:pass@host`) are rejected. Redirects are never followed; a redirect is reported as
      "Endpoint changed".
-   - **Extra headers / body:** optional JSON object of plain headers (credential headers are rejected
-     here) and an optional body for POST (stored as plain configuration - do not put secrets in it).
+   - **Extra headers / body:** optional JSON object of plain headers (credential headers including
+     `Cookie` are rejected here) and an optional body for POST (stored as plain configuration - do
+     not put secrets in it).
    - Optional advanced settings: quick links (label to HTTP(S) URL JSON), a Statuspage-compatible
      `status.json` URL for provider status, and the refresh interval.
 3. **Metrics mapping.** Map JSON paths from the response to metrics. The guided fields define the first
@@ -312,16 +313,18 @@ explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legit
    - **Claude Code CLI usage:** reads only `cachedUsageUtilization` from `~/.claude.json` (or
      `$CLAUDE_CONFIG_DIR/.claude.json` when set). When that snapshot is fresh (5 minutes) it is used
      as-is; when stale, the plugin runs Claude Code's own `claude -p /usage
-     --no-session-persistence --output-format json` (closed stdin, neutral temp working directory,
-     60 s timeout) to refresh the cache and re-reads it. Lookup order for `claude`: `%CLAUDE_BIN%` /
+     --no-session-persistence --output-format json` (closed stdin, a fresh private empty working
+     directory removed after the run, 60 s timeout) to refresh the cache and re-reads it. Lookup
+     order for `claude`: `%CLAUDE_BIN%` /
      `CLAUDE_BIN` (an existing executable), then `claude`/`claude.exe`/`claude.cmd` on `PATH`,
      `~/.local/bin`, `~/.claude/local`, standard Windows app/npm/Claude install folders, the Claude
      desktop app and VS Code/Cursor/Windsurf extension folders. The plugin never reads or refreshes
      Claude OAuth credentials, never calls an Anthropic endpoint itself, never logs CLI output and
      never reads conversation logs.
-   - **Codex CLI usage:** starts `codex app-server` (stdio JSONL, neutral temp working directory,
-     30 s timeout) and sends the documented read-only handshake `initialize`, `initialized` and
-     `account/rateLimits/read`. It maps the supplied primary, secondary and per-limit windows to
+   - **Codex CLI usage:** starts `codex app-server` (stdio JSONL, a fresh private empty working
+     directory removed after the run, 30 s timeout) and sends the documented read-only handshake
+     `initialize`, `initialized` and `account/rateLimits/read`. It maps the supplied primary,
+     secondary and per-limit windows to
      5-hour, weekly and extra rate-limit percentages with reset times and plan, then closes the
      process. Lookup order for `codex`: `%CODEX_BIN%` / `CODEX_BIN` (an existing executable), then
      `CODEX_INSTALL_DIR`, `codex`/`codex.exe`/`codex.cmd` on `PATH`, `~/.local/bin`, `~/.codex/bin`,
@@ -330,9 +333,9 @@ explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legit
      endpoint itself, never logs app-server output and never reads conversation logs.
    - **Grok CLI usage:** checks `grok --version` and requires Grok Build CLI 2.x (major version 2 or
      newer; older 1.x builds are refused because their `usage` command cannot read plan usage), then
-     runs `grok usage --json` with fixed arguments, closed stdin, a neutral temporary working
-     directory and a 30 s timeout. It maps `status: ok` used percentages, weekly/monthly/other period
-     and reset time plus the plan; non-ok statuses (`apiKey`, `managedByTeam`, `modelEndpoint`,
+     runs `grok usage --json` with fixed arguments, closed stdin, a fresh private empty working
+     directory removed after the run, and a 30 s timeout. It maps `status: ok` used percentages,
+     weekly/monthly/other period and reset time plus the plan; non-ok statuses (`apiKey`, `managedByTeam`, `modelEndpoint`,
      `selfMetered`, `noBillingData`) are reported as unavailable, never as 0%. `payAsYouGo` is
      ignored because it is not a verified included-pool figure. Lookup order for `grok`: `%GROK_BIN%`
      / `GROK_BIN` (an existing executable), `GROK_BIN_DIR`, `$GROK_HOME/bin` or `~/.grok/bin`,
@@ -346,8 +349,10 @@ explained in [PRIVACY.md](PRIVACY.md#why-cli-usage-cachescommands-are-used-legit
      never reads or writes Antigravity credentials; the CLI performs its own authenticated request.
 4. The plugin never reads OAuth tokens or credential files, never writes or refreshes them, never
    copies CLI output into its own configuration, never logs command output and never reads
-   conversation logs or other CLI history files. Local files and CLIs are used only when a local CLI
-   connection exists and the user confirmed the consent checkbox.
+   conversation logs or other CLI history files. Each Claude, Codex and Grok CLI process starts in
+   its own private empty working directory, never in the shared temp folder, and that folder is
+   removed after the run. Local files and CLIs are used only when a local CLI connection exists and
+   the user confirmed the consent checkbox.
 
 For any other endpoint you configure yourself that exposes usage through a single HTTP request, the
 **Generic HTTP/JSON** connector calls it with API-key style auth you enter yourself (bearer token, header
@@ -643,8 +648,8 @@ Package and validate before a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.1.macroDeckPlugin
 ```
 
 The CLI is pinned to 3.0.5, the same version as the Macro Deck packages in `Directory.Packages.props`.

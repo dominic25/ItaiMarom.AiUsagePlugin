@@ -70,6 +70,46 @@ internal static class LocalSignIn
 		return path;
 	}
 
+	/// <summary>
+	/// Creates a unique, empty, owner-only working directory for one CLI run so a provider CLI never
+	/// starts in the shared temp folder or in a user project.
+	/// </summary>
+	public static string? CreatePrivateWorkingDirectory()
+	{
+		string? path = null;
+		try
+		{
+			path = Directory.CreateTempSubdirectory("ai-usage-hub-").FullName;
+			if (!OperatingSystem.IsWindows())
+			{
+				File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			}
+
+			return path;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+		{
+			DeletePrivateWorkingDirectory(path);
+			return null;
+		}
+	}
+
+	public static void DeletePrivateWorkingDirectory(string? path)
+	{
+		if (string.IsNullOrEmpty(path))
+		{
+			return;
+		}
+
+		try
+		{
+			Directory.Delete(path, recursive: true);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+		}
+	}
+
 	/// <summary>Reads a small JSON credential/state file written by a provider's own CLI.</summary>
 	public static Task<JsonDocument?> ReadJsonFileAsync(string path, CancellationToken cancellationToken)
 	{

@@ -362,6 +362,29 @@ public sealed class ConfigFlowTests
 	];
 
 	[Test]
+	public async Task Generic_connection_offers_no_cookie_option_and_rejects_cookie_as_a_header_name()
+	{
+		var (flow, _) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, "{}"));
+		await ChooseProviderAsync(flow, GenericJsonProvider.ProviderId);
+		var importStep = await SubmitAsync(flow, UsageConfigFlow.GenericImportStep, ("curlPaste", ""));
+		Assert.That(importStep.NextStep!.StepId, Is.EqualTo(UsageConfigFlow.GenericConnectionStep));
+		var authField = importStep.NextStep.Fields.Single(field => field.Name == GenericKeys.Auth);
+		Assert.That(authField.Options!.Select(option => option.Value), Does.Not.Contain("cookie"));
+
+		var rejected = await SubmitAsync(
+			flow,
+			UsageConfigFlow.GenericConnectionStep,
+			("name", "Cookie test"),
+			(GenericKeys.Url, "https://api.example.com/usage"),
+			(GenericKeys.Method, "GET"),
+			(GenericKeys.Auth, "header"),
+			(GenericKeys.HeaderName, "Cookie"),
+			(GenericKeys.Secret, "session=abc"));
+		Assert.That(rejected.Kind, Is.EqualTo(ConfigFlowResultKind.Error));
+		Assert.That(rejected.FieldErrors, Does.ContainKey(GenericKeys.HeaderName));
+	}
+
+	[Test]
 	public async Task A_curl_paste_prefills_the_request_step_and_the_raw_paste_is_never_stored()
 	{
 		var (flow, handler) = CreateFlow(_ => StubHandler.Json(HttpStatusCode.OK, """{ "data": { "balance": 12.5 } }"""));

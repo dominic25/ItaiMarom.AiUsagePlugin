@@ -209,12 +209,13 @@ sync; do not weaken them without checking the current guidelines again.
   with a `Why:` explanation of the legitimate purpose. They read only provider-owned usage cache
   (`cachedUsageUtilization` in `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`) or use the
   provider's own read-only usage interface/command (`claude -p /usage --no-session-persistence
-  --output-format json` with closed stdin, neutral working directory and a 60 s timeout; `codex
-  app-server` over stdio JSONL exchanging only `initialize`, `initialized` and
-  `account/rateLimits/read` with a 30 s timeout; `grok --version` requiring major 2+ then the fixed
-  `grok usage --json` command with a 30 s timeout; `agy --print /usage --print-timeout 20s
-  --output-format json`, alternate `agy usage --json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`) with
-  bounded timeouts, no shell, and fixed argument lists. Grok non-ok statuses (`apiKey`,
+  --output-format json` with closed stdin and a 60 s timeout; the literal `codex app-server` over
+  stdio JSONL exchanging only `initialize`, `initialized` and `account/rateLimits/read` with a 30 s
+  timeout; `grok --version` requiring major 2+ then the fixed `grok usage --json` command with a
+  30 s timeout; `agy --print /usage --print-timeout 20s --output-format json`, alternate
+  `agy usage --json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`) with bounded timeouts, no shell, and
+  fixed argument lists. Claude, Codex and Grok are started with `LocalSignIn.CreatePrivateWorkingDirectory()`
+  (a fresh owner-only empty directory per run, deleted afterwards), never the shared temp folder. Grok non-ok statuses (`apiKey`,
   `managedByTeam`, `modelEndpoint`, `selfMetered`, `noBillingData`) are configuration failures, never
   zero, and `payAsYouGo` is ignored. They never read credential/OAuth files, never write, rotate or
   refresh credential files on disk, never copy CLI tokens into plugin configuration, never log file
@@ -285,9 +286,10 @@ sync; do not weaken them without checking the current guidelines again.
 - Generic connector: HTTPS only, except HTTP for loopback or with explicit `allowInsecureHttp`; URLs
   with user info are rejected; plain `headersJson` must not contain credential header names; secrets
   live only in secret fields (`secret`, `extraSecretHeaders`, `extraQueryParams`); POST bodies are
-  capped at 64 KiB. Cookie authentication is not offered; a cURL paste is parsed in memory only and
-  never stored or logged, cookie headers and cookie flags are ignored, and a legacy
-  `extraSecretHeaders` entry named `Cookie` is never sent.
+  capped at 64 KiB. Cookie authentication is not offered (no `cookie` auth option in setup) and
+  `Cookie` is rejected as an auth header name; a cURL paste is parsed in memory only and never
+  stored or logged, cookie headers and cookie flags are ignored, and a legacy `extraSecretHeaders`
+  entry named `Cookie` is never sent.
 - Do not log credentials, request bodies, response bodies or URLs carrying query secrets. Log messages
   and exception messages stay English literals.
 
@@ -406,8 +408,8 @@ Before packing a release:
 
 ```powershell
 macrodeck-plugin build --source src/ItaiMarom.AiUsagePlugin --output ./artifacts
-macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.0.macroDeckPlugin
-macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.0.macroDeckPlugin
+macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.1.macroDeckPlugin
+macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ai-usage-hub-1.13.1.macroDeckPlugin
 ```
 
 The tests need no network and no real provider account: HTTP is a stub handler and the provider

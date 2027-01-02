@@ -78,16 +78,18 @@ public sealed class GrokCliProviderTests
 			if "%1"=="usage" goto usage
 			exit /b 2
 			:version
+			echo %CD% > "%~dp0cwd.txt"
 			echo {{version}}
 			exit /b 0
 			:usage
+			echo %CD% > "%~dp0cwd.txt"
 			{{usageLine}}
 			exit /b {{usageExitCode}}
 			""";
 		var unix = $$"""
 			case "$1" in
-			  --version) printf '%s\n' '{{version}}'; exit 0;;
-			  usage) printf '%s\n' '{{usageOutput}}'; exit {{usageExitCode}};;
+			  --version) pwd > "$(dirname "$0")/cwd.txt"; printf '%s\n' '{{version}}'; exit 0;;
+			  usage) pwd > "$(dirname "$0")/cwd.txt"; printf '%s\n' '{{usageOutput}}'; exit {{usageExitCode}};;
 			  *) exit 2;;
 			esac
 			""";
@@ -221,6 +223,13 @@ public sealed class GrokCliProviderTests
 				Assert.That(result.Inventory.Single().Label, Is.EqualTo("Premium"));
 			});
 		});
+
+		var recordedDirectory = (await File.ReadAllTextAsync(Path.Combine(dir, "cwd.txt"))).Trim();
+		var sharedTemp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		Assert.That(
+			Path.GetFullPath(recordedDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+			Is.Not.EqualTo(sharedTemp));
+		Assert.That(Directory.Exists(recordedDirectory), Is.False);
 	}
 
 	[Test]

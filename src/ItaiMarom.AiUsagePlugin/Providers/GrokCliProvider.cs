@@ -55,14 +55,16 @@ internal sealed class GrokCliProvider : IUsageProvider, IDisposable
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "grok-cli-not-found");
 			}
 
-			var version = await LocalSignIn.RunAsync(
+			var version = await RunInPrivateDirectoryAsync(
 				cli,
 				[VersionArguments],
-				environment: null,
 				VersionTimeout,
-				cancellationToken,
-				workingDirectory: Path.GetTempPath(),
-				closeStandardInput: true).ConfigureAwait(false);
+				cancellationToken).ConfigureAwait(false);
+			if (version is null)
+			{
+				return ProviderUsageResult.Failed(FailureCategory.Configuration, "working-directory-failed");
+			}
+
 			if (!version.Started)
 			{
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "grok-cli-not-found");
@@ -78,14 +80,16 @@ internal sealed class GrokCliProvider : IUsageProvider, IDisposable
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "grok-cli-version-unsupported");
 			}
 
-			var output = await LocalSignIn.RunAsync(
+			var output = await RunInPrivateDirectoryAsync(
 				cli,
 				[UsageSubcommand, "--json"],
-				environment: null,
 				UsageTimeout,
-				cancellationToken,
-				workingDirectory: Path.GetTempPath(),
-				closeStandardInput: true).ConfigureAwait(false);
+				cancellationToken).ConfigureAwait(false);
+			if (output is null)
+			{
+				return ProviderUsageResult.Failed(FailureCategory.Configuration, "working-directory-failed");
+			}
+
 			if (!output.Started)
 			{
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "grok-cli-not-found");
@@ -109,6 +113,35 @@ internal sealed class GrokCliProvider : IUsageProvider, IDisposable
 		finally
 		{
 			_gate.Release();
+		}
+	}
+
+	private static async Task<ProcessOutput?> RunInPrivateDirectoryAsync(
+		string cli,
+		IReadOnlyList<string> arguments,
+		TimeSpan timeout,
+		CancellationToken cancellationToken)
+	{
+		var workingDirectory = LocalSignIn.CreatePrivateWorkingDirectory();
+		if (workingDirectory is null)
+		{
+			return null;
+		}
+
+		try
+		{
+			return await LocalSignIn.RunAsync(
+				cli,
+				arguments,
+				environment: null,
+				timeout,
+				cancellationToken,
+				workingDirectory: workingDirectory,
+				closeStandardInput: true).ConfigureAwait(false);
+		}
+		finally
+		{
+			LocalSignIn.DeletePrivateWorkingDirectory(workingDirectory);
 		}
 	}
 

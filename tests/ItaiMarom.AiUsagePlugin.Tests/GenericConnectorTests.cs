@@ -395,6 +395,25 @@ public sealed class GenericRequestTests
 	}
 
 	[Test]
+	public void Cookie_is_rejected_as_an_auth_header_name()
+	{
+		foreach (var auth in new[] { "header", "custom" })
+		{
+			foreach (var headerName in new[] { "Cookie", "cookie", " Cookie " })
+			{
+				var connection = Connection(
+					"https://api.example.com/usage",
+					auth,
+					"session=abc",
+					new() { [GenericKeys.HeaderName] = headerName });
+				Assert.That(GenericRequest.TryBuild(connection, out var request, out var error), Is.False, $"{auth}:{headerName}");
+				Assert.That(request, Is.Null, $"{auth}:{headerName}");
+				Assert.That(error, Is.EqualTo("header-invalid"), $"{auth}:{headerName}");
+			}
+		}
+	}
+
+	[Test]
 	public void Legacy_cookie_extra_headers_are_not_sent()
 	{
 		using var request = Build(

@@ -70,7 +70,7 @@ and get no usage line or projection.
 - **OpenCode Go** (live-tested): API key. **Generic HTTP/JSON** connector (tested against a local
   mock server): custom headers or query parameters, a pasted cURL helper, JSON-path mapping,
   preview, optional model list and status feed, HTTPS only unless you explicitly allow HTTP for a
-  local endpoint.
+  local endpoint. Cookie auth and `Cookie` header names are rejected.
 - **15 experimental providers with 20 methods**, clearly labelled "(experimental)" in the picker
   and listing until verified. Provider matrix (API key and/or local CLI method):
   - **Claude (Anthropic):** Anthropic API key; Claude Code CLI usage (Claude Pro/Max, no API key)

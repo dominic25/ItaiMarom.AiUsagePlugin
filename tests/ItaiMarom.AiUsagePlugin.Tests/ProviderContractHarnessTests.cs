@@ -241,12 +241,14 @@ public sealed class ProviderContractHarnessTests
 			codexDir,
 			"codex",
 			$$"""
+			if not "%1"=="app-server" exit /b 3
 			set /p first=
 			echo {{codexInitialize}}
 			ping -n 2 127.0.0.1 >nul
 			echo {{codexLimits}}
 			""",
 			$$"""
+			[ "$1" = "app-server" ] || exit 3
 			IFS= read -r first
 			printf '%s\n' '{{codexInitialize}}'
 			sleep 0.3

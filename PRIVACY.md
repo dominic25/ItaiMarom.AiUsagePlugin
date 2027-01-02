@@ -127,22 +127,25 @@ documented window length and is never sent anywhere.
 - API keys, tokens, basic-auth passwords and API-key style credentials extracted from a pasted cURL
   command are stored only in Macro Deck's encrypted configuration secret fields (`apiKey` for the
   built-in key-based providers; `secret`, `extraSecretHeaders` and `extraQueryParams` for the generic
-  connector). Cookie headers and flags are never stored or sent.
+  connector). Cookie headers and flags are never stored or sent, and `Cookie` is rejected as an
+  authentication header name.
 - Credentials are read into memory only for the duration of a request. They are never written to logs,
   widget data, variables, history, events or issues.
 - Local CLI usage providers store no credential in Macro Deck and do not read OAuth tokens or
   credential files. The Claude Code CLI usage provider reads only `cachedUsageUtilization` from
   Claude Code's `.claude.json` and, when stale, runs `claude -p /usage --no-session-persistence
-  --output-format json` with closed standard input, a neutral temporary working directory and a 60 s
-  timeout. The Codex CLI usage provider runs `codex app-server` and exchanges only `initialize`,
-  `initialized` and `account/rateLimits/read` over stdio with a 30 s timeout. The Grok CLI usage
-  provider checks `grok --version` and runs `grok usage --json` with closed standard input, a neutral
-  temporary working directory and a 30 s timeout. The Antigravity CLI provider runs the user's `agy`
+  --output-format json` with closed standard input, a 60 s timeout and a fresh private empty working
+  directory created for the run. The Codex CLI usage provider runs `codex app-server` and exchanges
+  only `initialize`, `initialized` and `account/rateLimits/read` over stdio with a 30 s timeout in the
+  same kind of private working directory. The Grok CLI usage provider checks `grok --version` and
+  runs `grok usage --json` with closed standard input, a 30 s timeout and a fresh private empty
+  working directory per command. Those private directories are removed after each run; no CLI starts
+  in the shared temp folder. The Antigravity CLI provider runs the user's `agy`
   executable with fixed read-only usage arguments. All run without a shell and never log command
   output. Each provider CLI performs any authenticated request using the sign-in it already holds.
 - The raw text of a pasted cURL command is parsed in memory during setup and never stored or logged.
-  Cookie headers and cookie flags are ignored; only API-key style credentials are kept, in the
-  encrypted generic connector secret fields.
+  Cookie headers, cookie flags and auth header names are rejected or ignored; only API-key style
+  credentials are kept, in the encrypted generic connector secret fields.
 - Plain configuration fields (URL, method, header names, mapping JSON, request body, extra plain
   headers, quick links, status feed URL) are visible to anyone who can read Macro Deck's configuration.
   Do not put secrets in the request body, plain headers or URL; the setup flow rejects credential

@@ -871,7 +871,6 @@ internal sealed class UsageConfigFlow : IConfigFlow
 						new ActionParameterOption { Value = "header", Label = Strings.Setup.Generic.Auth.Header() },
 						new ActionParameterOption { Value = "query", Label = Strings.Setup.Generic.Auth.Query() },
 						new ActionParameterOption { Value = "basic", Label = Strings.Setup.Generic.Auth.Basic() },
-						new ActionParameterOption { Value = "cookie", Label = Strings.Setup.Generic.Auth.Cookie() },
 						new ActionParameterOption { Value = "custom", Label = Strings.Setup.Generic.Auth.Custom() }
 					],
 					label: Strings.Setup.Generic.Auth.Label(),

@@ -67,14 +67,29 @@ internal sealed class ClaudeCliProvider : IUsageProvider, IDisposable
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "claude-cli-not-found");
 			}
 
-			var output = await LocalSignIn.RunAsync(
-				cli,
-				_refreshArguments,
-				environment: null,
-				RefreshTimeout,
-				cancellationToken,
-				workingDirectory: Path.GetTempPath(),
-				closeStandardInput: true).ConfigureAwait(false);
+			var workingDirectory = LocalSignIn.CreatePrivateWorkingDirectory();
+			if (workingDirectory is null)
+			{
+				return ProviderUsageResult.Failed(FailureCategory.Configuration, "working-directory-failed");
+			}
+
+			ProcessOutput output;
+			try
+			{
+				output = await LocalSignIn.RunAsync(
+					cli,
+					_refreshArguments,
+					environment: null,
+					RefreshTimeout,
+					cancellationToken,
+					workingDirectory: workingDirectory,
+					closeStandardInput: true).ConfigureAwait(false);
+			}
+			finally
+			{
+				LocalSignIn.DeletePrivateWorkingDirectory(workingDirectory);
+			}
+
 			if (!output.Started)
 			{
 				return ProviderUsageResult.Failed(FailureCategory.Configuration, "claude-cli-not-found");
